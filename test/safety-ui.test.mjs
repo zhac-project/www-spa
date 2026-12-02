@@ -5,33 +5,9 @@
 // these tests are about. Skipped when there is no Chrome (CHROME_BIN names one).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import net from "node:net";
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { skip, sleep, startHarness, stopHarness, send, navigate, ev, until } from "./browser-harness.mjs";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const CHROME = process.env.CHROME_BIN ||
-    ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"].find((n) => spawnSync("which", [n]).status === 0);
-const skip = CHROME ? false : "no Chrome (google-chrome, chromium) on PATH: set CHROME_BIN to run the browser tests";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");   // text as a RegExp source
-const freePort = () => new Promise((res) => {
-    const s = net.createServer();
-    s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => res(port)); });
-});
-const lines = (child, stream, match) => new Promise((resolve, reject) => {   // the first line of `stream` that `match` finds
-    let buf = "";
-    child[stream].on("data", (d) => {
-        buf += d;
-        const m = buf.match(match);
-        if (m) resolve(m);
-    });
-    child.on("exit", (code) => reject(new Error(`exited with ${code} before: ${buf.slice(-300)}`)));
-});
 
 // Runs in the page before its own scripts: holds back what a test asks for, so a reply or a save can be
 // "out" for as long as the test wants. Real WebSocket traffic otherwise.
@@ -72,64 +48,10 @@ const HOOK = `(() => {
     hook.releaseGet = (n = 1e9) => { for (const f of hook.heldGet.splice(0, n)) f(); };
 })();`;
 
-let demo, vite, chrome, profileDir, cdp, session, base, seq = 0, loads = 0;
-const waits = new Map();
-const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-    const id = ++seq;
-    waits.set(id, [resolve, reject]);
-    cdp.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-});
-
-before(async () => {
-    if (skip) return;
-    const demoPort = await freePort();
-    demo = spawn(process.execPath, ["tools/demo-server.mjs"], { cwd: ROOT, env: { ...process.env, PORT: String(demoPort), DEMO_DOOR_OPEN: "1" } });   // the front door is open: Away and Home arm only when forced
-    await lines(demo, "stdout", /demo hub/);
-    vite = await createServer({
-        root: ROOT, logLevel: "silent", clearScreen: false,
-        server: { host: "127.0.0.1", port: 0, strictPort: false, proxy: {
-            "/ws": { target: `ws://127.0.0.1:${demoPort}`, ws: true }, "/api": { target: `http://127.0.0.1:${demoPort}` } } },
-    });
-    await vite.listen();
-    base = `http://127.0.0.1:${vite.httpServer.address().port}`;
-
-    profileDir = mkdtempSync(join(tmpdir(), "zhac-chrome-"));
-    chrome = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
-                            `--user-data-dir=${profileDir}`, "--window-size=1280,900", "about:blank"]);
-    const [, wsUrl] = await lines(chrome, "stderr", /DevTools listening on (ws:\/\/\S+)/);
-    cdp = new WebSocket(wsUrl);
-    cdp.addEventListener("message", (ev) => {
-        const m = JSON.parse(ev.data);
-        const w = m.id && waits.get(m.id);
-        if (!w) return;
-        waits.delete(m.id);
-        if (m.error) w[1](new Error(m.error.message)); else w[0](m.result);
-    });
-    await new Promise((r) => cdp.addEventListener("open", r, { once: true }));
-    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-    ({ sessionId: session } = await send("Target.attachToTarget", { targetId, flatten: true }));
-    await send("Page.enable", {}, session);
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: HOOK }, session);
-});
-
-after(async () => {
-    try { cdp?.close(); } catch { /* gone already */ }
-    const gone = (child) => child && child.exitCode === null && new Promise((r) => { child.once("exit", r); child.kill(); });
-    await Promise.all([gone(chrome), gone(demo), vite?.close()]);   // Chrome writes to its profile until it is gone
-    // Its helper processes can write there a little longer: a removal that meets a new file (ENOTEMPTY) retries.
-    if (profileDir) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-});
+before(() => startHarness({ hook: HOOK, env: { DEMO_DOOR_OPEN: "1" } }));   // the front door is open: Away and Home arm only when forced
+after(stopHarness);
 
 // ── what a test does in the page ───────────────────────────────────────────
-async function ev(expression) {
-    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, session);
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
-    return r.result.value;
-}
-async function until(expression, what, ms = 8000) {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ev(expression)) return;
-    throw new Error(`timed out waiting for ${what}`);
-}
 const Q = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
 const active = () => ev(`(() => { const a = document.activeElement; return a === document.body ? "<body>" : (a.getAttribute("aria-label") || a.value || a.textContent.trim().slice(0, 30)); })()`);
 const text = (sel) => ev(`${Q(sel)}?.textContent.trim() ?? null`);
@@ -138,17 +60,17 @@ const pointOf = (el, dx, dy) => ev(`(() => { const e = ${el}; e.scrollIntoView({
     return ${dx === undefined ? "[r.left + r.width / 2, r.top + r.height / 2]" : `[r.left + ${dx}, r.top + ${dy}]`}; })()`);
 const point = (sel, dx, dy) => pointOf(Q(sel), dx, dy);
 async function clickAt([x, y]) {
-    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, session);
-    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, session);
-    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, session);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
 }
 const click = async (sel) => clickAt(await point(sel));
 const clickEl = async (el) => clickAt(await pointOf(el));
 const KEYS = { Escape: 27, ArrowDown: 40, ArrowUp: 38, Tab: 9 };
 async function key(k) {
     const p = { key: k, code: k, windowsVirtualKeyCode: KEYS[k] };
-    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...p }, session);
-    await send("Input.dispatchKeyEvent", { type: "keyUp", ...p }, session);
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...p });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", ...p });
 }
 const type = (sel, value) => ev(`(() => { const e = ${Q(sel)}; e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);
 
@@ -163,7 +85,7 @@ const NAME = ".safety-editor input[type=text]";   // the first: the name
 const FIELDS = ".safety-editor input, .safety-editor select, .safety-editor .alarm-row button";
 const usable = () => ev(`[...document.querySelectorAll(${JSON.stringify(FIELDS)})].filter((e) => !e.matches(":disabled")).length`);
 async function open() {
-    await send("Page.navigate", { url: `${base}/?load=${++loads}#/safety` }, session);   // a new document each time: the hook starts clean
+    await navigate("/safety");
     await until(`${Q(".safety-add")} && !${Q(".safety-add")}.disabled && ${cardBtn("Flood", "Edit")}`, "the Safety page");
 }
 const openMenu = async () => { await click(".safety-add"); await until(`${Q(".safety-menu")}`, "the menu"); };
@@ -352,7 +274,7 @@ test("a get reply that crosses a push does not roll the profile's state back", {
 const SOUND_CARD = `[...document.querySelectorAll(".card")].find((c) => c.querySelector("h3")?.textContent === "Sound")`;
 const mute = `${SOUND_CARD}.querySelector(".toggle input")`;
 test("a refused Mute save puts the switch back to what the hub holds", { skip, timeout: 40000 }, async () => {
-    await send("Page.navigate", { url: `${base}/?load=${++loads}#/settings` }, session);
+    await navigate("/settings");
     await until(`${SOUND_CARD}?.querySelector("#sound-volume")`, "the Sound card");
     assert.equal(await ev(`${mute}.checked`), false, "the hub starts unmuted");
     await ev(`(() => {   // the hub refuses every PUT to /api/sound, in its words
@@ -369,16 +291,16 @@ test("a refused Mute save puts the switch back to what the hub holds", { skip, t
 test("the Mute switch is named by its label", { skip, timeout: 40000 }, async () => {
     await openSound();
     assert.equal(await ev(`(${mute}.focus(), document.activeElement === ${mute})`), true, "the switch takes keyboard focus");
-    await send("Accessibility.enable", {}, session);
-    const { result } = await send("Runtime.evaluate", { expression: mute }, session);
-    const { nodes } = await send("Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false }, session);
+    await send("Accessibility.enable", {});
+    const { result } = await send("Runtime.evaluate", { expression: mute });
+    const { nodes } = await send("Accessibility.getPartialAXTree", { objectId: result.objectId, fetchRelatives: false });
     assert.equal(nodes[0]?.name?.value, "Mute", "what a screen reader says for the switch");
 });
 
 // ── Settings › Sound: the slider saves once it is let go, and no answer moves it off a newer value ──
 const VOL = `${SOUND_CARD}.querySelector("#sound-volume")`;
 async function openSound() {
-    await send("Page.navigate", { url: `${base}/?load=${++loads}#/settings` }, session);
+    await navigate("/settings");
     await until(`${SOUND_CARD}?.querySelector("#sound-volume")`, "the Sound card");
 }
 // The page's calls to /api/sound, answered as `plan` says. Each PUT's body goes to window.__puts, and the hub does
@@ -413,8 +335,8 @@ const watchSound = (plan = []) => ev(`(() => {
 })()`);
 const saved = `document.querySelector(".toast")?.textContent === "Volume saved"`;
 const UP = { key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: KEYS.ArrowUp };
-const upDown = (repeat = false) => send("Input.dispatchKeyEvent", { type: "rawKeyDown", autoRepeat: repeat, ...UP }, session);
-const upUp = () => send("Input.dispatchKeyEvent", { type: "keyUp", ...UP }, session);
+const upDown = (repeat = false) => send("Input.dispatchKeyEvent", { type: "rawKeyDown", autoRepeat: repeat, ...UP });
+const upUp = () => send("Input.dispatchKeyEvent", { type: "keyUp", ...UP });
 
 test("quick arrow-key steps on the volume slider save once, after the keys stop", { skip, timeout: 40000 }, async () => {
     await openSound();

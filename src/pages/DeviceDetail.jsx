@@ -1040,6 +1040,46 @@ function NoMotionSinceControl({ d, ieee }) {
     );
 }
 
+// "Transition" (option `transition`): the default fade of a light, in seconds, for
+// commands that name none. PRESENTATION ONLY: the hub checks the number (0 to 6553.4,
+// rounded to a tenth) and refuses the rest; empty sends null = none. Shown for a light
+// with brightness once device.get carries `transition` (seconds, or null when unset).
+function TransitionControl({ d, ieee }) {
+    const [val, setVal] = useState(d.transition ?? "");
+    const [busy, setBusy] = useState(false);
+    const hasBrightness = lightChannels(d.exposes).some(c => c.keys.brightness);
+    if (d.transition === undefined || !hasBrightness) return null;
+    const save = async () => {
+        setBusy(true);
+        try {
+            await call("device.options.set", { ieee, transition: val === "" ? null : Number(val) });
+            showToast(val === "" ? "Transition: none" : `Transition: ${val} s`, "ok");
+        } catch (e) {
+            showToast("Transition: " + e.message, "err");
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <div class="opt-throttle">
+            <label class="form-row">
+                <span>Transition (s)</span>
+                <input type="number" min="0" max="6553.4" step="0.1" value={val}
+                       placeholder="none" disabled={busy}
+                       onInput={e => setVal(e.currentTarget.value)} />
+            </label>
+            <button class="btn" disabled={busy} onClick={save}>
+                {busy ? "Saving…" : "Save"}
+            </button>
+            <p class="tab-hint">
+                How long this light takes to fade to a new brightness or colour when
+                the command names no transition of its own. 0 to 6553.4 s, one
+                decimal. Empty = none: the light changes at once.
+            </p>
+        </div>
+    );
+}
+
 // Normalise an IEEE-64 address string for case/format-insensitive
 // comparison. Firmware formats device.rainmaker.list entries as
 // `0x%016llX` (upper-case hex, zero-padded to 16 digits); the ieee this
@@ -1208,6 +1248,7 @@ function OptionsTab({ d, ieee }) {
         <div class="tab-panel">
             <NoMotionControl d={d} ieee={ieee} />
             <NoMotionSinceControl d={d} ieee={ieee} />
+            <TransitionControl d={d} ieee={ieee} />
             <ThrottleControl d={d} ieee={ieee} />
             <RainMakerExposeControl ieee={ieee} />
             <p class="tab-hint">

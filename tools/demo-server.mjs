@@ -66,6 +66,7 @@ const DEVICES = [
           { name: "do_not_disturb", type: "binary", access: 2, category: "config" },
           { name: "color_power_on_behavior", type: "enum", access: 3, values: ["initial", "previous", "customized"], category: "config" },
       ],
+      transition: 2,   // the Options tab shows it filled in
       attrs: { state: 1, brightness: 183, color_temp: 333, color_x: 0.56, color_y: 0.39, color_mode: "xy",
                color_hex: "#ff8a3d", color_power_on_behavior: "previous", linkquality: 148 } },
     { ieee: "0xA4C138F3E2D10B77", nwk: 0x8E42, name: "kitchen_plug", vendor: "Tuya", model: "TS011F_plug_1",
@@ -211,7 +212,7 @@ const row = (d) => ({ ieee: d.ieee, nwk: d.nwk, friendly: d.name, name: d.name, 
     battery: d.battery, ep_count: 1, ...(d.local ? { local: true } : {}) });
 const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: d.power_source,
     type: d.power_source === "Battery" ? "EndDevice" : "Router", bat_pct: d.battery,
-    eps: [1], clusters: [[0, 1, 6]], attrs: d.attrs, exposes: d.exposes });
+    eps: [1], clusters: [[0, 1, 6]], attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null });
 function logs() {
     const t0 = (now() - BOOT) * 1000;
     const lines = [
@@ -349,6 +350,15 @@ const COMMANDS = {
     "device.list": () => DEVICES.map(row),
     "device.get": (a) => { const d = find(a.ieee); if (!d) throw new Error("device not found"); return detail(d); },
     "device.rename": (a) => { const d = find(a.ieee); if (d) d.name = a.name; return {}; },
+    // The hub's options door (device_options.cpp), `transition` only: seconds 0..6553.4 (kept to a tenth) or null = none; the rest is refused.
+    "device.options.set": (a) => {
+        const d = find(a.ieee); if (!d) throw new Error("device not found");
+        if (!("transition" in a)) throw new Error("demo hub: only transition is simulated");
+        const t = a.transition;
+        if (t !== null && !(typeof t === "number" && t >= 0 && t < 6553.45)) throw new Error("transition: seconds 0 to 6553.4, or null");
+        d.transition = t === null ? null : Math.round(t * 10) / 10;
+        return {};
+    },
     "device.attr.set": (a, push) => {
         const d = find(a.ieee); if (!d) throw new Error("device not found");
         d.attrs[a.key] = a.value; push("attr.changed", { ieee: d.ieee, key: a.key, value: a.value });

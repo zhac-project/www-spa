@@ -1072,9 +1072,9 @@ function TransitionControl({ d, ieee }) {
                 {busy ? "Saving…" : "Save"}
             </button>
             <p class="tab-hint">
-                How long this light takes to fade to a new brightness or colour when
-                the command names no transition of its own. 0 to 6553.4 s, one
-                decimal. Empty = none: the light changes at once.
+                How long this light takes to fade to a new brightness or colour, and
+                on / off, when the command names no transition of its own. 0 to
+                6553.4 s, one decimal. Empty = none: the light changes at once.
             </p>
         </div>
     );

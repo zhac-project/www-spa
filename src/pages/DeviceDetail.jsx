@@ -14,10 +14,12 @@ import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemo
 import { fmtSince, hex16 } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
 import { LightCard } from "../components/LightCard.jsx";
+import { TimerCard } from "../components/TimerCard.jsx";
 import { call } from "../ws/client.js";
 import { SCHEDULE_DAYS, WEEKDAYS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
          parseDay, formatDay, validateDay } from "../schedule.js";
 import { lightChannels, cardKeys } from "../light.js";
+import { timerGangs, isTimerReadKey } from "../timer.js";
 import { status } from "../stores/status.js";
 import { otaState, otaUpload, otaCancel } from "../stores/deviceOta.js";
 import { otaStateText, otaPct } from "../device_ota.js";
@@ -359,6 +361,9 @@ function StatesTab({ d, ieee }) {
     // Lights get the light card; its keys (and the raw colour channels) leave the table.
     const channels = lightChannels(d.exposes);
     const lightKeys = cardKeys(channels);
+    // Timers: the hub lists the gangs in `timers`; the card shows on_at / off_at, so those leave the table.
+    const timers = timerGangs(d);
+    const timerRead = k => timers.length > 0 && isTimerReadKey(k);
     // Settings the device has not reported yet (a Tuya MCU often sends them
     // only at power-up) still get a row, so they can be set: writable
     // state+set exposes. Write-only ones live on the Commands tab.
@@ -366,13 +371,14 @@ function StatesTab({ d, ieee }) {
         .filter(e => (e.access & ACCESS_SET) && (e.access & ACCESS_STATE) && !(e.name in attrs))
         .map(e => e.name)
         .filter(k => !lightKeys.has(k));
-    const keys = [...Object.keys(attrs), ...unreported].filter(k => !scheduleDays.includes(k) && !lightKeys.has(k)).sort();
-    if (!keys.length && !scheduleDays.length && !channels.length) {
+    const keys = [...Object.keys(attrs), ...unreported].filter(k => !scheduleDays.includes(k) && !lightKeys.has(k) && !timerRead(k)).sort();
+    if (!keys.length && !scheduleDays.length && !channels.length && !timers.length) {
         return <div class="tab-panel"><p class="empty-text">No attributes reported yet.</p></div>;
     }
     return (
         <div class="tab-panel">
             {channels.map(c => <LightCard key={c.suffix || "base"} ieee={ieee} channel={c} attrs={attrs} />)}
+            {timers.map(g => <TimerCard key={g} ieee={ieee} gang={g} attrs={attrs} />)}
             {scheduleDays.length > 0 && <ScheduleCard ieee={ieee} attrs={attrs} days={scheduleDays} />}
             {keys.length > 0 && (
                 <table class="data-table dev-states">

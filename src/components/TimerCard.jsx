@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The States tab's Timer card, one per gang the hub lists in device.get `timers`: "On for"
+// The Timers tab's Timer card, one per gang the hub lists in device.get `timers`: "On for"
 // (presets and a custom figure), "Turn on in", "Turn off in", all in minutes, and Cancel.
 // The hub owns the timers and checks every write; the card sends the three keys and shows
 // the hub's on_at / off_at (src/timer.js), plus the hub's error text when it refuses.

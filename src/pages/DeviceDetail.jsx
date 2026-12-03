@@ -29,6 +29,7 @@ import { isLocal } from "../utils.js";
 const TABS = [
     { id: "info",     label: "Info"     },
     { id: "states",   label: "States"   },
+    { id: "timers",   label: "Timers"   },
     { id: "commands", label: "Commands" },
     { id: "bind",     label: "Bind"     },
     { id: "groups",   label: "Groups"   },
@@ -147,7 +148,11 @@ export function DeviceDetailPage() {
     if (!d) return <div class="page"><Spinner /></div>;
 
     const local = isLocal(d);
-    const tabs = local ? TABS.filter(t => t.id !== "bind" && t.id !== "groups") : TABS;
+    // The Timers tab shows only when the hub lists timer gangs for this device.
+    const hasTimers = timerGangs(d).length > 0;
+    const tabs = TABS.filter(t => !(local && (t.id === "bind" || t.id === "groups")) && !(t.id === "timers" && !hasTimers));
+    // A tab this device does not have (e.g. after switching devices) falls back to Info.
+    const cur = tabs.some(t => t.id === tab) ? tab : "info";
 
     return (
         <div class="page">
@@ -157,20 +162,21 @@ export function DeviceDetailPage() {
                         <a key={t.id}
                            href="javascript:void(0)"
                            role="tab"
-                           aria-selected={tab === t.id}
-                           class={"tab " + (tab === t.id ? "active" : "")}
+                           aria-selected={cur === t.id}
+                           class={"tab " + (cur === t.id ? "active" : "")}
                            onClick={(e) => { e.preventDefault(); setTab(t.id); }}>
                             {t.label}
                         </a>
                     ))}
                 </div>
                 <div class="dev-card">
-                    {tab === "info"     && <InfoTab     d={d} renameVal={renameVal} setRenameVal={setRenameVal} doRename={doRename} />}
-                    {tab === "states"   && <StatesTab   d={d} ieee={ieee} />}
-                    {tab === "commands" && <CommandsTab d={d} ieee={ieee} />}
-                    {tab === "bind"     && !local && <BindTab     d={d} ieee={ieee} />}
-                    {tab === "groups"   && !local && <GroupsTab   d={d} ieee={ieee} />}
-                    {tab === "options"  && <OptionsTab  d={d} ieee={ieee} />}
+                    {cur === "info"     && <InfoTab     d={d} renameVal={renameVal} setRenameVal={setRenameVal} doRename={doRename} />}
+                    {cur === "states"   && <StatesTab   d={d} ieee={ieee} />}
+                    {cur === "timers"   && <TimersTab   d={d} ieee={ieee} />}
+                    {cur === "commands" && <CommandsTab d={d} ieee={ieee} />}
+                    {cur === "bind"     && <BindTab     d={d} ieee={ieee} />}
+                    {cur === "groups"   && <GroupsTab   d={d} ieee={ieee} />}
+                    {cur === "options"  && <OptionsTab  d={d} ieee={ieee} />}
 
                     <div class="dev-bottom-bar">
                         <div class="btn-strip">
@@ -346,6 +352,17 @@ function EditableLabel({ value, onSave, placeholder = "—" }) {
     );
 }
 
+// One Timer card per gang the hub lists in `device.get` `timers`.
+function TimersTab({ d, ieee }) {
+    const attrs = d.attrs || {};
+    return (
+        <div class="tab-panel">
+            <p class="muted">Turn the device on or off after a delay, in minutes. Timers keep running when this page is closed.</p>
+            {timerGangs(d).map(g => <TimerCard key={g} ieee={ieee} gang={g} attrs={attrs} />)}
+        </div>
+    );
+}
+
 function StatesTab({ d, ieee }) {
     const attrs = d.attrs || {};
     // Index exposes by attribute name so each row can look up its
@@ -361,9 +378,8 @@ function StatesTab({ d, ieee }) {
     // Lights get the light card; its keys (and the raw colour channels) leave the table.
     const channels = lightChannels(d.exposes);
     const lightKeys = cardKeys(channels);
-    // Timers: the hub lists the gangs in `timers`; the card shows on_at / off_at, so those leave the table.
-    const timers = timerGangs(d);
-    const timerRead = k => timers.length > 0 && isTimerReadKey(k);
+    // Timers live on their own tab; their on_at / off_at keys leave this table.
+    const timerRead = k => timerGangs(d).length > 0 && isTimerReadKey(k);
     // Settings the device has not reported yet (a Tuya MCU often sends them
     // only at power-up) still get a row, so they can be set: writable
     // state+set exposes. Write-only ones live on the Commands tab.
@@ -372,13 +388,12 @@ function StatesTab({ d, ieee }) {
         .map(e => e.name)
         .filter(k => !lightKeys.has(k));
     const keys = [...Object.keys(attrs), ...unreported].filter(k => !scheduleDays.includes(k) && !lightKeys.has(k) && !timerRead(k)).sort();
-    if (!keys.length && !scheduleDays.length && !channels.length && !timers.length) {
+    if (!keys.length && !scheduleDays.length && !channels.length) {
         return <div class="tab-panel"><p class="empty-text">No attributes reported yet.</p></div>;
     }
     return (
         <div class="tab-panel">
             {channels.map(c => <LightCard key={c.suffix || "base"} ieee={ieee} channel={c} attrs={attrs} />)}
-            {timers.map(g => <TimerCard key={g} ieee={ieee} gang={g} attrs={attrs} />)}
             {scheduleDays.length > 0 && <ScheduleCard ieee={ieee} attrs={attrs} days={scheduleDays} />}
             {keys.length > 0 && (
                 <table class="data-table dev-states">

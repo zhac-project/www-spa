@@ -54,7 +54,7 @@ export function TimerCard({ ieee, gang, attrs }) {
                 <input id={inputId} type="number" inputmode="numeric" min="1" max="1440" step="1" required
                        value={typed[id] ?? ""} onInput={(e) => setTyped((t) => ({ ...t, [id]: e.currentTarget.value }))} />
                 <span class="timer-unit">min</span>
-                <button type="submit" class="secondary" disabled={busy}>Set</button>
+                <button type="submit" class="secondary" disabled={busy} aria-label={`Set ${text}`}>Set</button>
             </form>
         );
     };
@@ -73,7 +73,7 @@ export function TimerCard({ ieee, gang, attrs }) {
             {row("in", keys.onIn, "Turn on in")}
             {row("out", keys.offIn, "Turn off in")}
             <div class="timer-status">
-                <span>{status}</span>
+                <span aria-live="polite">{status}</span>
                 {pending && <button type="button" class="secondary" disabled={busy} onClick={() => send(keys.onFor, 0)}>Cancel</button>}
             </div>
         </section>

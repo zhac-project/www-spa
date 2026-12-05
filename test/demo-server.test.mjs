@@ -195,3 +195,9 @@ test("the demo hub answers the update check and policy commands as the hub does"
     assert.deepEqual((await call("device.get", { ieee: LAMP })).data.ota.start, undefined, "manual has no window");
     await call("settings.set", { ota_extra_feeds: false });
 });
+
+test("device.get lists the plug's timer gangs", async () => {
+    const timers = async (ieee) => (await call("device.get", { ieee })).data.timers;
+    assert.deepEqual(await timers("0xA4C138F3E2D10B77"), ["state"]);
+    assert.deepEqual(await timers("0x000B57FFFE8C4D21") ?? [], [], "a lamp has no timer gangs");
+});

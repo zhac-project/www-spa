@@ -25,6 +25,7 @@
 //   DEMO_CRASH=older npm run demo      # Info: the stored crash is from an earlier boot (default: from this boot)
 //   DEMO_CRASH=none npm run demo       # Info: no crash dump stored, so no Last crash card
 //   DEMO_OTA_EXTRA=1 npm run demo      # Firmware update: IKEA's and LEDVANCE's update lists start on (Settings keeps them off)
+//   DEMO_LONG_NAME=1 npm run demo      # kitchen_plug gets a 47-character name with no spaces (the phone viewport guard)
 //
 // Payload shapes mirror zhac-wired-core's real replies (ws_bridge.cpp,
 // api_status.cpp): same keys, same units, floats already divided by 100.
@@ -76,6 +77,7 @@ const DEVICES = [
       manufacturer: "_TZ3000_cehuw1lw", model_id: "TS011F", power_source: "Mains (single phase)", lqi: 176, battery: 0, seen: 8,
       exposes: [{ name: "state", type: "binary", access: 3 }, num("power", "W"), num("energy", "kWh"), num("voltage", "V"), num("current", "A"),
                 { name: "power_outage_memory", type: "enum", access: 3, category: "config", values: ["on", "off", "restore"] }],
+      timers: ["state"],   // the device page shows the Timers tab for it
       attrs: { state: 1, power: 61.4, energy: 12.87, voltage: 231.2, current: 0.31, power_outage_memory: "restore" } },
     { ieee: "0xA4C1386F0D3E2A19", nwk: 0x5B90, name: "front_door", vendor: "Tuya", model: "TS0203",
       manufacturer: "HOBEIAN", model_id: "ZG-102ZM", power_source: "Battery", lqi: 96, battery: 100, seen: 1800,
@@ -176,6 +178,8 @@ end)
 `,
 };
 if (process.env.DEMO_EMPTY) DEVICES.length = 0;   // first-boot look: nothing paired yet
+const plug = DEVICES.find((d) => d.name === "kitchen_plug");
+if (process.env.DEMO_LONG_NAME && plug) plug.name = "kitchen_plug_in_the_far_corner_by_the_back_door";
 // The hub's own Alarm device (alarm.cpp): always there, PROTO_LOCAL, so the rows say `local`. Its exposes and
 // attributes follow the profiles (syncAlarmDevice).
 const ALARM_IEEE = "0x025A484143414C00";
@@ -300,7 +304,7 @@ const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: 
     ...(d.app_version != null ? { app_version: d.app_version } : {}),
     ...(d.local ? {} : { link: linkOf(d) }),
     ...(d.local ? {} : { ota: otaObject(d, false) }),
-    attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null });
+    attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null, timers: d.timers });
 function logs() {
     const t0 = (now() - BOOT) * 1000;
     const lines = [

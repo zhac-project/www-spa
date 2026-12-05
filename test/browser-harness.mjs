@@ -3,7 +3,9 @@
 // What the browser tests share (safety-ui, options-transition-ui): headless Chrome over the DevTools protocol, the page from a Vite dev
 // server, the hub from tools/demo-server.mjs. Not a test itself (the runner takes only *.test.mjs). One harness per test file:
 //     before(() => startHarness({ hook, env }));  after(stopHarness);
-// then `navigate("/safety")`, `ev(js)` and `until(js, what)` in the tests. Without Chrome (CHROME_BIN names one) `skip` says why.
+// then `navigate("/safety")`, `ev(js)` and `until(js, what)` in the tests, and `setViewport(w, h)` for a phone or tablet screen.
+// Without Chrome (CHROME_BIN names one) `skip` says why; with CI set, importing the harness throws instead, so a runner that lost its
+// Chrome fails the run and does not skip the browser tests unseen.
 import net from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -15,6 +17,7 @@ import { createServer } from "vite";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CHROME = process.env.CHROME_BIN ||
     ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"].find((n) => spawnSync("which", [n]).status === 0);
+if (!CHROME && process.env.CI) throw new Error("CI is set and there is no Chrome (google-chrome, chromium) on PATH: the browser tests cannot run");
 export const skip = CHROME ? false : "no Chrome (google-chrome, chromium) on PATH: set CHROME_BIN to run the browser tests";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((res) => {
@@ -89,6 +92,12 @@ export async function ev(expression) {
     const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
+}
+// The screen of a phone or tablet (width < 1024: 2x pixels, touch) or a desktop (1x, mouse), for the pages that follow.
+export async function setViewport(width, height) {
+    const mobile = width < 1024;
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
 }
 export async function until(expression, what, ms = 8000) {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ev(expression)) return;

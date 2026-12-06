@@ -154,6 +154,14 @@ test("tab strip scrolls @ 360×800", { skip, timeout: 40000 }, async () => {
     assert.ok(m.lastRight <= m.width, `the last tab ends at ${m.lastRight} px of a ${m.width} px screen after scrolling to the end`);
 });
 
+// From 1024 px up (a desktop) the strip is as before: no scroll box, so a tab's focus ring is not cut by one.
+test("tab strip unchanged on desktop @ 1280×900", { skip, timeout: 40000 }, async () => {
+    await setViewport(1280, 900);
+    await navigate(`/device/${LAMP}`);
+    await until(`document.querySelectorAll(".dev-tabs [role=tab]").length >= 6`, "the device's tabs");
+    assert.equal(await ev(`getComputedStyle(document.querySelector(".dev-tabs")).overflowX`), "visible");
+});
+
 test("active tab scrolls into view @ 360×800", { skip, timeout: 40000 }, async () => {
     await setViewport(360, 800);
     await navigate(`/device/${LAMP}`);

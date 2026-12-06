@@ -611,14 +611,10 @@ button.small {
 }
 .dev-tabs {
     display: flex;
-    overflow-x: auto;           /* more tabs than a phone is wide: the strip scrolls, the page does not */
-    scrollbar-width: none;
     border-bottom: 1px solid var(--border);
     background: var(--surface-sunken);
 }
 .dev-tabs .tab {
-    flex: none;
-    white-space: nowrap;
     padding: 10px 16px;
     color: var(--muted);
     border-bottom: 2px solid transparent;
@@ -627,6 +623,13 @@ button.small {
 }
 .dev-tabs .tab:hover  { color: var(--text); text-decoration: none; }
 .dev-tabs .tab.active { color: var(--blue); border-bottom-color: var(--blue); font-weight: 700; }
+/* More tabs than a phone is wide: below 1024 px (the header's range; a desktop is unchanged) the strip scrolls and the page does not.
+ * The scroll box clips a focus ring that sticks out of the tab, so the ring is drawn inside it. */
+@media (max-width: 1023px) {
+    .dev-tabs { overflow-x: auto; scrollbar-width: none; }
+    .dev-tabs .tab { flex: none; white-space: nowrap; }
+    .dev-tabs .tab:focus-visible { outline-offset: -2px; }
+}
 
 .tab-panel { padding: 16px; }
 .tab-hint  { font-size: var(--text-sm); color: var(--muted); margin-bottom: 12px; }

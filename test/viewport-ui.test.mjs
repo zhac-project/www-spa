@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// node --test -- the viewport guard: every main page at two phone sizes, a tablet and a phone on its side (test/browser-harness.mjs:
-// headless Chrome, the page from a Vite dev server, the hub from tools/demo-server.mjs). A page passes when it does not scroll
-// sideways and every control is on screen or in a box the user can swipe. KNOWN_RED lists the pages that stay red until stage 2 reworks
-// them (every entry starts "stage 2:"); a page that is green with an entry fails the run: "stale allowlist entry". The browser tests are
-// skipped when there is no Chrome.
+// node --test -- the viewport guard: the pages in PAGES below (Map, Collections, Groups, Log and Diag are not among them) at two phone
+// sizes, a tablet and a phone on its side (test/browser-harness.mjs: headless Chrome, the page from a Vite dev server, the hub from
+// tools/demo-server.mjs). A page passes when it does not scroll sideways and every control is on screen or in a box the user can swipe.
+// KNOWN_RED lists the pages that stay red until stage 2 reworks them (every entry starts "stage 2:"); a page that is green with an entry
+// fails the run: "stale allowlist entry". The browser tests are skipped when there is no Chrome (with CI set they fail instead).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until, setViewport, REACH, reachReport } from "./browser-harness.mjs";

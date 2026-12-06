@@ -14,22 +14,14 @@ const LONG_NAME = "kitchen_plug_in_the_far_corner_by_the_back_door";
 const VALVE = "0xA4C138B9C4F7E801", PLUG = "0xA4C138F3E2D10B77", LAMP = "0x000B57FFFE8C4D21";
 
 // The pages that fail today: "<page> @ <w>×<h>" (U+00D7, never the letter x) → "S2 <item>: <what fails>".
-// Tasks 6-9 delete the entries their fixes turn green.
+// Tasks 8-9 delete the entries their fixes turn green.
 const KNOWN_RED = new Map([
-    ["Devices @ 360×800", "S2 tables: Devices table 343 px"],
-    ["Devices @ 390×844", "S2 tables: Devices table 313 px"],
-    ["Devices @ 820×1180", "S2 tables: Devices table 240 px"],
-    ["Devices @ 844×390", "S2 tables: Devices table 216 px"],
     ["Device States @ 360×800", "S2 tabs: tab strip clips Groups, Options; S2 thermostat row: value input and Set out of reach"],
     ["Device States @ 390×844", "S2 tabs: tab strip clips Options; S2 thermostat row: value input and Set out of reach"],
     ["Device Timers @ 360×800", "S2 tabs: tab strip clips Bind, Groups, Options"],
     ["Device Timers @ 390×844", "S2 tabs: tab strip clips Groups, Options"],
     ["Device Options @ 360×800", "S2 tabs: tab strip clips Groups, Options"],
     ["Device Options @ 390×844", "S2 tabs: tab strip clips Options"],
-    ["Rules @ 360×800", "S2 tables: Rules table 195 px"],
-    ["Rules @ 390×844", "S2 tables: Rules table 165 px"],
-    ["New Rule @ 360×800", "S2 tables: Rules table behind the dialog 195 px"],
-    ["New Rule @ 390×844", "S2 tables: Rules table behind the dialog 165 px"],
 ]);
 
 const VIEWPORTS = [[360, 800], [390, 844], [820, 1180], [844, 390]];
@@ -107,4 +99,39 @@ test("desktop nav @ 1280×900", { skip, timeout: 40000 }, async () => {
     assert.equal(m.toggle, "none", "no hamburger on a desktop");
     assert.deepEqual(m.below, [], "links that wrap out of the header bar");
     assert.ok(m.overflow <= 0, `scrolls sideways by ${m.overflow} px`);
+});
+
+// The New Rule dialog on a phone, with the 47-character device name in its pickers: the box stays inside the screen (a long option must
+// not widen it), does not scroll sideways, and its footer buttons are on screen. REACH counts everything in .modal-box as swipeable, so
+// this is the check on the dialog itself. The width is the emulated one (360), not innerWidth: that grows with an overflowing page.
+test("New Rule dialog fits @ 360×800", { skip, timeout: 40000 }, async () => {
+    const W = 360;
+    await setViewport(W, 800);
+    await navigate("/rules");
+    await shows("Hallway light on motion");
+    await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ New Rule").click()`);
+    await until(`document.querySelector(".modal-box")`, "the New Rule dialog");
+    // Recipe tab with a recipe chosen, a sensor and the long-named plug picked as the light (the preview then names it too).
+    const choose = (select, option) => ev(`(() => {
+        const s = document.querySelectorAll(".modal-box select")[${select}], o = [...s.options].find((o) => ${option});
+        s.value = o.value; s.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await choose(0, `o.value === "motion_light"`);
+    await until(`document.querySelectorAll(".modal-box select").length === 3`, "the recipe's device pickers");
+    await choose(1, `o.value !== ""`);
+    await choose(2, `o.textContent === ${JSON.stringify(LONG_NAME)}`);
+    await until(`document.querySelector(".modal-box .dsl-preview")?.textContent.includes(${JSON.stringify(LONG_NAME)})`, "the preview naming the plug");
+    for (const tab of ["Recipe", "DSL", "Help"]) {
+        await ev(`[...document.querySelectorAll(".modal-box .tabs .tab")].find((b) => b.textContent.trim() === ${JSON.stringify(tab)}).click()`);
+        await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+        const m = await ev(`(() => {
+            const box = document.querySelector(".modal-box"), r = box.getBoundingClientRect();
+            return { scrollW: box.scrollWidth, clientW: box.clientWidth, left: r.left, right: r.right,
+                     footer: [...box.querySelectorAll(".modal-footer button")].map((b) => { const f = b.getBoundingClientRect();
+                         return { text: b.textContent.trim(), in: f.left >= 0 && f.right <= ${W} && f.top >= 0 && f.bottom <= innerHeight }; }) };
+        })()`);
+        assert.ok(m.left >= 0 && m.right <= W, `${tab} tab: the dialog spans ${m.left}..${m.right} px of a ${W} px screen`);
+        assert.ok(m.scrollW <= m.clientW, `${tab} tab: the dialog scrolls sideways (${m.scrollW} px of ${m.clientW} px)`);
+        assert.ok(m.footer.length > 0 && m.footer.every((b) => b.in), `${tab} tab: footer buttons off screen: ${JSON.stringify(m.footer.filter((b) => !b.in))}`);
+    }
 });

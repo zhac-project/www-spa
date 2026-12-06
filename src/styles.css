@@ -852,6 +852,13 @@ textarea {
     }
     nav a:hover, nav a.active { background: var(--nav-mobile-hover-bg); }
 }
+/* A table wider than the screen scrolls inside its own box and not the page. The same range as the hamburger: the Devices table is
+ * still 240 px too wide at 820 px. From 1024 px up (a desktop, unchanged) a table is a table.
+ * ponytail: a table narrower than its box (Scripts at 820 px) has row stripes that end at its content; a wrapper div around each
+ * <table> would fill the box, add it when that looks wrong on a tablet. */
+@media (max-width: 1023px) {
+    main .data-table { display: block; overflow-x: auto; max-width: 100%; }
+}
 @media (max-width: 800px) {
     main { padding: 8px; }
 
@@ -1236,7 +1243,8 @@ details.card > summary + * { margin-top: 12px; }
 .add-device summary { cursor: pointer; }
 
 /* Rules: recipe builder + list badges. */
-.recipe-preview { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-sunken); }
+.recipe-preview { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-sunken);
+                  overflow-wrap: break-word; }   /* the sentence names the devices: a long name with no space breaks, the dialog does not widen */
 .recipe-preview p { margin: 0 0 8px; }
 .dsl-preview { margin: 0 0 8px; white-space: pre-wrap; word-break: break-all; font-size: .85em; }
 .rule-warn { color: var(--danger); font-size: .85em; }

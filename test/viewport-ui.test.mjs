@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node --test -- the viewport guard: every main page at two phone sizes, a tablet and a phone on its side (test/browser-harness.mjs:
 // headless Chrome, the page from a Vite dev server, the hub from tools/demo-server.mjs). A page passes when it does not scroll
-// sideways and every control is on screen or in a box the user can swipe. KNOWN_RED lists the pages that fail today; the fix for
-// each deletes its entry (a page that is green with an entry fails the run: "stale allowlist entry"). Skipped when there is no Chrome.
+// sideways and every control is on screen or in a box the user can swipe. KNOWN_RED lists the pages that stay red until stage 2 reworks
+// them (every entry starts "stage 2:"); a page that is green with an entry fails the run: "stale allowlist entry". The browser tests are
+// skipped when there is no Chrome.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until, setViewport, REACH, reachReport } from "./browser-harness.mjs";
@@ -13,7 +14,7 @@ import { skip, startHarness, stopHarness, navigate, ev, until, setViewport, REAC
 const LONG_NAME = "kitchen_plug_in_the_far_corner_by_the_back_door";
 const VALVE = "0xA4C138B9C4F7E801", PLUG = "0xA4C138F3E2D10B77", LAMP = "0x000B57FFFE8C4D21";
 
-// The pages that fail today: "<page> @ <w>×<h>" (U+00D7, never the letter x) → "S2 <item>: <what fails>".
+// The pages that stay red until stage 2: "<page> @ <w>×<h>" (U+00D7, never the letter x) → "stage 2: <what fails> — <page> rework".
 // Empty: the device-page fixes (Task 8) were the last of them.
 const KNOWN_RED = new Map([
 ]);
@@ -59,6 +60,11 @@ async function measure(page, [w, h]) {
 
 const keys = PAGES.flatMap((p) => VIEWPORTS.map(([w, h]) => `${p.name} @ ${w}×${h}`));
 for (const key of KNOWN_RED.keys()) assert.ok(keys.includes(key), `KNOWN_RED names no test: ${key} (the sign is × U+00D7, not the letter x)`);
+
+// A red page is either fixed or handed to stage 2 by name; "fix it later" has no place in the list.
+test("allowlist holds only stage-2 entries", () => {
+    for (const [key, why] of KNOWN_RED) assert.ok(why.startsWith("stage 2:"), `${key}: "${why}" must start with "stage 2:" (fix the page, or name its stage-2 rework)`);
+});
 
 before(() => startHarness({ hook: "", env: { DEMO_LONG_NAME: "1" } }));
 after(stopHarness);

@@ -6,7 +6,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until, setViewport, REACH, reachReport } from "./browser-harness.mjs";
 
-// The sign-in card fails today when its key is here: "Login @ <w>×<h>" (U+00D7, never the letter x) → "S2 <item>: <what fails>".
+// The sign-in card stays red until stage 2 when its key is here: "Login @ <w>×<h>" (U+00D7, never the letter x) → "stage 2: <what fails> — <page> rework".
 const KNOWN_RED = new Map([
 ]);
 
@@ -14,6 +14,11 @@ const VIEWPORTS = [[360, 800], [390, 844], [820, 1180], [844, 390]];
 
 const keys = VIEWPORTS.map(([w, h]) => `Login @ ${w}×${h}`);
 for (const key of KNOWN_RED.keys()) assert.ok(keys.includes(key), `KNOWN_RED names no test: ${key} (the sign is × U+00D7, not the letter x)`);
+
+// A red page is either fixed or handed to stage 2 by name; "fix it later" has no place in the list.
+test("allowlist holds only stage-2 entries", () => {
+    for (const [key, why] of KNOWN_RED) assert.ok(why.startsWith("stage 2:"), `${key}: "${why}" must start with "stage 2:" (fix the page, or name its stage-2 rework)`);
+});
 
 before(() => startHarness({ hook: "", env: { DEMO_AUTH: "setup" } }));
 after(stopHarness);

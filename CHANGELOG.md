@@ -185,6 +185,13 @@ holds earlier releases since the last version heading below.
 
 ### Changed
 
+- **Phones and tablets: every main page now fits a phone** (`src/styles.css`, `src/app.jsx`, `pages/DeviceDetail.jsx`). Needs nothing from the firmware. Desktop at 1024 px and up with a mouse is unchanged.
+  - **The menu is a hamburger up to 1023 px.** On a hub with the network map the header has 12 links and the bar needs about 988 px, so below that width the links would wrap or clip. The menu closes when the route changes (back button, a link on a page, a typed address) and the button tells a screen reader whether it is open (`aria-expanded`).
+  - **Tables scroll inside their box up to 1023 px** instead of making the whole page scroll sideways.
+  - **The device page's tab strip scrolls up to 1023 px**, with the focus ring kept whole on a tab at the edge.
+  - **The thermostat value row fits 360 px** (the setpoint field shrinks to the screen and a long value wraps; the rule is at max-width 800 px).
+  - **Touch sizes under a coarse pointer** (`@media (pointer: coarse)`): buttons, switches and tabs are 44 px tall, inputs are 16 px (a smaller one makes iOS zoom the page when it is focused), and no text is under 12 px. A mouse keeps today's sizes.
+  - **A viewport guard** (`test/viewport-ui.test.mjs` for every main page and `test/viewport-login-ui.test.mjs` for the sign-in card) opens each page at 360×800, 390×844, 820×1180 and 844×390 in headless Chrome and fails when it scrolls sideways or a control is off screen. Its allowlist holds only stage-2 entries (`stage 2: <what> — <page> rework`) and is empty today. `test/nav-ui.test.mjs` covers the hamburger and `test/touch-ui.test.mjs` the touch sizes. The browser tests are skipped when there is no Chrome on the machine.
 - **The Offline badge's tooltip** on Devices and on a device's page now says when a device counts as offline: not heard from for an hour (mains devices, which the hub pings) or 48 hours (battery devices), the firmware's rule from 2026-11-27; the rule help's `Offline#` line says the same.
 - **`LICENSE` is the plain AGPL-3.0 text**, so GitHub shows the license. The copyright, the contribution terms and the third-party note moved to the new `NOTICE`. The test files under `test/` carry SPDX headers.
 - **IEEE addresses blurred** in the README's device list screenshot (`docs/screenshots/devices.png`). They were the demo hub's made-up addresses.

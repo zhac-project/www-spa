@@ -1429,6 +1429,7 @@ details.card > summary + * { margin-top: 12px; }
  * A finger needs 44 px, and iOS zooms the page into any input under 16 px. A desktop (a fine pointer) keeps every size above. */
 @media (pointer: coarse) {
     :root { --text-2xs: 0.75rem; }   /* 11 -> 12 px: table heads, badges, tags, hints */
+    .dsl-preview, .rule-warn { font-size: var(--text-xs); }   /* .85em of 14 px is 11.9 px, of a 13 px cell 11.05 px */
     button, .toggle, [role=tab] { min-height: 44px; }
     .toggle-slider { inset: 11.5px 0; }   /* the 21 px pill stays, in the middle of its 44 px tap area */
     /* !important: .field-input and the .card label rules above are more specific than a bare element selector, and a floor

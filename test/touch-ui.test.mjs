@@ -11,13 +11,26 @@ const VALVE = "0xA4C138B9C4F7E801";   // the demo hub's radiator valve: its Stat
 
 // The text a page shows once the hub's data has arrived (the textContent, so CSS capitals do not count).
 const shows = (text) => until(`document.querySelector("main")?.textContent.includes(${JSON.stringify(text)})`, `"${text}" on the page`);
+// `must`: what the page has to show for its check to mean something. A text that is not on the page cannot fail the size check, so
+// a page that loses it (the demo hub changes, the dialog does not get as far) fails instead of passing empty.
+// New Rule: a recipe, its sensor and its light picked, which is what makes the DSL preview show.
+const choose = (select, option) => ev(`(() => {
+    const s = document.querySelectorAll(".modal-box select")[${select}], o = [...s.options].find((o) => ${option});
+    s.value = o.value; s.dispatchEvent(new Event("change", { bubbles: true }));
+})()`);
 const PAGES = [
     { name: "Devices", route: "/devices", open: () => shows("hallway_motion") },
-    { name: "Rules", route: "/rules", open: () => shows("Hallway light on motion") },
-    { name: "New Rule", route: "/rules", async open() {
+    // DEMO_RULE_WARN=1: a rule names a device the hub does not have, so its row carries the "unknown device" warning.
+    { name: "Rules", route: "/rules", must: [".rule-warn"], open: () => until(`document.querySelector(".rule-warn")`, "the unknown-device warning") },
+    { name: "New Rule", route: "/rules", must: [".dsl-preview"], async open() {
         await shows("Hallway light on motion");
         await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ New Rule").click()`);
         await until(`document.querySelector(".modal-box")`, "the New Rule dialog");
+        await choose(0, `o.value === "motion_light"`);
+        await until(`document.querySelectorAll(".modal-box select").length === 3`, "the recipe's device pickers");
+        await choose(1, `o.value !== ""`);
+        await choose(2, `o.value !== ""`);
+        await until(`document.querySelector(".modal-box .dsl-preview")`, "the recipe's DSL preview");
     } },
     { name: "Device States", route: `/device/${VALVE}`, async open() {
         const tab = `[...document.querySelectorAll(".dev-tabs [role=tab]")].find((a) => a.textContent.trim() === "States")`;
@@ -30,7 +43,7 @@ const PAGES = [
 ];
 
 // In the page: what is too small for a finger, and what is too small to read. Each list holds descriptors ("tag.class text").
-const MEASURE = `(() => {
+const measure = (must = []) => `(() => {
     const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
     const name = (el) => {
         const t = (el.getAttribute("aria-label") || el.textContent || el.value || el.placeholder || "").trim().replace(/\\s+/g, " ").slice(0, 24);
@@ -47,11 +60,12 @@ const MEASURE = `(() => {
         .filter((el) => !["SCRIPT", "STYLE", "OPTION"].includes(el.tagName) && shown(el) &&
                         [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== "") && px(el) < 12)
         .map((el) => name(el) + " " + px(el) + " px");
-    return { short, input, text };
+    const absent = ${JSON.stringify(must)}.filter((sel) => ![...document.querySelectorAll(sel)].some(shown));
+    return { short, input, text, absent };
 })()`;
 const list = (what, items) => `${items.length} ${what}: ${items.slice(0, 5).join(", ")}${items.length > 5 ? `, +${items.length - 5} more` : ""}`;
 
-before(() => startHarness({ hook: "" }));
+before(() => startHarness({ hook: "", env: { DEMO_RULE_WARN: "1" } }));
 after(stopHarness);
 
 // The precondition of the rest: the emulated screens count as touch screens, the desktop does not. (hover: none) matches at 1280 in
@@ -72,8 +86,8 @@ for (const page of PAGES) {
         await navigate(page.route);
         await page.open();
         await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);   // layout settled
-        const m = await ev(MEASURE);
-        const failures = [m.short.length && list("control(s) under 44 px", m.short), m.input.length && list("input(s) under 16 px", m.input),
+        const m = await ev(measure(page.must));
+        const failures = [m.absent.length && `not shown, so not measured: ${m.absent.join(", ")}`, m.short.length && list("control(s) under 44 px", m.short), m.input.length && list("input(s) under 16 px", m.input),
                           m.text.length && list("text(s) under 12 px", m.text)].filter(Boolean);
         assert.deepEqual(failures, [], `${page.name} @ 390×844`);
     });

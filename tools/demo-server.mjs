@@ -26,6 +26,7 @@
 //   DEMO_CRASH=none npm run demo       # Info: no crash dump stored, so no Last crash card
 //   DEMO_OTA_EXTRA=1 npm run demo      # Firmware update: IKEA's and LEDVANCE's update lists start on (Settings keeps them off)
 //   DEMO_LONG_NAME=1 npm run demo      # kitchen_plug gets a 47-character name with no spaces, and a rule names it (the phone viewport guard)
+//   DEMO_RULE_WARN=1 npm run demo      # a rule names a device the hub does not have: its row shows the "unknown device" warning (the touch test)
 //   DEMO_NETMAP=1 npm run demo         # the hub has the network-map ops, so the header shows its 12th link, Map (the nav guard)
 //
 // Payload shapes mirror zhac-wired-core's real replies (ws_bridge.cpp,
@@ -185,6 +186,10 @@ if (process.env.DEMO_LONG_NAME && plug) {
     // A rule that names it, so the Rules page shows the long name too (a rule's DSL carries the friendly name).
     RULES.push({ id: 4, enabled: true, trigger_type: 0, rule_type: 0, name: "Kitchen plug on",
                  dsl: `ON ${plug.name}#state=1 DO publish home/alert kitchen_plug_on ENDON` });
+}
+if (process.env.DEMO_RULE_WARN) {
+    RULES.push({ id: RULES.length + 1, enabled: true, trigger_type: 0, rule_type: 0, name: "Garage door alert",
+                 dsl: "ON garage_door#contact=0 DO publish home/alert garage_open ENDON" });   // no garage_door among the DEVICES
 }
 // The hub's own Alarm device (alarm.cpp): always there, PROTO_LOCAL, so the rows say `local`. Its exposes and
 // attributes follow the profiles (syncAlarmDevice).

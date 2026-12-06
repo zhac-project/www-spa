@@ -852,18 +852,15 @@ textarea {
     }
     nav.open { display: flex; }
     nav a {
-        padding: 11px 16px;
-        font-size: var(--text-base);
-        white-space: normal;
+        padding: 13px 16px;   /* about 45 px tall: the menu rows are the phone's main targets */
         border-radius: 0;
     }
     nav a:hover, nav a.active { background: var(--nav-mobile-hover-bg); }
-}
-/* A table wider than the screen scrolls inside its own box and not the page. The same range as the hamburger: the Devices table is
- * still 240 px too wide at 820 px. From 1024 px up (a desktop, unchanged) a table is a table.
- * ponytail: a table narrower than its box (Scripts at 820 px) has row stripes that end at its content; a wrapper div around each
- * <table> would fill the box, add it when that looks wrong on a tablet. */
-@media (max-width: 1023px) {
+
+    /* A table wider than the screen scrolls inside its own box and not the page. The same range as the hamburger: the Devices table is
+     * still 240 px too wide at 820 px. From 1024 px up (a desktop, unchanged) a table is a table.
+     * ponytail: a table narrower than its box (Scripts at 820 px) has row stripes that end at its content; a wrapper div around each
+     * <table> would fill the box, add it when that looks wrong on a tablet. */
     main .data-table { display: block; overflow-x: auto; max-width: 100%; }
 }
 @media (max-width: 800px) {
@@ -882,6 +879,10 @@ textarea {
     .group-cmd-row { flex-wrap: wrap; }
 
     .tab-panel { padding: 12px 10px 16px; }
+    /* A long unbroken device name wraps inside its row, so the Edit button beside it stays on the card. */
+    .kv-table td { overflow-wrap: anywhere; }
+    /* A picker is as wide as its longest option; the card is not wider than the screen. */
+    .tab-panel select { max-width: 100%; }
 
     /* Device list: drop auxiliary columns on narrow screens */
     .data-table.devlist th.col-manuf,

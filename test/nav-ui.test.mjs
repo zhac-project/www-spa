@@ -84,7 +84,32 @@ test("route change outside the menu closes it", { skip, timeout: 40000 }, async 
     assert.equal(await shown("header nav"), false);
 });
 
-test("icon stays visible after hover", { skip, timeout: 40000 }, async () => {
+// The page stays "device" from one device to the next (the back button between two of them), so the page alone cannot tell the menu to fold.
+test("moving from one device to another closes the menu @ 820", { skip, timeout: 40000 }, async () => {
+    const VALVE = "0xA4C138B9C4F7E801", PLUG = "0xA4C138F3E2D10B77";   // the demo hub's radiator valve and kitchen plug
+    await open(`/device/${VALVE}`, 820, 1180);
+    await toggle();
+    await until(`document.querySelector("header nav.open")`, "the open menu");
+    await ev(`location.hash = "#/device/${PLUG}"`);
+    await until(`location.hash === "#/device/${PLUG}"`, "the second device's route");
+    await until(`!document.querySelector("header nav.open")`, "the menu to close");
+    assert.equal(await shown("header nav"), false);
+    assert.equal(await expanded(), "false");
+});
+
+// The menu's links are the phone's main targets: 44 px tall under a touch screen, on a phone and on a phone on its side.
+test("menu links are 44 px tall on touch @ 390×844 and 844×390", { skip, timeout: 40000 }, async () => {
+    for (const [w, h] of [[390, 844], [844, 390]]) {
+        await open("/info", w, h);
+        await toggle();
+        await until(`document.querySelector("header nav.open")`, "the open menu");
+        const short = await ev(`[...document.querySelectorAll("header nav a")].filter((a) => a.getBoundingClientRect().height < 44)
+            .map((a) => a.textContent.trim() + " " + a.getBoundingClientRect().height.toFixed(1) + " px")`);
+        assert.deepEqual(short, [], `menu links under 44 px at ${w}×${h}`);
+    }
+});
+
+test("icon stays visible after hover",{ skip, timeout: 40000 }, async () => {
     await open("/info", 390, 844);
     const { x, y } = await ev(`(() => { const r = document.querySelector(".nav-toggle").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });

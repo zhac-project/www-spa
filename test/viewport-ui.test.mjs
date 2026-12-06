@@ -37,6 +37,9 @@ const PAGES = [
     { name: "Device States", route: `/device/${VALVE}`, open: () => deviceTab("States", `true`) },
     { name: "Device Timers", route: `/device/${PLUG}`, open: () => deviceTab("Timers", `true`) },
     { name: "Device Options", route: `/device/${LAMP}`, open: () => deviceTab("Options", `document.querySelector(".tab-panel .tab-hint")`) },
+    // The long-named plug's Info tab (its Friendly Name row and the Edit button) and the lamp's Bind tab (the Target picker lists the plug).
+    { name: "Device Info", route: `/device/${PLUG}`, open: () => deviceTab("Info", `document.querySelector(".tab-panel .kv-table")`) },
+    { name: "Device Bind", route: `/device/${LAMP}`, open: () => deviceTab("Bind", `document.querySelector(".tab-panel select")`) },
     { name: "Rules", route: "/rules", open: () => shows(LONG_NAME) },
     { name: "New Rule", route: "/rules", async open() {
         await shows("Hallway light on motion");

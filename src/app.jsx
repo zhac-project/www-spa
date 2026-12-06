@@ -120,8 +120,10 @@ function AppShell() {
     const [menuOpen, setMenuOpen] = useState(false);
     const page = ui.value.activePage;
     const connected = ui.value.connected;
-    // A route change from outside the menu (back button, a link on a page, a typed hash) folds it too.
-    useEffect(() => { setMenuOpen(false); }, [page]);
+    const device = ui.value.currentDeviceIeee;
+    // A route change from outside the menu (back button, a link on a page, a typed hash) folds it too; the page stays "device" from one
+    // device to the next, so the device is a trigger of its own.
+    useEffect(() => { setMenuOpen(false); }, [page, device]);
 
     return (
         <>

@@ -31,7 +31,7 @@ Light, dark and system themes; the layout works down to phone width.
 
 ## Development
 
-No hardware needed — the demo hub answers the same commands as a wired hub, with six
+No hardware needed — the demo hub answers the same commands as a wired hub, with twelve
 realistic devices:
 
 ```bash

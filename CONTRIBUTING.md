@@ -17,7 +17,7 @@ npm run dev
 
 Dev server at http://localhost:5173, `/ws` and `/api` proxied to
 `localhost:8080`. No hardware? Run the demo hub there — it answers the
-same commands as a wired hub, with six realistic devices:
+same commands as a wired hub, with twelve realistic devices:
 
 ```bash
 npm run demo     # terminal 1: fake hub on :8080

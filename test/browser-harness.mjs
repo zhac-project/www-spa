@@ -4,6 +4,7 @@
 // server, the hub from tools/demo-server.mjs. Not a test itself (the runner takes only *.test.mjs). One harness per test file:
 //     before(() => startHarness({ hook, env }));  after(stopHarness);
 // then `navigate("/safety")`, `ev(js)` and `until(js, what)` in the tests, and `setViewport(w, h)` for a phone or tablet screen.
+// The viewport guards measure with `ev(REACH)` and word a failure with `reachReport(m)`.
 // Without Chrome (CHROME_BIN names one) `skip` says why; with CI set, importing the harness throws instead, so a runner that lost its
 // Chrome fails the run and does not skip the browser tests unseen.
 import net from "node:net";
@@ -118,3 +119,37 @@ export async function until(expression, what, ms = 8000) {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ev(expression)) return;
     throw new Error(`timed out waiting for ${what}`);
 }
+
+// ── the viewport guards' measure ───────────────────────────────────────────
+// In the page: how far the document scrolls sideways, and which controls the user cannot reach.
+//   a control is reachable when it lies inside the window, or when some box around it scrolls sideways (the user can swipe to it);
+//   a box that clips (hidden, clip) and does not scroll cuts off what sticks out of it.
+// A box with overflow-y: auto computes overflow-x: auto too, so the New Rule dialog's .modal-box counts as swipeable here; its own test
+// is a separate one. Once the document scrolls sideways, a mobile window's innerWidth grows with the content: the verdict is red anyway.
+export const REACH = `(() => {
+    const de = document.documentElement;
+    const overflow = de.scrollWidth - de.clientWidth;
+    const unreachable = [];
+    for (const el of document.querySelectorAll("button, input, select, textarea, [role=tab]")) {
+        if (el.getClientRects().length === 0) continue;
+        const r = el.getBoundingClientRect();
+        let reachable = r.left >= -1 && r.right <= innerWidth + 1;
+        for (let a = el.parentElement; a; a = a.parentElement) {
+            const ox = getComputedStyle(a).overflowX;
+            if (ox === "auto" || ox === "scroll") { reachable = true; break; }
+            if (ox === "hidden" || ox === "clip") {
+                const ar = a.getBoundingClientRect();
+                if (r.left < ar.left - 1 || r.right > ar.right + 1) { reachable = false; break; }
+            }
+        }
+        if (!reachable) {
+            const text = el.getAttribute("aria-label") || el.textContent.trim() || el.value || el.placeholder || el.name || "";
+            unreachable.push(el.tagName.toLowerCase() + " " + JSON.stringify(text.replace(/\\s+/g, " ").slice(0, 30)));
+        }
+    }
+    return { overflow, unreachable };
+})()`;
+// A failure names up to 5 controls and counts the rest.
+export const reachReport = ({ overflow, unreachable }) =>
+    `scrolls sideways by ${overflow} px` + (unreachable.length ? `; ${unreachable.length} control(s) out of reach: ${unreachable.slice(0, 5).join(", ")}` +
+        (unreachable.length > 5 ? `, +${unreachable.length - 5} more` : "") : "");

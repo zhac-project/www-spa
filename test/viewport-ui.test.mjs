@@ -6,10 +6,11 @@
 // each deletes its entry (a page that is green with an entry fails the run: "stale allowlist entry"). Skipped when there is no Chrome.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { skip, startHarness, stopHarness, navigate, ev, until, setViewport } from "./browser-harness.mjs";
+import { skip, startHarness, stopHarness, navigate, ev, until, setViewport, REACH, reachReport } from "./browser-harness.mjs";
 
 // The demo hub (tools/demo-server.mjs): the radiator valve has States, the kitchen plug has Timers, the lamp has Options.
-// DEMO_LONG_NAME=1 gives the plug a 47-character name with no break in it.
+// DEMO_LONG_NAME=1 gives the plug a 47-character name with no break in it, and adds a rule that names the plug (the Rules page).
+const LONG_NAME = "kitchen_plug_in_the_far_corner_by_the_back_door";
 const VALVE = "0xA4C138B9C4F7E801", PLUG = "0xA4C138F3E2D10B77", LAMP = "0x000B57FFFE8C4D21";
 
 // The pages that fail today: "<page> @ <w>×<h>" (U+00D7, never the letter x) → "S2 <item>: <what fails>".
@@ -53,35 +54,6 @@ const KNOWN_RED = new Map([
 
 const VIEWPORTS = [[360, 800], [390, 844], [820, 1180], [844, 390]];
 
-// In the page: how far the document scrolls sideways, and which controls the user cannot reach.
-//   a control is reachable when it lies inside the window, or when some box around it scrolls sideways (the user can swipe to it);
-//   a box that clips (hidden, clip) and does not scroll cuts off what sticks out of it.
-// A box with overflow-y: auto computes overflow-x: auto too, so the New Rule dialog's .modal-box counts as swipeable here; its own test
-// is a separate one. Once the document scrolls sideways, a mobile window's innerWidth grows with the content: the verdict is red anyway.
-const REACH = `(() => {
-    const de = document.documentElement;
-    const overflow = de.scrollWidth - de.clientWidth;
-    const unreachable = [];
-    for (const el of document.querySelectorAll("button, input, select, textarea, [role=tab]")) {
-        if (el.getClientRects().length === 0) continue;
-        const r = el.getBoundingClientRect();
-        let reachable = r.left >= -1 && r.right <= innerWidth + 1;
-        for (let a = el.parentElement; a; a = a.parentElement) {
-            const ox = getComputedStyle(a).overflowX;
-            if (ox === "auto" || ox === "scroll") { reachable = true; break; }
-            if (ox === "hidden" || ox === "clip") {
-                const ar = a.getBoundingClientRect();
-                if (r.left < ar.left - 1 || r.right > ar.right + 1) { reachable = false; break; }
-            }
-        }
-        if (!reachable) {
-            const text = el.getAttribute("aria-label") || el.textContent.trim() || el.value || el.placeholder || el.name || "";
-            unreachable.push(el.tagName.toLowerCase() + " " + JSON.stringify(text.replace(/\\s+/g, " ").slice(0, 30)));
-        }
-    }
-    return { overflow, unreachable };
-})()`;
-
 // ── the pages ──────────────────────────────────────────────────────────────
 // The text a page shows once the hub's data has arrived (the textContent, so CSS capitals do not count).
 const shows = (text) => until(`document.querySelector("main")?.textContent.includes(${JSON.stringify(text)})`, `"${text}" on the page`);
@@ -94,11 +66,11 @@ async function deviceTab(label, ready) {
 }
 const PAGES = [
     { name: "Info", route: "/info", open: () => shows("Uptime") },
-    { name: "Devices", route: "/devices", open: () => shows("kitchen_plug_in_the_far_corner_by_the_back_door") },
+    { name: "Devices", route: "/devices", open: () => shows(LONG_NAME) },
     { name: "Device States", route: `/device/${VALVE}`, open: () => deviceTab("States", `true`) },
     { name: "Device Timers", route: `/device/${PLUG}`, open: () => deviceTab("Timers", `true`) },
     { name: "Device Options", route: `/device/${LAMP}`, open: () => deviceTab("Options", `document.querySelector(".tab-panel .tab-hint")`) },
-    { name: "Rules", route: "/rules", open: () => shows("Hallway light on motion") },
+    { name: "Rules", route: "/rules", open: () => shows(LONG_NAME) },
     { name: "New Rule", route: "/rules", async open() {
         await shows("Hallway light on motion");
         await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ New Rule").click()`);
@@ -118,10 +90,6 @@ async function measure(page, [w, h]) {
     await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);   // layout settled
     return ev(REACH);
 }
-// A failure names up to 5 controls and counts the rest.
-const report = ({ overflow, unreachable }) =>
-    `scrolls sideways by ${overflow} px` + (unreachable.length ? `; ${unreachable.length} control(s) out of reach: ${unreachable.slice(0, 5).join(", ")}` +
-        (unreachable.length > 5 ? `, +${unreachable.length - 5} more` : "") : "");
 
 const keys = PAGES.flatMap((p) => VIEWPORTS.map(([w, h]) => `${p.name} @ ${w}×${h}`));
 for (const key of KNOWN_RED.keys()) assert.ok(keys.includes(key), `KNOWN_RED names no test: ${key} (the sign is × U+00D7, not the letter x)`);
@@ -136,7 +104,7 @@ for (const page of PAGES) {
             const m = await measure(page, [w, h]);
             const red = m.overflow > 0 || m.unreachable.length > 0;
             if (KNOWN_RED.has(key)) assert.ok(red, `stale allowlist entry: ${key}, remove it`);
-            else assert.ok(!red, `${key}: ${report(m)}`);
+            else assert.ok(!red, `${key}: ${reachReport(m)}`);
         });
     }
 }

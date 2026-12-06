@@ -25,7 +25,7 @@
 //   DEMO_CRASH=older npm run demo      # Info: the stored crash is from an earlier boot (default: from this boot)
 //   DEMO_CRASH=none npm run demo       # Info: no crash dump stored, so no Last crash card
 //   DEMO_OTA_EXTRA=1 npm run demo      # Firmware update: IKEA's and LEDVANCE's update lists start on (Settings keeps them off)
-//   DEMO_LONG_NAME=1 npm run demo      # kitchen_plug gets a 47-character name with no spaces (the phone viewport guard)
+//   DEMO_LONG_NAME=1 npm run demo      # kitchen_plug gets a 47-character name with no spaces, and a rule names it (the phone viewport guard)
 //
 // Payload shapes mirror zhac-wired-core's real replies (ws_bridge.cpp,
 // api_status.cpp): same keys, same units, floats already divided by 100.
@@ -179,7 +179,12 @@ end)
 };
 if (process.env.DEMO_EMPTY) DEVICES.length = 0;   // first-boot look: nothing paired yet
 const plug = DEVICES.find((d) => d.name === "kitchen_plug");
-if (process.env.DEMO_LONG_NAME && plug) plug.name = "kitchen_plug_in_the_far_corner_by_the_back_door";
+if (process.env.DEMO_LONG_NAME && plug) {
+    plug.name = "kitchen_plug_in_the_far_corner_by_the_back_door";
+    // A rule that names it, so the Rules page shows the long name too (a rule's DSL carries the friendly name).
+    RULES.push({ id: 4, enabled: true, trigger_type: 0, rule_type: 0, name: "Kitchen plug on",
+                 dsl: `ON ${plug.name}#state=1 DO publish home/alert kitchen_plug_on ENDON` });
+}
 // The hub's own Alarm device (alarm.cpp): always there, PROTO_LOCAL, so the rows say `local`. Its exposes and
 // attributes follow the profiles (syncAlarmDevice).
 const ALARM_IEEE = "0x025A484143414C00";

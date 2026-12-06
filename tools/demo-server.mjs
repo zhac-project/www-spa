@@ -26,6 +26,7 @@
 //   DEMO_CRASH=none npm run demo       # Info: no crash dump stored, so no Last crash card
 //   DEMO_OTA_EXTRA=1 npm run demo      # Firmware update: IKEA's and LEDVANCE's update lists start on (Settings keeps them off)
 //   DEMO_LONG_NAME=1 npm run demo      # kitchen_plug gets a 47-character name with no spaces, and a rule names it (the phone viewport guard)
+//   DEMO_NETMAP=1 npm run demo         # the hub has the network-map ops, so the header shows its 12th link, Map (the nav guard)
 //
 // Payload shapes mirror zhac-wired-core's real replies (ws_bridge.cpp,
 // api_status.cpp): same keys, same units, floats already divided by 100.
@@ -568,6 +569,7 @@ const COMMANDS = {
     },
     "device.groups.list": () => ({ groups: [] }),
     "groups.all": () => ({ groups: [] }),
+    ...(process.env.DEMO_NETMAP ? { "net.map.get": () => ({ scanning: false, map: null }) } : {}),
     "rule.list": () => RULES,
     "rule.create": (a, push) => {
         const r = { id: Math.max(0, ...RULES.map((x) => x.id)) + 1, enabled: true, trigger_type: 0,

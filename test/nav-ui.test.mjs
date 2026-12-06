@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // node --test -- the header navigation in a real browser (test/browser-harness.mjs: headless Chrome, the page from a Vite dev server, the
-// hub from tools/demo-server.mjs): the hamburger up to 960 px, a 44 px toggle at the right edge, a menu that closes on a route change.
+// hub from tools/demo-server.mjs): the hamburger up to 1023 px, a 44 px toggle at the right edge, a menu that closes on a route change.
 // Skipped when there is no Chrome (CHROME_BIN names one).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until, setViewport, send } from "./browser-harness.mjs";
 
-before(() => startHarness({ hook: "" }));
+// DEMO_NETMAP: the hub has the map ops, so the header has its full 12 links (Map shows only on such a hub): the widest header there is.
+before(() => startHarness({ hook: "", env: { DEMO_NETMAP: "1" } }));
 after(stopHarness);
 
 // The app at `route` on a screen of w×h, once the header is there and has run its first effects. The wait is not for show: one of those
@@ -23,13 +24,30 @@ const shown = (sel) => ev(`getComputedStyle(document.querySelector(${JSON.string
 const toggle = () => ev(`document.querySelector(".nav-toggle").click()`);
 const expanded = () => ev(`document.querySelector(".nav-toggle").getAttribute("aria-expanded")`);
 
-test("hamburger at 960, full nav at 961", { skip, timeout: 40000 }, async () => {
-    await open("/info", 960, 900);
-    assert.equal(await shown(".nav-toggle"), true, "the hamburger at 960");
-    assert.equal(await shown("header nav"), false, "the nav is folded at 960");
-    await open("/info", 961, 900);
-    assert.equal(await shown(".nav-toggle"), false, "no hamburger at 961");
-    assert.equal(await shown("header nav"), true, "the nav is shown at 961");
+test("hamburger at 1023, full nav at 1024", { skip, timeout: 40000 }, async () => {
+    await open("/info", 1023, 900);
+    assert.equal(await shown(".nav-toggle"), true, "the hamburger at 1023");
+    assert.equal(await shown("header nav"), false, "the nav is folded at 1023");
+    await open("/info", 1024, 900);
+    await until(`document.querySelectorAll("header nav a").length === 12`, "the 12th link, Map");
+    assert.equal(await shown(".nav-toggle"), false, "no hamburger at 1024");
+    assert.equal(await shown("header nav"), true, "the nav is shown at 1024");
+    const m = await ev(`(() => {
+        const bar = document.querySelector("header").getBoundingClientRect(), dot = document.querySelector(".ws-dot").getBoundingClientRect();
+        const de = document.documentElement;
+        return {
+            outside: [...document.querySelectorAll("header nav a")].filter((a) => {
+                const r = a.getBoundingClientRect();
+                return r.left < bar.left || r.right > bar.right || r.top < bar.top || r.bottom > bar.bottom + 1;
+            }).map((a) => a.textContent.trim()),
+            dotWidth: dot.width, dotInside: dot.left >= 0 && dot.right <= innerWidth,
+            overflow: de.scrollWidth - de.clientWidth,
+        };
+    })()`);
+    assert.deepEqual(m.outside, [], "links outside the header bar");
+    assert.ok(m.dotWidth > 0, `the status light is squeezed to ${m.dotWidth} px`);
+    assert.ok(m.dotInside, "the status light is off the screen");
+    assert.ok(m.overflow <= 0, `scrolls sideways by ${m.overflow} px`);
 });
 
 test("toggle is 44×44 at the right edge @ 820", { skip, timeout: 40000 }, async () => {

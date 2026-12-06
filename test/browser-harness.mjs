@@ -18,6 +18,11 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CHROME = process.env.CHROME_BIN ||
     ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"].find((n) => spawnSync("which", [n]).status === 0);
 if (!CHROME && process.env.CI) throw new Error("CI is set and there is no Chrome (google-chrome, chromium) on PATH: the browser tests cannot run");
+// Chrome's own start-up work (background networking, extensions, sync, metrics) runs in its first seconds, and a page that loads meanwhile
+// now and then has its requests cancelled (ERR_ABORTED, module graph cut off, empty #app): 9-11 of 480 first loads, 0 of 840 with these.
+// Which of them does it was not pinned down; the tests have no use for any of it.
+const QUIET = ["--disable-background-networking", "--disable-component-update", "--disable-sync", "--metrics-recording-only",
+               "--no-service-autorun", "--disable-default-apps", "--disable-extensions"];
 export const skip = CHROME ? false : "no Chrome (google-chrome, chromium) on PATH: set CHROME_BIN to run the browser tests";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((res) => {
@@ -60,7 +65,7 @@ export async function startHarness({ hook, env = {} }) {
 
     profileDir = mkdtempSync(join(tmpdir(), "zhac-chrome-"));
     chrome = spawn(CHROME, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
-                            `--user-data-dir=${profileDir}`, "--window-size=1280,900", "about:blank"]);
+                            ...QUIET, `--user-data-dir=${profileDir}`, "--window-size=1280,900", "about:blank"]);
     const [, wsUrl] = await lines(chrome, "stderr", /DevTools listening on (ws:\/\/\S+)/);
     cdp = new WebSocket(wsUrl);
     cdp.addEventListener("message", (ev) => {
@@ -86,8 +91,18 @@ export async function stopHarness() {
 }
 
 // ── what a test does in the page ───────────────────────────────────────────
-// The page at a route (`/safety`, `/device/<ieee>`): a new document each time, so the hook starts clean.
-export const navigate = (route) => send("Page.navigate", { url: `${base}/?load=${++loads}#${route}` });
+// The page at a route (`/safety`, `/device/<ieee>`): a new document each time, so the hook starts clean. Returns once `ev` reaches it.
+// Page.navigate returns at the commit, while `ev` can still reach the last document, so the new one is awaited by its time origin.
+// The dev server sends about 100 module requests per page, and Chrome counts them against the tab's renderer until the old document is
+// collected. When that comes late (a busy machine, 8-12 Chromes at once: after 10-80 loads) every request fails with
+// net::ERR_INSUFFICIENT_RESOURCES, the app never mounts (an empty #app) and the tab can hang on chrome-error://. So the garbage goes first.
+export async function navigate(route) {
+    await send("HeapProfiler.collectGarbage");
+    const origin = await ev(`performance.timeOrigin`);
+    const { errorText } = await send("Page.navigate", { url: `${base}/?load=${++loads}#${route}` });
+    if (errorText) throw new Error(`could not open ${route}: ${errorText}`);
+    await until(`performance.timeOrigin !== ${origin}`, `the document at ${route}`);
+}
 export async function ev(expression) {
     const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

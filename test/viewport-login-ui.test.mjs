@@ -37,17 +37,6 @@ const REACH = `(() => {
     return { overflow, unreachable };
 })()`;
 
-// The set-up card at a route, once it shows. Page.navigate returns at the commit, so `ev` can still reach the last document until the origin
-// changes. Now and then Chrome aborts the Vite dev server's module requests and the app never starts (an empty #app): reload, up to 3 tries.
-async function open(route) {
-    for (let attempt = 1; ; attempt++) {
-        const origin = await ev(`performance.timeOrigin`);
-        await navigate(route);
-        try { return await until(`performance.timeOrigin !== ${origin} && document.querySelector(".login-card")`, "the set-up card", 4000); }
-        catch (e) { if (attempt === 3) throw e; }
-    }
-}
-
 const keys = VIEWPORTS.map(([w, h]) => `Login @ ${w}×${h}`);
 for (const key of KNOWN_RED.keys()) assert.ok(keys.includes(key), `KNOWN_RED names no test: ${key} (the sign is × U+00D7, not the letter x)`);
 
@@ -58,7 +47,8 @@ for (const [w, h] of VIEWPORTS) {
     const key = `Login @ ${w}×${h}`;
     test(key, { skip, timeout: 40000 }, async () => {
         await setViewport(w, h);
-        await open("/info");
+        await navigate("/info");
+        await until(`document.querySelector(".login-card")`, "the set-up card");
         await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);   // layout settled
         const { overflow, unreachable } = await ev(REACH);
         const red = overflow > 0 || unreachable.length > 0;

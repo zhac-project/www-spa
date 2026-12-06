@@ -110,20 +110,10 @@ const PAGES = [
     { name: "OTA", route: "/ota", open: () => shows("Installed:") },
 ];
 
-// The page at a route, once its app has started. Page.navigate returns at the commit, so `ev` can still reach the last document until the
-// origin changes. Now and then Chrome aborts the Vite dev server's module requests and the app never starts (an empty #app): reload, up to 3 tries.
-async function open(route) {
-    for (let attempt = 1; ; attempt++) {
-        const origin = await ev(`performance.timeOrigin`);
-        await navigate(route);
-        try { return await until(`performance.timeOrigin !== ${origin} && document.querySelector("header")`, "the app to start", 4000); }
-        catch (e) { if (attempt === 3) throw e; }
-    }
-}
 // Opens `page` at the viewport and measures it.
 async function measure(page, [w, h]) {
     await setViewport(w, h);
-    await open(page.route);
+    await navigate(page.route);
     await page.open();
     await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);   // layout settled
     return ev(REACH);
@@ -154,7 +144,7 @@ for (const page of PAGES) {
 // The desktop header keeps its menu in one row: no hamburger, every link inside the bar.
 test("desktop nav @ 1280×900", { skip, timeout: 40000 }, async () => {
     await setViewport(1280, 900);
-    await open("/devices");
+    await navigate("/devices");
     await shows("hallway_motion");
     const m = await ev(`(() => {
         const nav = document.querySelector("header nav"), bar = document.querySelector("header").getBoundingClientRect();

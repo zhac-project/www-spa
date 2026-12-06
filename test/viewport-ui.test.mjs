@@ -14,14 +14,8 @@ const LONG_NAME = "kitchen_plug_in_the_far_corner_by_the_back_door";
 const VALVE = "0xA4C138B9C4F7E801", PLUG = "0xA4C138F3E2D10B77", LAMP = "0x000B57FFFE8C4D21";
 
 // The pages that fail today: "<page> @ <w>×<h>" (U+00D7, never the letter x) → "S2 <item>: <what fails>".
-// Tasks 8-9 delete the entries their fixes turn green.
+// Empty: the device-page fixes (Task 8) were the last of them.
 const KNOWN_RED = new Map([
-    ["Device States @ 360×800", "S2 tabs: tab strip clips Groups, Options; S2 thermostat row: value input and Set out of reach"],
-    ["Device States @ 390×844", "S2 tabs: tab strip clips Options; S2 thermostat row: value input and Set out of reach"],
-    ["Device Timers @ 360×800", "S2 tabs: tab strip clips Bind, Groups, Options"],
-    ["Device Timers @ 390×844", "S2 tabs: tab strip clips Groups, Options"],
-    ["Device Options @ 360×800", "S2 tabs: tab strip clips Groups, Options"],
-    ["Device Options @ 390×844", "S2 tabs: tab strip clips Options"],
 ]);
 
 const VIEWPORTS = [[360, 800], [390, 844], [820, 1180], [844, 390]];
@@ -134,4 +128,66 @@ test("New Rule dialog fits @ 360×800", { skip, timeout: 40000 }, async () => {
         assert.ok(m.scrollW <= m.clientW, `${tab} tab: the dialog scrolls sideways (${m.scrollW} px of ${m.clientW} px)`);
         assert.ok(m.footer.length > 0 && m.footer.every((b) => b.in), `${tab} tab: footer buttons off screen: ${JSON.stringify(m.footer.filter((b) => !b.in))}`);
     }
+});
+
+// ── the device page ────────────────────────────────────────────────────────
+// The tab strip is wider than a phone: it scrolls inside its own box, the last tab can be swiped to, and the tab that was opened is
+// scrolled into view (the Options tab is off screen at 360 px, and so is Info after it).
+const tabBox = (label) => `(() => {
+    const t = [...document.querySelectorAll(".dev-tabs [role=tab]")].find((a) => a.textContent.trim() === ${JSON.stringify(label)});
+    const r = t.getBoundingClientRect();
+    return { active: t.classList.contains("active"), left: r.left, right: r.right, width: innerWidth };
+})()`;
+test("tab strip scrolls @ 360×800", { skip, timeout: 40000 }, async () => {
+    await setViewport(360, 800);
+    await navigate(`/device/${LAMP}`);
+    await until(`document.querySelectorAll(".dev-tabs [role=tab]").length >= 6`, "the device's tabs");
+    const m = await ev(`(() => {
+        const s = document.querySelector(".dev-tabs");
+        const overflowX = getComputedStyle(s).overflowX, scrolls = s.scrollWidth > s.clientWidth;
+        s.scrollLeft = s.scrollWidth;
+        const tabs = s.querySelectorAll("[role=tab]"), last = tabs[tabs.length - 1].getBoundingClientRect();
+        return { overflowX, scrolls, lastRight: last.right, width: innerWidth };
+    })()`);
+    assert.equal(m.overflowX, "auto", ".dev-tabs overflow-x");
+    assert.ok(m.scrolls, "the tabs are wider than the strip: it scrolls");
+    assert.ok(m.lastRight <= m.width, `the last tab ends at ${m.lastRight} px of a ${m.width} px screen after scrolling to the end`);
+});
+
+test("active tab scrolls into view @ 360×800", { skip, timeout: 40000 }, async () => {
+    await setViewport(360, 800);
+    await navigate(`/device/${LAMP}`);
+    await deviceTab("Options", `document.querySelector(".tab-panel .tab-hint")`);
+    await until(`(() => { const t = ${tabBox("Options")}; return t.active && t.left >= 0 && t.right <= t.width; })()`, "the Options tab in view");
+    await deviceTab("Info", `document.querySelector(".tab-panel .kv-table")`);
+    await until(`(() => { const t = ${tabBox("Info")}; return t.active && t.left >= 0 && t.right <= t.width; })()`, "the Info tab in view");
+});
+
+// The radiator valve's setpoint row (a number input, the unit, Set) on a phone: Set stays on the card, the States table does not
+// scroll, and the input still has room to type in. On a desktop the input keeps its 160 px.
+const setpointRow = `[...document.querySelectorAll(".dev-states tr")].find((tr) => tr.querySelector("code")?.textContent === "current_heating_setpoint")`;
+async function openSetpointRow() {
+    await navigate(`/device/${VALVE}`);
+    await deviceTab("States", `${setpointRow}`);
+}
+test("thermostat Set stays on the card @ 360×800", { skip, timeout: 40000 }, async () => {
+    await setViewport(360, 800);
+    await openSetpointRow();
+    await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);   // layout settled
+    const m = await ev(`(() => {
+        const tr = ${setpointRow}, table = document.querySelector(".dev-states");
+        return { setRight: tr.querySelector("button").getBoundingClientRect().right,
+                 cardRight: document.querySelector(".dev-wrapper").getBoundingClientRect().right,
+                 scrollW: table.scrollWidth, clientW: table.clientWidth,
+                 inputW: tr.querySelector("input").getBoundingClientRect().width };
+    })()`);
+    assert.ok(m.setRight <= m.cardRight, `Set ends at ${m.setRight} px, the card at ${m.cardRight} px`);
+    assert.ok(m.scrollW <= m.clientW, `the States table scrolls sideways (${m.scrollW} px of ${m.clientW} px)`);
+    assert.ok(m.inputW >= 80, `the value input is ${m.inputW} px wide`);
+});
+
+test("value input unchanged on desktop @ 1280×900", { skip, timeout: 40000 }, async () => {
+    await setViewport(1280, 900);
+    await openSetpointRow();
+    assert.equal(await ev(`getComputedStyle(${setpointRow}.querySelector("input")).width`), "160px");
 });

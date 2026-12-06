@@ -94,6 +94,13 @@ export function DeviceDetailPage() {
         x.ieee && ieee && String(x.ieee).toLowerCase() === String(ieee).toLowerCase());
     const d = detail ? mergeLiveAttrs(detail, live) : null;
 
+    // On a phone the tab strip scrolls: the tab that was opened (or the page's first, once the device has loaded) is brought into view.
+    // Keyed on `tab` and `d`, not on `cur`, because the early returns below come first and a hook must not follow them.
+    const tabsRef = useRef(null);
+    useEffect(() => {
+        tabsRef.current?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [tab, d != null]);
+
     if (!ieee) return <p class="page">No device selected.</p>;
 
     async function doRename(override) {
@@ -161,7 +168,7 @@ export function DeviceDetailPage() {
     return (
         <div class="page">
             <div class="dev-wrapper">
-                <div class="dev-tabs" role="tablist">
+                <div class="dev-tabs" role="tablist" ref={tabsRef}>
                     {tabs.map(t => (
                         <a key={t.id}
                            href="javascript:void(0)"
@@ -787,7 +794,7 @@ function AttrTextRow({ ieee, k, v, isNumeric, unit, help }) {
                        value={val}
                        onInput={(e) => setVal(e.currentTarget.value)}
                        onKeyDown={(e) => { if (e.key === "Enter") save(); }}
-                       style="padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius-control);width:160px" />
+                       class="attr-input" />
                 {unit && <span class="ro-unit"> {unit}</span>}
                 {help && <div class="tab-hint" style="white-space:pre-wrap;margin:2px 0 0">{help}</div>}
             </td>

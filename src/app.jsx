@@ -120,6 +120,8 @@ function AppShell() {
     const [menuOpen, setMenuOpen] = useState(false);
     const page = ui.value.activePage;
     const connected = ui.value.connected;
+    // A route change from outside the menu (back button, a link on a page, a typed hash) folds it too.
+    useEffect(() => { setMenuOpen(false); }, [page]);
 
     return (
         <>
@@ -128,7 +130,7 @@ function AppShell() {
                     <img class="brand-mark" src={markUrl} alt="" width="28" height="28" />
                     ZHAC
                 </span>
-                <button class="nav-toggle" aria-label="Menu"
+                <button class="nav-toggle" aria-label="Menu" aria-expanded={menuOpen}
                         onClick={() => setMenuOpen(o => !o)}>☰</button>
                 <nav class={menuOpen ? "open" : ""}>
                     {NAV.filter((n) => n.id !== "map" || netmapSupported.value === true).map(n => (

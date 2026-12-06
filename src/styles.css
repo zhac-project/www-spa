@@ -292,12 +292,15 @@ nav a.active { background: var(--nav-link-active-bg); color: var(--header-fg); f
 
 .nav-toggle {
     display: none;
+    width: 44px; height: 44px; padding: 0;
     background: transparent;
     border: none;
     color: var(--header-fg);
     font-size: var(--text-xl);
     cursor: pointer;
 }
+/* Over the global button:hover, whose light fill (white icon on it) hides the icon. */
+.nav-toggle:hover:not(:disabled) { background: var(--nav-link-hover-bg); }
 
 /* The ring is load-bearing, not decoration. This dot sits on the accent header
  * fill, and no single dot colour can reach WCAG 1.4.11's 3:1 against BOTH the
@@ -823,8 +826,9 @@ textarea {
 }
 
 /* ── Responsive ────────────────────────────────────────────────────── */
-@media (max-width: 800px) {
-    .nav-toggle { display: block; }
+/* The brand and the links fill one row down to about 960 px: below that the header folds into the hamburger. */
+@media (max-width: 960px) {
+    .nav-toggle { display: block; order: 1; }   /* after the .ws-dot, which pushes both to the right edge */
 
     nav {
         display: none;
@@ -835,6 +839,8 @@ textarea {
         padding: 4px 0;
         box-shadow: var(--shadow-2);
         z-index: 99;
+        /* a phone on its side is shorter than the menu: it scrolls inside the screen */
+        max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow-y: auto;
     }
     nav.open { display: flex; }
     nav a {
@@ -844,7 +850,8 @@ textarea {
         border-radius: 0;
     }
     nav a:hover, nav a.active { background: var(--nav-mobile-hover-bg); }
-
+}
+@media (max-width: 800px) {
     main { padding: 8px; }
 
     .cards { flex-direction: column; }

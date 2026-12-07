@@ -97,3 +97,11 @@ export function heldText(name) {
 // The Hub I/O device (and any future firmware-local one) is not a Zigbee node:
 // the device row / device.get carries `local: true` and Zigbee-only controls are hidden.
 export const isLocal = (dev) => !!(dev && dev.local);
+
+// Is `key` the property `base` or one of its channels, as z2m names them: the IAS zone's `<base>_alarm_<n>` (LPC-V1's
+// water_leak_alarm_1) and an endpoint label's `<base>_<n>` / `_l<n>` / `_left` / `_right` (occupancy_2, contact_l1)?
+// A different property that starts with `base` (water_leak_alarm_delay, occupancy_timeout) is not. The hub matches keys
+// by the same rule (zhac-components zap_common/zcl_attribute.h, zcl_attr_key_channel); this only picks what a page offers.
+const CHANNEL = /^(alarm_\d{1,3}|\d{1,3}|l\d{1,3}|left|right)$/;
+export const isChannelOf = (key, base) =>
+    typeof key === "string" && (key === base || (key.startsWith(base + "_") && CHANNEL.test(key.slice(base.length + 1))));

@@ -10,17 +10,30 @@
 // (RULES_DSL.md), an address survives a rename, and action refs cannot hold
 // spaces while names can. The Rules page shows names in place of addresses.
 
+import { isChannelOf } from "./utils.js";
+
 // Access bits as exposes report them (z2m convention).
 const ACCESS_SET = 2;
 
-// Does this device suit a picker? `expose` must be present; `writable` adds
-// "and the hub can set it".
-export function deviceFits(field, device) {
+// The keys of `device` a picker offers, in expose order. A sensor field takes
+// its `expose` and each channel of it, each its own choice (water_leak_alarm_1
+// and _2, occupancy_left: isChannelOf); a `writable` field takes `expose` only,
+// when the hub can set it (state_l1 is a gang, not the `state` a rule sets).
+export function fieldKeys(field, device) {
     const ex = (device && device.exposes) || [];
-    const e = ex.find(x => x && x.name === field.expose);
-    if (!e) return false;
-    return field.writable ? (e.access & ACCESS_SET) !== 0 : true;
+    return ex.filter(x => x && (field.writable ? x.name === field.expose && (x.access & ACCESS_SET) !== 0
+                                               : isChannelOf(x.name, field.expose)))
+             .map(x => x.name);
 }
+
+// Does this device suit a picker?
+export const deviceFits = (field, device) => fieldKeys(field, device).length > 0;
+
+// A picked device: its IEEE address for the field's own key, `<ieee>#<key>`
+// for a channel. A rule's trigger takes that as it is (on); the text shows the
+// name and the key (describe).
+export const choiceValue = (field, ieee, key) => key === field.expose ? ieee : `${ieee}#${key}`;
+const on = (value, key) => String(value).includes("#") ? value : `${value}#${key}`;
 
 const dev = (key, label, expose, writable = false) => ({ key, label, kind: "device", expose, writable });
 
@@ -37,9 +50,9 @@ export const RECIPES = [
                  { key: "minutes", label: "Off after no motion for (minutes)", kind: "minutes", def: 5, min: 1, max: 120 }],
         rules: (v, ctx) => [
             { name: ctx.name,
-              dsl: `ON ${v.sensor}#occupancy=1 DO zigbee.set ${v.light} state 1 ; timer ${ctx.timer} 0 ENDON` },
+              dsl: `ON ${on(v.sensor, "occupancy")}=1 DO zigbee.set ${v.light} state 1 ; timer ${ctx.timer} 0 ENDON` },
             { name: `${ctx.name} (motion stopped)`,
-              dsl: `ON ${v.sensor}#occupancy=0 DO timer ${ctx.timer} ${v.minutes * 60000} ENDON` },
+              dsl: `ON ${on(v.sensor, "occupancy")}=0 DO timer ${ctx.timer} ${v.minutes * 60000} ENDON` },
             { name: `${ctx.name} (off timer)`,
               dsl: `ON Rules#Timer=${ctx.timer} DO zigbee.set ${v.light} state 0 ENDON` },
         ],
@@ -50,7 +63,7 @@ export const RECIPES = [
         id: "motion_follow",
         title: "Light follows motion (on while there is motion)",
         fields: [dev("sensor", "Motion sensor", "occupancy"), dev("light", "Light or plug", "state", true)],
-        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${v.sensor}#occupancy DO zigbee.set ${v.light} state %value% ENDON` }],
+        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.sensor, "occupancy")} DO zigbee.set ${v.light} state %value% ENDON` }],
         describe: (v, n) => `${n(v.light)} is on while ${n(v.sensor)} sees motion and goes off when the sensor stops seeing it (that delay is the sensor's own, usually a minute or two).`,
         test: v => ({ ieee: v.light, key: "state", value: true }),
     },
@@ -58,7 +71,7 @@ export const RECIPES = [
         id: "button_toggle",
         title: "Button toggles a light",
         fields: [dev("button", "Button or switch", "action"), dev("light", "Light or plug", "state", true)],
-        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${v.button}#action="single" DO zigbee.toggle ${v.light} state ENDON` }],
+        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.button, "action")}="single" DO zigbee.toggle ${v.light} state ENDON` }],
         describe: (v, n) => `Each single press of ${n(v.button)} turns ${n(v.light)} on if it is off, and off if it is on.`,
         test: v => ({ ieee: v.light, key: "state", value: true }),
     },
@@ -66,7 +79,7 @@ export const RECIPES = [
         id: "door_light",
         title: "Light on when a door opens",
         fields: [dev("door", "Door or window sensor", "contact"), dev("light", "Light or plug", "state", true)],
-        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${v.door}#contact=0 DO zigbee.set ${v.light} state 1 ENDON` }],
+        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.door, "contact")}=0 DO zigbee.set ${v.light} state 1 ENDON` }],
         describe: (v, n) => `When ${n(v.door)} opens, turn ${n(v.light)} on.`,
         test: v => ({ ieee: v.light, key: "state", value: true }),
     },
@@ -85,7 +98,7 @@ export const RECIPES = [
         id: "leak_valve",
         title: "Water leak: close the valve and raise an alert",
         fields: [dev("sensor", "Leak sensor", "water_leak"), dev("valve", "Valve or pump plug", "state", true)],
-        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${v.sensor}#water_leak=1 DO zigbee.set ${v.valve} state 0 ; publish home/alert water_leak ENDON` }],
+        rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.sensor, "water_leak")}=1 DO zigbee.set ${v.valve} state 0 ; publish home/alert water_leak ENDON` }],
         describe: (v, n) => `When ${n(v.sensor)} reports water, switch ${n(v.valve)} off and publish "water_leak" on MQTT topic home/alert.`,
         test: v => ({ ieee: v.valve, key: "state", value: false }),
     },
@@ -109,8 +122,10 @@ export function buildRules(recipe, values, ctx) {
     return recipe.rules(v, ctx);
 }
 
+// A channel's choice (choiceValue) reads as the device's name and the key.
 export function describe(recipe, values, nameOf = r => r) {
-    return recipe.describe({ ...values, minutes: Number(values.minutes) }, nameOf);
+    const n = ref => { const [ieee, key] = String(ref).split("#"); return key ? `${nameOf(ieee)} (${key})` : nameOf(ref); };
+    return recipe.describe({ ...values, minutes: Number(values.minutes) }, n);
 }
 
 // Timer indexes 1–8 are shared by every rule on the hub; pick one no

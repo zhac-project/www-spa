@@ -13,7 +13,7 @@ import { showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { Modal } from "../components/Modal.jsx";
 import { CodeEditor } from "../components/CodeEditor.jsx";
 import { RuleHelp } from "../components/RuleHelp.jsx";
-import { RECIPES, buildRules, describe, deviceFits, freeTimerIndex, humanize,
+import { RECIPES, buildRules, choiceValue, describe, fieldKeys, freeTimerIndex, humanize,
          missingField, unknownRefs } from "../recipes.js";
 
 function nameOf(ref) {
@@ -21,17 +21,21 @@ function nameOf(ref) {
     return d ? (d.name || d.friendly || d.ieee) : ref;
 }
 
-// One field of a recipe: a device picker limited to devices that fit, or a
+// One field of a recipe: a device picker limited to devices that fit (a
+// device with channels once per channel: "Leak · water_leak_alarm_2"), or a
 // number / time input.
 function RecipeField({ field, value, onChange }) {
     if (field.kind === "device") {
-        const fitting = devices.value.filter(d => deviceFits(field, deviceDetails.value[d.ieee]));
+        const fitting = devices.value.flatMap(d => fieldKeys(field, deviceDetails.value[d.ieee]).map(k => {
+            const name = d.name || d.friendly || d.ieee;
+            return { value: choiceValue(field, d.ieee, k), label: k === field.expose ? name : `${name} · ${k}` };
+        }));
         return (
             <label class="field-label">
                 {field.label}
                 <select class="field-input" value={value || ""} onChange={e => onChange(e.currentTarget.value)}>
                     <option value="">— choose —</option>
-                    {fitting.map(d => <option key={d.ieee} value={d.ieee}>{d.name || d.friendly || d.ieee}</option>)}
+                    {fitting.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
                 {fitting.length === 0 && (
                     <span class="field-hint">No paired device reports <code>{field.expose}</code>

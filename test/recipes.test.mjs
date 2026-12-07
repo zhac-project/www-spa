@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RECIPES, buildRules, describe, deviceFits, freeTimerIndex, humanize, missingField,
+import { RECIPES, buildRules, choiceValue, describe, deviceFits, fieldKeys, freeTimerIndex, humanize, missingField,
          referencedRefs, unknownRefs } from "../src/recipes.js";
 import { RULE_TEMPLATES } from "../src/templates.js";
 
@@ -58,6 +58,33 @@ test("deviceFits reads exposes and the SET bit", () => {
     assert.equal(deviceFits(motion, sensor), true);
     assert.equal(deviceFits(motion, lamp), false);
     assert.equal(deviceFits(motion, {}), false);
+});
+
+test("a sensor field offers each channel of its key; the rule watches the one picked", () => {
+    const leak = byId("leak_valve"), field = leak.fields[0], valve = leak.fields[1];
+    const lpc = { exposes: [{ name: "water_leak_alarm_1", access: 1 }, { name: "water_leak_alarm_2", access: 1 },
+                            { name: "water_leak_alarm_control", access: 1 }, { name: "state", access: 3 }] };
+    assert.deepEqual(fieldKeys(field, lpc), ["water_leak_alarm_1", "water_leak_alarm_2"]);
+    assert.ok(deviceFits(field, lpc));
+    assert.deepEqual(fieldKeys(field, { exposes: [{ name: "water_leak", access: 1 }] }), ["water_leak"]);
+    assert.deepEqual(fieldKeys(field, { exposes: [{ name: "water_leak_alarm_delay", access: 3 }] }), []);
+    const twoGang = { exposes: [{ name: "state_l1", access: 3 }, { name: "state_l2", access: 3 }] };
+    assert.equal(deviceFits(valve, twoGang), false, "a writable field takes its key only: state_l1 is a gang, not this recipe's state");
+    // A channel's choice is "<ieee>#<key>": the rule's trigger, and the device's name with the key in the text.
+    assert.equal(choiceValue(field, S, "water_leak"), S);
+    assert.equal(choiceValue(field, S, "water_leak_alarm_2"), `${S}#water_leak_alarm_2`);
+    const v = { sensor: `${S}#water_leak_alarm_2`, valve: L };
+    const [r] = buildRules(leak, v, { name: "Leak" });
+    assert.equal(r.dsl, `ON ${S}#water_leak_alarm_2=1 DO zigbee.set ${L} state 0 ; publish home/alert water_leak ENDON`);
+    assert.match(describe(leak, v, ref => ({ [S]: "boiler room", [L]: "main valve" })[ref] || ref),
+                 /^When boiler room \(water_leak_alarm_2\) reports water, switch main valve off/);
+    assert.deepEqual(unknownRefs(r.dsl, [{ ieee: S, name: "boiler room" }, { ieee: L, name: "main valve" }]), []);
+    for (const id of ["motion_light", "motion_follow"]) {
+        const rules = buildRules(byId(id), { sensor: `${S}#occupancy_left`, light: L, minutes: 1 }, { name: "M", timer: 2 });
+        assert.ok(rules.some(x => x.dsl.startsWith(`ON ${S}#occupancy_left`)) && !rules.some(x => x.dsl.includes("#occupancy_left#")), id);
+    }
+    const [d] = buildRules(byId("door_light"), { door: `${S}#contact_l1`, light: L }, { name: "D" });
+    assert.equal(d.dsl, `ON ${S}#contact_l1=0 DO zigbee.set ${L} state 1 ENDON`);
 });
 
 test("freeTimerIndex skips indexes rules already use", () => {

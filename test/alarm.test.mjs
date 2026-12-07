@@ -43,6 +43,15 @@ test("a sensor is a device with one of the eight keys; a class suggests its own"
     assert.ok(suits("fire", [bin("smoke", 1)]) && !suits("fire", [bin("water_leak", 1)]) && !suits("other", [bin("tamper", 1)]));
 });
 
+test("a device that names its keys per channel (z2m) is a sensor of their class; another property is not", () => {
+    const lpc = [bin("water_leak_alarm_1", 1), bin("water_leak_alarm_2", 1)];   // Pulsar LPC-V1
+    assert.ok(isSensor(lpc) && suits("water", lpc) && !suits("fire", lpc));
+    assert.ok(isSensor([bin("contact_l1", 1)]) && suits("intrusion", [bin("occupancy_left", 1)]) && suits("gas", [bin("gas_alarm_1", 1)]));
+    for (const k of ["water_leak_alarm_delay", "water_leak_alarm_control", "contact_sensitivity", "occupancy_timeout", "occupancy_level",
+                     "smoke_alarm_silenced", "presence_sensitivity_3", "vibration_detection"])
+        assert.ok(!isSensor([bin(k, 1)]), k);
+});
+
 test("an output's kind is suggested from what the device can be set to", () => {
     // An IAS WD siren also reports a read-only `alarm`: warning comes first.
     assert.equal(outputKind([bin("alarm", 1), bin("warning", 2)]), "warning");

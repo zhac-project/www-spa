@@ -24,7 +24,7 @@ import { status } from "../stores/status.js";
 import { otaState, otaUpload, otaCancel } from "../stores/deviceOta.js";
 import { otaStateText, otaPct } from "../device_ota.js";
 
-import { isLocal } from "../utils.js";
+import { isLocal, reportsKey } from "../utils.js";
 
 const TABS = [
     { id: "info",     label: "Info"     },
@@ -1020,7 +1020,7 @@ function NoMotionControl({ d, ieee }) {
 function NoMotionSinceControl({ d, ieee }) {
     const [val, setVal] = useState(d.no_occupancy_since || "");
     const [busy, setBusy] = useState(false);
-    const hasOccupancy = (d.exposes || []).some(e => e && e.name === "occupancy");
+    const hasOccupancy = reportsKey(d.exposes, "occupancy");   // or a channel's: occupancy_left (the hub counts any)
     if (d.no_occupancy_since == null || !hasOccupancy) return null;
     const save = async () => {
         const n = val === "" ? 0 : Number(val);

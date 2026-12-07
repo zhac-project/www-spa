@@ -105,3 +105,5 @@ export const isLocal = (dev) => !!(dev && dev.local);
 const CHANNEL = /^(alarm_\d{1,3}|\d{1,3}|l\d{1,3}|left|right)$/;
 export const isChannelOf = (key, base) =>
     typeof key === "string" && (key === base || (key.startsWith(base + "_") && CHANNEL.test(key.slice(base.length + 1))));
+// Does a device's exposes list hold `base` or one of its channels (occupancy, occupancy_left)?
+export const reportsKey = (exposes, base) => (exposes || []).some((e) => e && isChannelOf(e.name, base));

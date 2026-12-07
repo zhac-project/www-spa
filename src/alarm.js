@@ -4,7 +4,7 @@
 // outputs and the checks on the config. This is presentation only: the words for a state, the countdown of
 // the hub's `left`, which devices a picker offers and what a new row or profile starts as, and the text of
 // the rules the shortcuts create (the hub's rule parser stays the judge of that text).
-import { isChannelOf, isLocal } from "./utils.js";
+import { isLocal, reportsKey } from "./utils.js";
 
 export const ALARM_IEEE = "0x025A484143414C00";   // the hub's own Alarm device (model ZHAC-ALARM)
 export const HUB_SOUND_IEEE = "0x025A484143534E00";   // the hub's own Hub Sound device (its speaker's siren)
@@ -40,7 +40,7 @@ const SENSOR_KEYS = {   // what each class guards with; "other" takes any sensor
     gas: ["gas", "carbon_monoxide"] };
 const ALL_SENSOR_KEYS = Object.values(SENSOR_KEYS).flat();
 // A key or one of its channels (water_leak_alarm_2, contact_l1): the hub watches each channel as the key.
-const reports = (exposes, keys) => (exposes || []).some((e) => e && keys.some((k) => isChannelOf(e.name, k)));
+const reports = (exposes, keys) => keys.some((k) => reportsKey(exposes, k));
 export const isSensor = (exposes) => reports(exposes, ALL_SENSOR_KEYS);
 // Orders the picker only: any sensor can go into any profile.
 export const suits = (cls, exposes) => reports(exposes, SENSOR_KEYS[cls] || ALL_SENSOR_KEYS);

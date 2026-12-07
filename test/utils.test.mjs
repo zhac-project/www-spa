@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fmtSkip, reloadText, reloadKind, heldText, mergeTick, isChannelOf } from "../src/utils.js";
+import { fmtSkip, reloadText, reloadKind, heldText, mergeTick, isChannelOf, reportsKey } from "../src/utils.js";
 
 test("rule skip codes read as short phrases", () => {
     assert.equal(fmtSkip(""), "");
@@ -77,4 +77,11 @@ test("a key's channels: z2m's <key>_alarm_<n> and an endpoint label's <key>_<n> 
         "water_leak_", "water_leak_alarm_", "water_leak_l", "water_leak_1234", "water_leak_alarm_x", "water_leaks",
         "water_leak_l1x", "contact_L1", "", undefined])
         assert.ok(!bases.some((b) => isChannelOf(key, b)), String(key));
+});
+
+test("a device reports a key when it has it or a channel of it (DeviceDetail's \"No motion since\")", () => {
+    assert.ok(reportsKey([{ name: "occupancy" }], "occupancy"));
+    assert.ok(reportsKey([{ name: "battery" }, { name: "occupancy_left" }], "occupancy"));   // TERNCY-PP01
+    assert.ok(!reportsKey([{ name: "occupancy_timeout" }, { name: "occupancy_level" }], "occupancy"));
+    assert.ok(!reportsKey(undefined, "occupancy") && !reportsKey([null], "occupancy"));
 });

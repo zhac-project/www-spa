@@ -95,7 +95,7 @@ ON Rules#Timer=1 DO zigbee.set hallway_light state 0 ENDON`}</pre>
                 <li>Actions per rule: 4</li>
                 <li>Device name: 29 chars</li>
                 <li>Attribute key: 27 chars</li>
-                <li><code>zigbee.set</code> value: 19 chars</li>
+                <li><code>zigbee.set</code> value: 95 chars</li>
                 <li>Cron expression: 63 chars</li>
                 <li>Event name: 63 chars</li>
                 <li>MQTT topic: 63 chars</li>

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fmtSkip, reloadText, reloadKind, heldText, mergeTick, isChannelOf, reportsKey } from "../src/utils.js";
+import { fmtSkip, reloadText, reloadKind, heldText, mergeTick, isChannelOf, reportsKey, attrSetQueued, attrSetToast }
+    from "../src/utils.js";
 
 test("rule skip codes read as short phrases", () => {
     assert.equal(fmtSkip(""), "");
@@ -84,4 +85,13 @@ test("a device reports a key when it has it or a channel of it (DeviceDetail's \
     assert.ok(reportsKey([{ name: "battery" }, { name: "occupancy_left" }], "occupancy"));   // TERNCY-PP01
     assert.ok(!reportsKey([{ name: "occupancy_timeout" }, { name: "occupancy_level" }], "occupancy"));
     assert.ok(!reportsKey(undefined, "occupancy") && !reportsKey([null], "occupancy"));
+});
+
+test("a queued device setting toasts neutral 'shown once the device confirms', a done one green 'Set'", () => {
+    assert.equal(attrSetQueued({ status: "queued" }), true);
+    assert.equal(attrSetQueued(undefined), false);   // the hub's plain {"ok":true} resolves with no data
+    assert.deepEqual(attrSetToast("switch_type", "momentary", { status: "queued" }),
+                     ["Sent — shown once the device confirms", "info"]);
+    assert.deepEqual(attrSetToast("switch_type", "momentary", undefined), ["Set switch_type = momentary", "ok"]);
+    assert.deepEqual(attrSetToast("calibration", undefined, undefined), ["Set calibration", "ok"]);
 });

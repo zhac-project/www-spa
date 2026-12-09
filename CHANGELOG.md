@@ -8,6 +8,10 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+### Changed
+
+- **A Shelly RPC setting shows "Sent — shown once the device confirms"** (`pages/DeviceDetail.jsx`, `attrSetToast` in `src/utils.js`, node test; needs zhac-wired-core with queued sets, SLS W6-B fix round 4). The hub sends such a setting (`switch_type_swN`, `power_on_behavior_N` on Shelly Gen4) in the background and answers `device.attr.set` with `{"status": "queued"}`. The device page then shows a neutral toast instead of the green "Set …", and the row keeps the last confirmed value until the hub's state push brings the new one. A device that refuses or does not answer leaves the row as it was.
+
 ### Security
 
 - **Settings › Remote: "Cloud control" and "Allow the cloud to disarm the alarm"** (needs zhac-wired-core with `remote_level` and `remote_alarm` in status, review 2026-11-26 HL-02, HL-03). A select sets what the cloud may do on this hub: view only, devices, or devices and rules (rules, pairing, logs and scripts); a switch, off by default, lets the cloud disarm the alarm (off: the cloud and the app can arm it, not disarm it). The page sends the choice and shows the value the hub reports; after a refusal it reads the hub's value again. Words and payloads: `src/cloudControl.js` (node tests).

@@ -11,7 +11,7 @@ import { getDevice, renameDevice, reinterviewDevice, configureDevice,
          deviceGroupsList, deviceGroupsAdd, deviceGroupsRemove, deviceGroupsRefresh } from "../stores/devices.js";
 import { devices as devicesStore } from "../stores/devices.js";
 import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemove } from "../stores/rainmaker.js";
-import { fmtSince, hex16 } from "../utils.js";
+import { fmtSince, hex16, attrSetQueued, attrSetToast } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
 import { LightCard } from "../components/LightCard.jsx";
 import { TimerCard } from "../components/TimerCard.jsx";
@@ -602,7 +602,11 @@ function AttrBoolRow({ ieee, k, v }) {
         const next = e.currentTarget.checked;
         setLocalV(next);            // flip UI immediately
         setBusy(true);
-        try { await setDeviceAttr(ieee, k, next); showToast("Set " + k + " = " + next, "ok"); }
+        try {
+            const r = await setDeviceAttr(ieee, k, next);
+            if (attrSetQueued(r)) setLocalV(null);   // queued: the confirmed value until the device confirms
+            showToast(...attrSetToast(k, next, r));
+        }
         catch (err) {
             setLocalV(null);         // revert on failure
             showToast("Set failed: " + err.message, "err");
@@ -630,7 +634,11 @@ function AttrTextRow({ ieee, k, v, isNumeric, unit }) {
     async function save() {
         setBusy(true);
         const parsed = isNumeric ? Number(val) : val;
-        try { await setDeviceAttr(ieee, k, parsed); showToast("Set " + k, "ok"); }
+        try {
+            const r = await setDeviceAttr(ieee, k, parsed);
+            if (attrSetQueued(r)) setVal(v ?? "");   // queued: the confirmed value until the device confirms
+            showToast(...attrSetToast(k, undefined, r));
+        }
         catch (e) { showToast("Set failed: " + e.message, "err"); }
         finally { setBusy(false); }
     }
@@ -660,7 +668,11 @@ function AttrEnumRow({ ieee, k, v, values }) {
         if (next === shown) return;
         setLocalV(next);
         setBusy(true);
-        try { await setDeviceAttr(ieee, k, next); showToast("Set " + k + " = " + next, "ok"); }
+        try {
+            const r = await setDeviceAttr(ieee, k, next);
+            if (attrSetQueued(r)) setLocalV(null);   // queued: the confirmed value until the device confirms
+            showToast(...attrSetToast(k, next, r));
+        }
         catch (err) {
             setLocalV(null);
             showToast("Set failed: " + err.message, "err");

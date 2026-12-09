@@ -78,6 +78,17 @@ export function reloadKind(r) {
     return r.loaded < r.total ? "err" : "ok";
 }
 
+// device.attr.set's answer: {status: "queued"} for a setting the hub sends in the background (a Shelly RPC
+// setting; the device's row shows it once the device confirms), else done.
+export function attrSetQueued(r) {
+    return r?.status === "queued";
+}
+// The toast for that answer: neutral "Sent — shown once the device confirms" when queued, green "Set k = v" when done.
+export function attrSetToast(k, v, r) {
+    if (attrSetQueued(r)) return ["Sent — shown once the device confirms", "info"];
+    return ["Set " + k + (v === undefined ? "" : " = " + v), "ok"];
+}
+
 // status.tick into the last status: a field the tick leaves out keeps its value, except scripts_held. The firmware
 // puts that in every tick while the hub holds its scripts, so a tick without it means the hold ended (a cloud
 // Apply ends it without telling the page anything else).

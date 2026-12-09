@@ -8,9 +8,28 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
-### Changed
+Web UI changes for the Zigbee2MQTT parity release (both boards). Device-level changes, including the renamed
+keys that rules and automations must follow, are in embedded-zhc's CHANGELOG.
 
-- **A Shelly RPC setting shows "Sent — shown once the device confirms"** (`pages/DeviceDetail.jsx`, `attrSetToast` in `src/utils.js`, node test; needs zhac-wired-core with queued sets, SLS W6-B fix round 4). The hub sends such a setting (`switch_type_swN`, `power_on_behavior_N` on Shelly Gen4) in the background and answers `device.attr.set` with `{"status": "queued"}`. The device page then shows a neutral toast instead of the green "Set …", and the row keeps the last confirmed value until the hub's state push brings the new one. A device that refuses or does not answer leaves the row as it was.
+### Summary
+
+- A Shelly Gen4 setting, which the hub sends in the background, shows "Sent — shown once the device
+  confirms" and the row keeps the last confirmed value until the device takes it.
+- Safety and the rule recipes offer sensors that name their keys per channel (`water_leak_alarm_1`,
+  `contact_l1`, `occupancy_left`); the rule help gives the `zigbee.set` value limit as 95 characters.
+
+### Changed
+- **README: the demo hub has twelve devices** (`npm run demo`; it said six).
+- **A Shelly RPC setting shows "Sent — shown once the device confirms"** (`pages/DeviceDetail.jsx`, `attrSetToast` in `src/utils.js`, node test; needs zhac-wired-core with queued sets). The hub sends such a setting (`switch_type_swN`, `power_on_behavior_N` on Shelly Gen4) in the background and answers `device.attr.set` with `{"status": "queued"}`. The device page then shows a neutral toast instead of the green "Set …", and the row keeps the last confirmed value until the hub's state push brings the new one. A device that refuses or does not answer leaves the row as it was.
+
+### Fixed
+- **The rule help gives the `zigbee.set` value limit as 95 characters** (`RuleHelp.jsx`, with zhac-components' longer rule values). It said 19, the hub's old limit.
+- **Safety and the rule recipes offer sensors that name their keys per channel** (`alarm.js`, `recipes.js`, `pages/Rules.jsx`, `utils.js`, with zhac-wired-core's matching panel). A device that reports `water_leak_alarm_1` / `_2` (Pulsar LPC-V1), `contact_l1` or `occupancy_left` was no sensor to the Safety page and fit no recipe. `isChannelOf(key, base)` is the hub's rule (`<base>_alarm_<n>`, `_<n>`, `_l<n>`, `_left`, `_right`; not `water_leak_alarm_delay` or `occupancy_timeout`). A recipe's sensor picker lists each channel as its own choice ("Leak · water_leak_alarm_2"), and the rule watches that key; a writable field still takes its own key only. The device page's "No motion since" control shows for a sensor with per-channel occupancy too (`reportsKey`; zhac-components' shadow counts it once no channel sees motion).
+
+## [v2026120401] - 2026-12-04
+
+Everything up to and including v2026120401. This list was not split per release before, so it also
+holds earlier releases since the last version heading below.
 
 ### Security
 
@@ -50,8 +69,6 @@ across the ZHAC platform.
 
 ### Fixed
 
-- **The rule help gives the `zigbee.set` value limit as 95 characters** (`RuleHelp.jsx`; z2m parity SLS C4, with zhac-components' longer rule values). It said 19, the hub's old limit.
-- **Safety and the rule recipes offer sensors that name their keys per channel** (`alarm.js`, `recipes.js`, `pages/Rules.jsx`, `utils.js`; z2m parity SLS C7, with zhac-wired-core's matching panel). A device that reports `water_leak_alarm_1` / `_2` (Pulsar LPC-V1), `contact_l1` or `occupancy_left` was no sensor to the Safety page and fit no recipe. `isChannelOf(key, base)` is the hub's rule (`<base>_alarm_<n>`, `_<n>`, `_l<n>`, `_left`, `_right`; not `water_leak_alarm_delay` or `occupancy_timeout`). A recipe's sensor picker lists each channel as its own choice ("Leak · water_leak_alarm_2"), and the rule watches that key; a writable field still takes its own key only. The device page's "No motion since" control shows for a sensor with per-channel occupancy too (`reportsKey`, C7 fix round 1; zhac-components' shadow counts it once no channel sees motion).
 - **Script help gives `zhac.sound_tone` its range as 100-7900 Hz** (`components/ScriptHelp.jsx`), as the hub now holds it: 8000 Hz played as silence.
 - **Switches can be reached with the keyboard and are read out by name** (`src/styles.css`, `components/ToggleRow.jsx`, `pages/Settings.jsx`, `pages/DeviceDetail.jsx`). The checkbox behind each switch was `display: none`, so Tab skipped it and a screen reader never found it, even where it had an `aria-label` (Rules, the light card). It is now hidden by opacity with a focus ring on the switch, and every switch is named by its label (the RainMaker one by the text beside it). Settings › Sound saves the volume once the slider is let go (a held arrow key saved every step), and sends a volume still waiting when Settings closes. No answer moves the slider off a newer value (an older save's, one during a drag, or Mute's), only the newest save's toast shows, and a failed save with the hub gone keeps what the hub confirmed last.
 - **Safety page: the small findings of the profiles review** (`alarm.js`, `pages/Safety.jsx`, `tools/demo-server.mjs`). A late `alarm.get` reply no longer rolls back a newer `alarm.changed` push (the page keeps the push's status and takes only the reply's config). A shortcut rule names a device by its address when another device has the same name, and a generated rule name fits the hub's 23 bytes (an id of 13 characters drops the leading word instead of being cut; names differ by profile, state and target). A copy of a template is named "Night 2", and the Arm, Silence, Disarm, Edit and Arm anyway buttons carry their own text and then the profile's name as their label ("Arm anyway: Flood") for a screen reader. While a save is out the editor's fields are off, and a refusal clears with the next edit (the editor and the keypads card). Closing the editor gives focus back to the button that opened it (after a Delete, to + Add profile; after a refused save, to Save), and a click on the add menu's padding or separator no longer takes the keys from it. `proposeId` no longer proposes `pin_code`, `action_code` or `color_hex` (the hub refuses them), never ends in `_`, and takes a missing name or profile list. The demo hub refuses a profile id the hub would refuse (not of its form, reserved, or taken), in the hub's words; the reserved ids are `src/alarm.js`'s list. New tests: `test/safety-ui.test.mjs` drives the page in headless Chrome against the demo hub (skipped without Chrome; `CHROME_BIN`), `test/demo-server.test.mjs`.

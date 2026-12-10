@@ -977,8 +977,11 @@ textarea {
     line-height: 1.5;
     overflow: hidden;
 }
+/* The numbers sit in an absolutely placed box, so a long script does not make
+ * the gutter (and with it the editor) taller than the textarea. */
 .lua-editor-gutter {
-    padding: 8px 6px;
+    position: relative;
+    flex: none;
     min-width: 2.5em;
     text-align: right;
     color: var(--muted);
@@ -987,6 +990,7 @@ textarea {
     overflow: hidden;
     user-select: none;
 }
+.lua-editor-nums { position: absolute; top: 0; left: 0; right: 0; padding: 8px 6px; }
 .lua-editor-gutter .err { color: var(--danger); font-weight: 600; }
 .lua-editor-area { position: relative; flex: 1; min-width: 0; }
 .lua-editor-area pre,
@@ -1012,7 +1016,10 @@ textarea {
     color: var(--text);
     background: none;
 }
-.lua-editor-area pre code { font: inherit; background: none; padding: 0; }
+.lua-editor-area pre code {
+    display: inline-block; min-width: 100%; box-sizing: border-box; vertical-align: top;
+    font: inherit; background: none; padding: 0;
+}
 .lua-editor-area textarea {
     position: relative;
     display: block;

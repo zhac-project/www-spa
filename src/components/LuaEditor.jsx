@@ -27,6 +27,8 @@ export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
     const taRef = useRef(null);
     const preRef = useRef(null);
     const gutRef = useRef(null);
+    const codeRef = useRef(null);
+    const numsRef = useRef(null);
     const tabOut = useRef(false);
     const [err, setErr] = useState(null);   // { line, msg } from the hub's parser
 
@@ -46,16 +48,29 @@ export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
     const html = useMemo(() => highlightLua(src) + (src.endsWith("\n") || !src ? " " : ""), [src]);
     const nLines = useMemo(() => src.split("\n").length, [src]);
 
+    // The textarea's scrollbars take room the overlay and the gutter do not have: give them that much extra
+    // scroll room, or at the bottom / far right they stop short and drift off the caret.
     function sync() {
         const ta = taRef.current;
         if (!ta) return;
+        const sbw = ta.offsetWidth - ta.clientWidth, sbh = ta.offsetHeight - ta.clientHeight;
+        if (codeRef.current) codeRef.current.style.padding = `0 ${sbw}px ${sbh}px 0`;
+        if (numsRef.current) numsRef.current.style.paddingBottom = `${8 + sbh}px`;
         if (preRef.current) { preRef.current.scrollTop = ta.scrollTop; preRef.current.scrollLeft = ta.scrollLeft; }
         if (gutRef.current) gutRef.current.scrollTop = ta.scrollTop;
     }
     useEffect(sync, [html]);
+    useEffect(() => {   // the textarea is resizable
+        const ta = taRef.current;
+        if (!ta || typeof ResizeObserver === "undefined") return;
+        const ro = new ResizeObserver(() => sync());
+        ro.observe(ta);
+        return () => ro.disconnect();
+    }, []);
 
     function onKeyDown(e) {
         const ta = e.currentTarget;
+        if (e.isComposing || e.keyCode === 229) return;   // an IME (Chinese, Japanese, ...) owns Enter and Tab
         const mod = e.ctrlKey || e.metaKey;
         if (mod && (e.key === "s" || e.key === "S")) { e.preventDefault(); onSave?.(); return; }
         if (mod && e.key === "Enter") { e.preventDefault(); onRun?.(); return; }
@@ -90,15 +105,18 @@ export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
                 </span>
             </div>
             <div class="lua-editor">
-                <div class="lua-editor-gutter" ref={gutRef} aria-hidden="true">
-                    {Array.from({ length: nLines }, (_, i) => (
-                        <div key={i} class={err && err.line === i + 1 ? "err" : undefined}>{i + 1}</div>
-                    ))}
+                <div class="lua-editor-gutter" ref={gutRef} aria-hidden="true"
+                     style={{ width: `calc(${String(nLines).length}ch + 14px)` }}>
+                    <div class="lua-editor-nums" ref={numsRef}>
+                        {Array.from({ length: nLines }, (_, i) => (
+                            <div key={i} class={err && err.line === i + 1 ? "err" : undefined}>{i + 1}</div>
+                        ))}
+                    </div>
                 </div>
                 <div class="lua-editor-area">
                     <pre ref={preRef} aria-hidden="true">
                         {err && <div class="lua-err-bar" style={{ top: `calc(8px + ${err.line - 1} * 1.5em)` }} />}
-                        <code dangerouslySetInnerHTML={{ __html: html }} />
+                        <code ref={codeRef} dangerouslySetInnerHTML={{ __html: html }} />
                     </pre>
                     <textarea ref={taRef} aria-label="Lua source" spellcheck={false} wrap="off"
                               autocapitalize="off" autocomplete="off"

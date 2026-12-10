@@ -8,6 +8,8 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+## [v2026121002] - 2026-12-10
+
 ### Changed
 - **The script editor is light: no CodeMirror** (`components/LuaEditor.jsx`, new `editor/lua-highlight.js` + node
   test). A textarea sits over a highlighted copy of its text, with line numbers. Kept: Lua colours, Tab indents,

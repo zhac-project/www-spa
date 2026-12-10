@@ -43,8 +43,9 @@ Archived (read-only history): `zhac-platform`, `zhac-main-core`,
   `{id, cmd, args}` → `{id, ok, data|err}` + server-push events
   (no `id`).
 - 12 pages, one file per page.
-- CodeMirror 6 editor for Lua/DSL editing with zhac-aware
-  autocompletion (generated from `docs/LUA_API.md` at build time).
+- Light Lua editor: a textarea over a highlighted copy, line numbers,
+  the hub's parse check (no editor library: the SPA is packed into the
+  firmware image).
 
 ### Layout
 
@@ -67,30 +68,27 @@ www-spa/
 │   │   ├── Settings.jsx         (network, MQTT, Zigbee, auth, uplink)
 │   │   └── Login.jsx            (sign-in + first-boot password)
 │   ├── components/              (shared UI primitives)
-│   ├── editor/                  (CodeMirror theme, autocomplete, linter)
+│   ├── editor/                  (Lua highlighter)
 │   ├── stores/                  (@preact/signals state containers)
 │   ├── ws/                      (WS client + id↔reply matching)
 │   ├── utils.js
 │   └── styles.css
 ├── public/
 ├── tools/
-│   ├── gen-zhac-completions.js  (parses LUA_API.md → completions)
 │   ├── check-tokens.mjs         (design-token guard, runs on prebuild)
 │   └── demo-server.mjs          (fake hub for UI work without hardware)
 ├── index.html
 ├── package.json
-└── vite.config.js               (manualChunks, codemirror lazy-load)
+└── vite.config.js               (single chunk, dev proxy)
 ```
 
 ### Dependencies (from `package.json`)
 
-Runtime: `preact@^10.24`, `@preact/signals@^1.3`,
-`codemirror@^6` + CM autocomplete/commands/language/legacy-modes/
-lint/state/view.
+Runtime: `preact@^10.24`, `@preact/signals@^1.3`.
 
 Dev: `@preact/preset-vite@^2.10`, `vite@^8.1`.
 
-Build: `npm run prebuild` auto-runs `gen:completions`, then
+Build: `npm run prebuild` runs the design-token check, then
 `vite build` → `dist/`.
 
 ---
@@ -100,7 +98,7 @@ Build: `npm run prebuild` auto-runs `gen:completions`, then
 ```bash
 cd www-spa
 npm install
-npm run build             # → dist/ (prebuild regenerates completions)
+npm run build             # → dist/ (prebuild checks design tokens)
 npm run dev               # local dev server (proxies /ws + /api to :8080)
 npm run demo              # fake hub on :8080 — pair it with `npm run dev`
 ```
@@ -185,30 +183,13 @@ Don't add polling elsewhere — everything else is push-driven.
 
 ---
 
-## 6. Completions pipeline
-
-`tools/gen-zhac-completions.js` parses `docs/LUA_API.md` (the Lua API
-reference) and emits a JSON completion bundle consumed by
-CodeMirror's autocomplete in `src/editor/zhac-completions.js`.
-
-Re-runs automatically via `prebuild`. If you edit the Lua API docs
-and your editor completions seem stale, run `npm run gen:completions`.
-
-Note: the current version of `gen-zhac-completions.js` expects a
-copy of `docs/LUA_API.md` **inside** the SPA tree (or adjacent).
-When cloned standalone from GitHub, this repo has no `docs/` sibling
-— set up a symlink or adjust the parser to point at a sibling clone
-of `zhac-docs`.
-
----
-
-## 7. Conventions
+## 6. Conventions
 
 - **No TypeScript** yet — JSX + JSDoc where helpful.
 - **`@preact/signals` for state**. No Redux, no MobX, no React
   context gymnastics.
-- **Lazy-load CodeMirror** (see `vite.config.js` `manualChunks`) — it
-  would otherwise dominate the bundle.
+- **No heavy dependencies.** The SPA ships inside the firmware image;
+  every kilobyte comes out of the app slot.
 - **WS first**. Don't `fetch()` the hub for something new — add it as a
   WS command; REST stays for the sign-in calls and uploads in §1.
 - **Send `args:{}` explicitly**, not `undefined`. The server parser
@@ -221,7 +202,7 @@ of `zhac-docs`.
 
 ---
 
-## 8. User preferences (persistent)
+## 7. User preferences (persistent)
 
 - **User builds firmware and flashes themselves.** Your SPA build
   outputs `dist/`; the user handles `idf.py build` and flashing.
@@ -232,7 +213,7 @@ of `zhac-docs`.
 
 ---
 
-## 9. Gotchas
+## 8. Gotchas
 
 - **Browser cache.** The hub caches the hashed `/assets/*` for a year
   and revalidates `index.html` every time (`zhac-wired-core/main/spa_serve.cpp`),
@@ -247,12 +228,10 @@ of `zhac-docs`.
 - **Hard-remove is gated by a separate flag.** The UI sets
   `hard: true` when the checkbox is ticked on DeviceDetail; the
   server clears NVS + shadow + adapter cache only on hard.
-- **CodeMirror editor state is expensive to recreate.** Rebuild the
-  editor only when the document ID changes, not on every re-render.
 
 ---
 
-## 10. Licensing
+## 9. Licensing
 
 - **AGPL-3.0-or-later** for this SPA.
 - Every file starts with:
@@ -270,13 +249,13 @@ build artefact; don't hand-maintain.
 
 ---
 
-## 11. Where to go next
+## 10. Where to go next
 
 - **WS API**: `zhac-docs/WS_API.md` (ground truth for every
   `cmd` the SPA can send).
 - **REST API** (for external integrations): `zhac-docs/REST_API.md`.
 - **Rules DSL**: `zhac-docs/RULES_DSL.md`.
-- **Lua API**: `zhac-docs/LUA_API.md` (source of autocompletion).
+- **Lua API**: `zhac-docs/LUA_API.md`.
 - **Hub handlers**: `zhac-wired-core/main/ws_bridge.cpp` — every WS
   `cmd` lands there; the REST routes are in `main/api_*.cpp`.
 

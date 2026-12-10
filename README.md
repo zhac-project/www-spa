@@ -20,7 +20,7 @@ The web UI of [ZHAC], served by the hub itself. Preact 10 + Vite 8, one WebSocke
 - **Collections** — gateway-side groups: one command fans out to several devices.
 - **Groups** — native Zigbee groups across all devices.
 - **Rules** — `ON … DO … ENDON` automations: a Recipe tab (pick the sensor, the light, the time; preview; test the action) and the DSL editor with inline help.
-- **Scripts** — Lua scripts in a CodeMirror editor with ZHAC-aware autocomplete.
+- **Scripts** — Lua scripts in a light editor: highlighting, line numbers, the hub's parse check.
 - **Log**, **Diag** — the hub's log ring and frames no definition handled.
 - **Info**, **OTA**, **Settings** — system status, firmware update, network / MQTT /
   Zigbee / access settings.
@@ -61,14 +61,13 @@ www-spa/
 ├── src/
 │   ├── pages/           (12 pages, 1 file per page)
 │   ├── components/      (shared UI primitives)
-│   ├── editor/          (CodeMirror theme, autocomplete, linter)
+│   ├── editor/          (Lua highlighter for the script editor)
 │   ├── stores/          (@preact/signals state containers)
 │   ├── ws/              (WS client + envelope/reply matching)
 │   ├── main.jsx
 │   └── styles.css
 ├── public/
 ├── tools/
-│   ├── gen-zhac-completions.js  (parses LUA_API.md → completions)
 │   ├── check-tokens.mjs         (design-token guard, runs before every build)
 │   └── demo-server.mjs          (fake hub for development and screenshots)
 ├── package.json
@@ -104,16 +103,6 @@ back/forward, manual hash edits, and bookmarks all replay the right
 page. `navigate(page, { ieee })` updates `location.hash`; the
 re-entrant hashchange path then commits the signal.
 
-## Environment variables
-
-| Variable        | Used by                       | Purpose                                                   |
-|-----------------|-------------------------------|-----------------------------------------------------------|
-| `ZHAC_LUA_DOC`  | `tools/gen-zhac-completions`  | Absolute path to `LUA_API.md`. Overrides auto-discovery.  |
-
-If `LUA_API.md` cannot be located, the generator emits an empty
-completions module and prints a warning instead of failing the build —
-fresh checkouts without a sibling `zhac-docs/` clone still build.
-
 ## Content Security Policy
 
 The SPA does NOT ship a `<meta http-equiv="Content-Security-Policy">`
@@ -133,10 +122,12 @@ Content-Security-Policy:
     frame-ancestors 'none';
 ```
 
-`'unsafe-inline'` is required by CodeMirror 6's inline style injection
-and cannot currently be tightened without forking CM. Everything user-
-authored (rule names, Lua source, log messages) is rendered via JSX text
-nodes — there is no `dangerouslySetInnerHTML` anywhere in `src/`.
+`'unsafe-inline'` covers the `style` attributes Preact sets (sizes and
+positions computed at run time). Everything user-authored (rule names,
+log messages) is rendered via JSX text nodes. The one
+`dangerouslySetInnerHTML` is the script editor's highlight overlay: the
+output of `src/editor/lua-highlight.js`, which escapes every character of
+the source (`test/lua-highlight.test.mjs`).
 
 ## Not yet
 

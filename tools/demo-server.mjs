@@ -433,6 +433,13 @@ const COMMANDS = {
     },
     "script.list": () => Object.entries(SCRIPTS).map(([name, src]) => ({ name, size: src.length })),
     "script.read": (a) => ({ name: a.name, src: SCRIPTS[a.name] ?? "" }),
+    // Not a Lua parser: a block without its `end` is the one error the demo reports, on the last line.
+    "script.check": (a) => {
+        const src = String(a.src ?? "").replace(/--.*$/gm, "");
+        const open = (src.match(/\b(function|if|do|repeat)\b/g) || []).length;
+        const shut = (src.match(/\b(end|until)\b/g) || []).length;
+        return open > shut ? { ok: false, line: src.split("\n").length, err: "'end' expected near <eof>" } : { ok: true };
+    },
     "group.list": () => GROUPS,
     "alerts.get": () => [],
     "logs.get": logs,

@@ -60,10 +60,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Bundle size — important
 
-The embedded S3 httpd has a bounded socket pool. Splitting the app
-into many small chunks triggered an ENFILE storm during first editor
-load — fixed by bundling all CodeMirror + `src/editor/` into a single
-`cm-editor` chunk (see `vite.config.js` `manualChunks`).
+The SPA is packed into the firmware image, and the hub's httpd has a
+bounded socket pool: many small chunks once triggered an ENFILE storm.
+The build is one JS chunk; the script editor has no library behind it
+(CodeMirror was ~140 KB gzipped of the image, removed 2026-12).
 
 Rule: **don't create many tiny code-split chunks**. If you add a new
 heavy dependency that warrants lazy-loading, bundle it with
@@ -79,20 +79,6 @@ There is no automated test suite. What runs today:
   light and dark theme and at phone width.
 - Anything that talks to a new firmware command also needs a run on real
   hardware before release — the demo hub only proves the UI side.
-
-## Generated completion data
-
-Lua autocomplete data is generated from `LUA_API.md` (in the
-`zhac-docs` repo) via `tools/gen-zhac-completions.js`. The
-generated `src/editor/zhac-completions.js` is committed.
-
-If the API reference changes in the platform repo, regenerate:
-
-```bash
-npm run gen:completions
-```
-
-A `prebuild` hook also runs this before every `npm run build`.
 
 ## Reporting bugs
 

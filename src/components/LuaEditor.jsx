@@ -1,164 +1,116 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Rich Lua editor wrapping CodeMirror 6.
-// Lazy-loaded: the CM6 bundle (~60 kB gz) is pulled on first mount,
-// so the main SPA bundle stays lean. Falls back to a disabled textarea
-// while the chunk is loading.
-import { useEffect, useRef, useState } from "preact/hooks";
+// Light Lua editor: a plain textarea over a highlighted copy of its text,
+// with line numbers and the hub's parse check. No editor library: the SPA is
+// packed into the firmware image, and CodeMirror alone was ~140 KB of it.
+// Undo, find and selection are the browser's own.
+//   Tab           indents (4 spaces)
+//   Esc, Tab      leaves the editor (Esc again closes the dialog)
+//   Ctrl/Cmd-S    save          Ctrl/Cmd-Enter  run
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { copyText } from "../utils/clipboard.js";
+import { highlightLua } from "../editor/lua-highlight.js";
+import { checkScript } from "../stores/scripts.js";
+
+const INDENT = "    ";
+
+// Inserts text at the caret the way typing would, so the browser's undo keeps it.
+function insert(ta, text, onInput) {
+    ta.focus();
+    if (document.execCommand?.("insertText", false, text)) return;
+    ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, "end");
+    onInput?.(ta.value);
+}
 
 export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
-    const hostRef = useRef(null);
-    const viewRef = useRef(null);
-    // Keep the latest `value` available to the async setup so a value
-    // change while CM6 is still loading doesn't get dropped.
-    const latestRef = useRef(value ?? "");
-    useEffect(() => { latestRef.current = value ?? ""; }, [value]);
+    const src = value ?? "";
+    const taRef = useRef(null);
+    const preRef = useRef(null);
+    const gutRef = useRef(null);
+    const tabOut = useRef(false);
+    const [err, setErr] = useState(null);   // { line, msg } from the hub's parser
 
-    // Refs for the imperative callbacks so the CM6 keymap always fires
-    // the *current* onSave / onRun — not whichever closure happened to be
-    // alive at editor-mount time. The mount effect runs once on purpose
-    // (rebuilding CM6 on every prop change would flicker + lose history),
-    // so we have to ferry the latest props in through refs.
-    const onSaveRef = useRef(onSave);
-    const onRunRef  = useRef(onRun);
-    const onInputRef = useRef(onInput);
-    useEffect(() => { onSaveRef.current = onSave; },  [onSave]);
-    useEffect(() => { onRunRef.current  = onRun;  },  [onRun]);
-    useEffect(() => { onInputRef.current = onInput; }, [onInput]);
-
-    const [ready, setReady] = useState(false);
-    const [loadErr, setLoadErr] = useState(null);
-
+    // The hub's parser, 600 ms after typing stops. A transport failure shows nothing.
     useEffect(() => {
-        let cancelled = false;
-        (async () => {
-            try {
-                const [
-                    { EditorState },
-                    { EditorView, keymap, lineNumbers, highlightActiveLine,
-                       highlightActiveLineGutter, drawSelection },
-                    { defaultKeymap, history, historyKeymap, indentWithTab },
-                    { StreamLanguage, bracketMatching, indentOnInput },
-                    { completionKeymap },
-                    { lintGutter },
-                    { lua },
-                    theme,
-                    { zhacAutocomplete },
-                    { zhacLinter },
-                ] = await Promise.all([
-                    import("@codemirror/state"),
-                    import("@codemirror/view"),
-                    import("@codemirror/commands"),
-                    import("@codemirror/language"),
-                    import("@codemirror/autocomplete"),
-                    import("@codemirror/lint"),
-                    import("@codemirror/legacy-modes/mode/lua"),
-                    import("../editor/lua-theme.js"),
-                    import("../editor/zhac-autocomplete.js"),
-                    import("../editor/script-lint.js"),
-                ]);
-                if (cancelled) return;
+        if (!src.trim()) { setErr(null); return; }
+        let live = true;
+        const t = setTimeout(async () => {
+            let r;
+            try { r = await checkScript(src); } catch (_) { return; }
+            if (live) setErr(r && !r.ok ? { line: Math.max(1, r.line || 1), msg: r.err || "parse error" } : null);
+        }, 600);
+        return () => { live = false; clearTimeout(t); };
+    }, [src]);
 
-                const saveRunKeymap = keymap.of([
-                    { key: "Mod-s", preventDefault: true,
-                      run: () => { onSaveRef.current && onSaveRef.current(); return true; } },
-                    { key: "Mod-Enter", preventDefault: true,
-                      run: () => { onRunRef.current  && onRunRef.current();  return true; } },
-                ]);
+    // A trailing newline needs a character after it, or the overlay is a line short.
+    const html = useMemo(() => highlightLua(src) + (src.endsWith("\n") || !src ? " " : ""), [src]);
+    const nLines = useMemo(() => src.split("\n").length, [src]);
 
-                const state = EditorState.create({
-                    doc: latestRef.current,
-                    extensions: [
-                        lineNumbers(),
-                        history(),
-                        drawSelection(),
-                        bracketMatching(),
-                        indentOnInput(),
-                        highlightActiveLine(),
-                        highlightActiveLineGutter(),
-                        StreamLanguage.define(lua),
-                        theme.zhacTheme,
-                        theme.zhacHighlight,
-                        lintGutter(),
-                        zhacLinter,
-                        zhacAutocomplete,
-                        keymap.of([...defaultKeymap, ...historyKeymap,
-                                    ...completionKeymap, indentWithTab]),
-                        saveRunKeymap,
-                        EditorView.updateListener.of(u => {
-                            if (u.docChanged && onInputRef.current) {
-                                onInputRef.current(u.state.doc.toString());
-                            }
-                        }),
-                    ],
-                });
+    function sync() {
+        const ta = taRef.current;
+        if (!ta) return;
+        if (preRef.current) { preRef.current.scrollTop = ta.scrollTop; preRef.current.scrollLeft = ta.scrollLeft; }
+        if (gutRef.current) gutRef.current.scrollTop = ta.scrollTop;
+    }
+    useEffect(sync, [html]);
 
-                viewRef.current = new EditorView({
-                    state, parent: hostRef.current,
-                });
-                setReady(true);
-            } catch (e) {
-                setLoadErr(e?.message || "editor load failed");
-            }
-        })();
-        return () => {
-            cancelled = true;
-            if (viewRef.current) {
-                viewRef.current.destroy();
-                viewRef.current = null;
-            }
-        };
-        // Mount once — onSave/onRun are read via refs via closure and stay
-        // live for the lifetime of the editor. `value` sync happens in the
-        // next effect.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    // External-value sync: e.g. parent swapped in a different script.
-    useEffect(() => {
-        const v = viewRef.current;
-        if (!v) return;
-        const cur = v.state.doc.toString();
-        if (cur === (value ?? "")) return;
-        v.dispatch({ changes: { from: 0, to: cur.length, insert: value ?? "" } });
-    }, [value]);
-
-    const minHeight = `${Math.max(10, rows) * 1.5}em`;
-
-    async function copyToClipboard() {
-        const v = viewRef.current;
-        const txt = v ? v.state.doc.toString() : (value ?? "");
-        await copyText(txt);   // falls back off the Clipboard API on plain HTTP; never throws
+    function onKeyDown(e) {
+        const ta = e.currentTarget;
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && (e.key === "s" || e.key === "S")) { e.preventDefault(); onSave?.(); return; }
+        if (mod && e.key === "Enter") { e.preventDefault(); onRun?.(); return; }
+        if (e.key === "Escape") {
+            if (tabOut.current) return;           // second Esc: the dialog closes
+            tabOut.current = true;
+            e.stopPropagation();
+            return;
+        }
+        if (e.key === "Tab" && !e.shiftKey && !tabOut.current) {
+            e.preventDefault();
+            insert(ta, INDENT, onInput);
+            return;
+        }
+        if (e.key === "Enter" && !mod && !e.shiftKey && !e.altKey) {
+            // Keep the current line's indentation.
+            const start = ta.value.lastIndexOf("\n", ta.selectionStart - 1) + 1;
+            const indent = /^[ \t]*/.exec(ta.value.slice(start, ta.selectionStart))[0];
+            if (indent) { e.preventDefault(); insert(ta, "\n" + indent, onInput); }
+        }
+        if (e.key !== "Tab") tabOut.current = false;
     }
 
-    if (loadErr) {
-        return (
-            <div class="lua-editor-fallback">
-                <p class="err-text">Editor failed to load: {loadErr}</p>
-                <textarea class="code-editor-input" rows={rows}
-                          value={value ?? ""}
-                          onInput={(e) => onInput?.(e.currentTarget.value)} />
-            </div>
-        );
-    }
+    const height = `calc(${Math.max(10, rows) * 1.5}em + 16px)`;
 
     return (
         <div class="lua-editor-wrap">
             <div class="lua-editor-toolbar">
-                <button type="button" class="small"
-                        onClick={copyToClipboard}
-                        disabled={!ready}>Copy</button>
+                <button type="button" class="small" onClick={() => copyText(src)}>Copy</button>
                 <span class="muted">
-                    <code>Ctrl-Space</code> completions ·
-                    <code>Ctrl-S</code> save ·
-                    <code>Ctrl-Enter</code> run
+                    <code>Esc</code>, <code>Tab</code> leaves the editor
                 </span>
             </div>
-            <div class="lua-editor"
-                 ref={hostRef}
-                 style={{ minHeight }}
-                 data-ready={ready ? "1" : "0"} />
+            <div class="lua-editor">
+                <div class="lua-editor-gutter" ref={gutRef} aria-hidden="true">
+                    {Array.from({ length: nLines }, (_, i) => (
+                        <div key={i} class={err && err.line === i + 1 ? "err" : undefined}>{i + 1}</div>
+                    ))}
+                </div>
+                <div class="lua-editor-area">
+                    <pre ref={preRef} aria-hidden="true">
+                        {err && <div class="lua-err-bar" style={{ top: `calc(8px + ${err.line - 1} * 1.5em)` }} />}
+                        <code dangerouslySetInnerHTML={{ __html: html }} />
+                    </pre>
+                    <textarea ref={taRef} aria-label="Lua source" spellcheck={false} wrap="off"
+                              autocapitalize="off" autocomplete="off"
+                              style={{ height }}
+                              value={src}
+                              onInput={(e) => onInput?.(e.currentTarget.value)}
+                              onKeyDown={onKeyDown}
+                              onFocus={() => { tabOut.current = false; }}
+                              onScroll={sync} />
+                </div>
+            </div>
+            {err && <p class="err-text lua-editor-err" role="status">Line {err.line}: {err.msg}</p>}
         </div>
     );
 }

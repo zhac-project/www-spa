@@ -8,6 +8,20 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+### Changed
+- **The script editor is light: no CodeMirror** (`components/LuaEditor.jsx`, new `editor/lua-highlight.js` + node
+  test). A textarea sits over a highlighted copy of its text, with line numbers. Kept: Lua colours, Tab indents,
+  Ctrl/Cmd-S save, Ctrl/Cmd-Enter run, Copy, and the hub's parse check 600 ms after typing stops, now shown as
+  "Line N: message" under the field with the line marked. Gone: completions, bracket matching, smart indent. Esc
+  then Tab leaves the editor; Esc again closes the dialog. The packed web UI shrinks from ~222 KB to ~90 KB
+  gzipped (the firmware image by ~132 KB).
+
+### Removed
+- `@codemirror/*` and `codemirror` dependencies, `tools/gen-zhac-completions.js`, `src/editor/zhac-completions.js`
+  and its test, the `gen:completions` prebuild step and the `cm-editor` chunk rule.
+
+## [v2026121001] - 2026-12-10
+
 Web UI changes for the Zigbee2MQTT parity release (both boards). Device-level changes, including the renamed
 keys that rules and automations must follow, are in embedded-zhc's CHANGELOG.
 

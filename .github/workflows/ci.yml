@@ -17,4 +17,4 @@ jobs:
         with:
           node-version: '20'
       - run: npm ci
-      - run: npm run build   # prebuild runs gen:completions
+      - run: npm run build

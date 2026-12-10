@@ -24,25 +24,6 @@ export default defineConfig({
     build: {
         outDir: "dist",
         emptyOutDir: true,
-        rollupOptions: {
-            output: {
-                // Lump all CodeMirror packages + our editor glue into a
-                // single lazy chunk. Rollup's default splits @codemirror/*
-                // into ~8 separate files; lazy-loading them in parallel
-                // blew past the ESP-IDF httpd socket pool on mobile
-                // browsers (errno 23 ENFILE on /assets/*.js). One fat
-                // chunk = one HTTP round-trip on first editor open.
-                manualChunks(id) {
-                    if (id.includes("node_modules/@codemirror") ||
-                        id.includes("node_modules/codemirror") ||
-                        id.includes("node_modules/@lezer") ||
-                        id.includes("/src/editor/")) {
-                        return "cm-editor";
-                    }
-                    return undefined;
-                },
-            },
-        },
     },
     server: {
         // Dev-only (never in the production build): forward both transports to

@@ -16,8 +16,8 @@ import { Spinner } from "../components/Spinner.jsx";
 import { LightCard } from "../components/LightCard.jsx";
 import { TimerCard } from "../components/TimerCard.jsx";
 import { call } from "../ws/client.js";
-import { SCHEDULE_DAYS, WEEKDAYS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
-         parseDay, formatDay, validateDay } from "../schedule.js";
+import { SCHEDULE_DAYS, WEEKDAYS, PERIODS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
+         parseDay, formatDay, validateDay, isSaswell, dayLength, reportedDay, unitOf } from "../schedule.js";
 import { lightChannels, cardKeys } from "../light.js";
 import { timerGangs, isTimerReadKey } from "../timer.js";
 import { status } from "../stores/status.js";
@@ -394,7 +394,7 @@ function StatesTab({ d, ieee }) {
     return (
         <div class="tab-panel">
             {channels.map(c => <LightCard key={c.suffix || "base"} ieee={ieee} channel={c} attrs={attrs} />)}
-            {scheduleDays.length > 0 && <ScheduleCard ieee={ieee} attrs={attrs} days={scheduleDays} />}
+            {scheduleDays.length > 0 && <ScheduleCard ieee={ieee} attrs={attrs} days={scheduleDays} exposeMap={exposeMap} saswell={isSaswell(d.model)} />}
             {keys.length > 0 && (
                 <table class="data-table dev-states">
                     <thead><tr><th>Attribute</th><th>Value</th><th></th></tr></thead>
@@ -414,12 +414,21 @@ const dayLabel = k => SCHEDULE_DAYS.find(s => s.key === k)?.label ?? k;
 const SCHED_INPUT = "padding:3px 6px;border:1px solid var(--border);border-radius:var(--radius-control);";
 
 // Weekly program editor for thermostats that expose writable `schedule_<day>`
-// strings (Saswell SEA801/SEA802). Edits stay local until Save, and only the
-// changed days are sent, one device.attr.set each: a battery valve takes each
-// write on its next wake-up, so fewer writes land sooner. The firmware checks
-// every write again; validateDay() only spares a pointless round trip.
-function ScheduleCard({ ieee, attrs, days }) {
-    const reported = k => parseDay(attrs[k]) ?? parseDay("");
+// strings. Saswell SEA801/SEA802: up to four periods, blanks left out. Every
+// other model (Zigbee2MQTT-style): exactly as many periods as the device
+// reported (4, 6 or 8, padded repeats kept, °C or °F), and a day that does not
+// parse becomes a plain text field with the expose description as help.
+// Edits stay local until Save, and only the changed days are sent, one
+// device.attr.set each: a battery valve takes each write on its next wake-up,
+// so fewer writes land sooner. The firmware checks every write again;
+// validateDay() only spares a pointless round trip.
+function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
+    const n = saswell ? PERIODS : dayLength(days.map(k => attrs[k]), days.map(k => exposeMap[k]?.description).find(Boolean));
+    const unit = saswell ? "°C" : unitOf(attrs);
+    const reported = k => saswell ? (parseDay(attrs[k]) ?? parseDay("")) : reportedDay(attrs[k], n);
+    const asText = v => (typeof v === "string" ? v : formatDay(v));
+    const copyOf = v => (typeof v === "string" ? v : v.map(r => ({ ...r })));
+    const grid = days.some(k => typeof reported(k) !== "string");
     const [draft, setDraft] = useState(() => Object.fromEntries(days.map(k => [k, reported(k)])));
     const [dirty, setDirty] = useState(() => new Set());
     const [busy, setBusy] = useState(false);
@@ -442,12 +451,16 @@ function ScheduleCard({ ieee, attrs, days }) {
         setDraft(prev => ({ ...prev, [k]: prev[k].map((r, j) => (j === i ? { ...r, [field]: v } : r)) }));
         markDirty([k]);
     }
+    function editText(k, value) {
+        setDraft(prev => ({ ...prev, [k]: value }));
+        markDirty([k]);
+    }
     function copyMondayToWeekdays() {
         const targets = WEEKDAYS.slice(1).filter(k => days.includes(k));
         const src = draft[WEEKDAYS[0]] || reported(WEEKDAYS[0]);
         setDraft(prev => {
             const next = { ...prev };
-            for (const k of targets) next[k] = src.map(r => ({ ...r }));
+            for (const k of targets) next[k] = copyOf(src);
             return next;
         });
         markDirty(targets);
@@ -459,14 +472,14 @@ function ScheduleCard({ ieee, attrs, days }) {
     async function save() {
         const todo = days.filter(k => dirty.has(k));
         for (const k of todo) {
-            const err = validateDay(draft[k]);
+            const err = typeof draft[k] === "string" ? null : validateDay(draft[k], saswell);
             if (err) { showToast(`${dayLabel(k)}: ${err}`, "err"); return; }
         }
         setBusy(true);
         const done = [];
         try {
             for (const k of todo) {
-                await setDeviceAttr(ieee, k, formatDay(draft[k]));
+                await setDeviceAttr(ieee, k, asText(draft[k]));
                 done.push(k);
             }
             showToast(`Sent ${todo.map(dayLabel).join(", ")}. The thermostat applies it when it next wakes.`, "ok");
@@ -480,7 +493,7 @@ function ScheduleCard({ ieee, attrs, days }) {
     // Per-day state: edited here, or sent and not yet reported back.
     function status(k) {
         if (dirty.has(k)) return <span class="ro-tag">changed</span>;
-        if (formatDay(draft[k]) !== formatDay(reported(k))) return <span class="ro-tag">waiting for device</span>;
+        if (asText(draft[k]) !== asText(reported(k))) return <span class="ro-tag">waiting for device</span>;
         return null;
     }
 
@@ -495,13 +508,26 @@ function ScheduleCard({ ieee, attrs, days }) {
             <div style="overflow-x:auto">
                 <table class="data-table">
                     <thead>
-                        <tr><th>Day</th><th>Period 1</th><th>Period 2</th><th>Period 3</th><th>Period 4</th><th></th></tr>
+                        <tr>
+                            <th>Day</th>
+                            {grid ? Array.from({ length: n }, (_, i) => <th key={i}>Period {i + 1}</th>) : <th colSpan={n}>Schedule</th>}
+                            <th></th>
+                        </tr>
                     </thead>
                     <tbody>
                         {days.map(k => (
                             <tr key={k}>
                                 <td>{dayLabel(k)}</td>
-                                {draft[k].map((r, i) => (
+                                {typeof draft[k] === "string" ? (
+                                    <td colSpan={n}>
+                                        <input type="text" value={draft[k]} disabled={busy}
+                                               aria-label={`${dayLabel(k)} schedule`}
+                                               onInput={e => editText(k, e.currentTarget.value)}
+                                               style={SCHED_INPUT + "width:100%;min-width:260px"} />
+                                        {exposeMap[k]?.description &&
+                                            <div class="tab-hint" style="white-space:pre-wrap;margin:2px 0 0">{exposeMap[k].description}</div>}
+                                    </td>
+                                ) : draft[k].map((r, i) => (
                                     <td key={i} style="white-space:nowrap">
                                         <input type="time" value={r.time} disabled={busy}
                                                aria-label={`${dayLabel(k)} period ${i + 1} start`}
@@ -509,11 +535,12 @@ function ScheduleCard({ ieee, attrs, days }) {
                                                style={SCHED_INPUT} />
                                         {" "}
                                         <input type="number" value={r.temp} disabled={busy}
-                                               min={TEMP_MIN} max={TEMP_MAX} step={TEMP_STEP}
+                                               min={saswell ? TEMP_MIN : undefined} max={saswell ? TEMP_MAX : undefined}
+                                               step={saswell ? TEMP_STEP : "any"}
                                                aria-label={`${dayLabel(k)} period ${i + 1} temperature`}
                                                onInput={e => edit(k, i, "temp", e.currentTarget.value)}
                                                style={SCHED_INPUT + "width:62px"} />
-                                        <span class="ro-unit"> °C</span>
+                                        <span class="ro-unit"> {unit}</span>
                                     </td>
                                 ))}
                                 <td>{status(k)}</td>
@@ -573,7 +600,7 @@ function AttrRow({ ieee, k, v, expose }) {
         return <AttrEnumRow ieee={ieee} k={k} v={v} values={expose.values} />;
     }
     return <AttrTextRow ieee={ieee} k={k} v={v}
-                         isNumeric={type === "numeric"} unit={expose?.unit} />;
+                         isNumeric={type === "numeric"} unit={expose?.unit} help={expose?.description} />;
 }
 
 function inferType(v) {
@@ -627,7 +654,7 @@ function AttrBoolRow({ ieee, k, v }) {
     );
 }
 
-function AttrTextRow({ ieee, k, v, isNumeric, unit }) {
+function AttrTextRow({ ieee, k, v, isNumeric, unit, help }) {
     const [val, setVal] = useState(v ?? "");
     const [busy, setBusy] = useState(false);
     useEffect(() => setVal(v ?? ""), [v]);
@@ -652,6 +679,7 @@ function AttrTextRow({ ieee, k, v, isNumeric, unit }) {
                        onKeyDown={(e) => { if (e.key === "Enter") save(); }}
                        style="padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius-control);width:160px" />
                 {unit && <span class="ro-unit"> {unit}</span>}
+                {help && <div class="tab-hint" style="white-space:pre-wrap;margin:2px 0 0">{help}</div>}
             </td>
             <td><button class="small" onClick={save} disabled={busy}>Set</button></td>
         </tr>

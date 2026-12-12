@@ -8,6 +8,14 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+### Fixed
+- **The weekly schedule editor shows and saves Zigbee2MQTT-style day texts** (`schedule.js`, `DeviceDetail.jsx`). A thermostat
+  that reports 6 or 8 transitions a day no longer shows a blank week, and one that reports 4 keeps a day padded with repeats
+  as it is, so a save sends the number of transitions the device reported (`HH:MM/TT.T`, no 5-30 °C check: the hub judges
+  the range). A Fahrenheit device shows "°F". A day that is not that text (mode words, `HH:MM/T/P`) becomes a plain text
+  field with the expose description as help; writable text attributes show their description too. Saswell SEA801/SEA802
+  keep their editor and its checks. The demo hub gains a six-transition thermostat.
+
 ## [v2026121002] - 2026-12-10
 
 ### Changed

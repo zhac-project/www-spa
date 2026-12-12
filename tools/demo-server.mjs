@@ -100,6 +100,16 @@ const DEVICES = [
                    .map((day) => [`schedule_${day}`, "06:00/21.0 08:00/17.0 17:00/21.0 22:00/17.0"])),
                schedule_saturday: "08:00/21.0 12:00/20.0 17:00/21.0 23:00/17.0",
                schedule_sunday: "08:00/21.0 12:00/20.0 17:00/21.0 22:00/17.0" } },
+    // A Zigbee2MQTT-style weekly program: six periods a day, shown and saved exactly as the device reports them.
+    { ieee: "0xA4C138D2B7C61F06", nwk: 0x4C21, name: "bath_floor", vendor: "Tuya", model: "TS0601_thermostat_3",
+      manufacturer: "_TZE200_4utwozi2", model_id: "TS0601", power_source: "Mains (single phase)", lqi: 140, battery: 0, seen: 20,
+      exposes: [{ name: "current_heating_setpoint", type: "numeric", access: 3, unit: "°C" }, num("local_temperature", "°C"),
+                ...["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+                    .map((day) => ({ name: `schedule_${day}`, type: "text", access: 3,
+                                     description: `Schedule for ${day}, example: "06:00/21.0 08:00/16.0 12:00/21.0 14:00/16.0 18:00/21.0 22:00/16.0"` }))],
+      attrs: { current_heating_setpoint: 24, local_temperature: 22.1,
+               ...Object.fromEntries(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+                   .map((day) => [`schedule_${day}`, "06:00/21.0 08:00/16.0 12:00/21.0 14:00/16.0 18:00/21.0 22:00/16.0"])) } },
     // A Tuya siren (Safety: signal `alarm`, melody and volume) and a button (Safety: arm with a button).
     { ieee: "0xA4C1381C5D7E9F20", nwk: 0x3B55, name: "hall_siren", vendor: "NEO", model: "NAS-AB02B0",
       manufacturer: "_TZE200_d0yu2xgi", model_id: "TS0601", power_source: "Mains (single phase)", lqi: 164, battery: 0, seen: 25,

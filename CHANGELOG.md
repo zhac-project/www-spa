@@ -10,6 +10,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **"Not everything started" card** (review 2026-12-16 R13): Settings shows the hub's `start_failure` (rules, alarm
+  or device timers that did not start); the firmware-trial note names them among what must be healthy.
 - **Full restore without the scripts** (review 2026-12-16 R12): when the hub answers `scripts_skipped` (a backup of
   the earlier flash layout), the restore window says that the Lua scripts are not restored and how to bring them
   over (a regular backup), and waits for a Reload instead of reloading the page away.

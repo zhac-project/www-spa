@@ -149,6 +149,15 @@ export function SettingsPage() {
 
     return (
         <div class="page">
+            {d.start_failure && (
+                <Card title="Not everything started">
+                    <p>
+                        Part of the hub did not start: {d.start_failure}. Until it does, some rules, alarm
+                        profiles or device timers do not run. Restart the hub; if this card comes back, report it
+                        with the text above.
+                    </p>
+                </Card>
+            )}
             {d.storage_error && (
                 <Card title="Storage error">
                     <p>

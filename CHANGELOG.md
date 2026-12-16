@@ -8,6 +8,11 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+### Changed
+
+- **CI runs the tests** (review 2026-12-16 R20): `ci.yml` built the UI and ran none; it now runs `npm test` too
+  (the browser tests use the runner's Chrome, and skip themselves without one).
+
 ### Fixed
 
 - **"Not everything started" card** (review 2026-12-16 R13): Settings shows the hub's `start_failure` (rules, alarm

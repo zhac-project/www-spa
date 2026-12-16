@@ -18,3 +18,6 @@ jobs:
           node-version: '20'
       - run: npm ci
       - run: npm run build
+      # The node and headless-Chrome tests (review 2026-12-16 R20: CI built the UI and ran none). The runner has
+      # Chrome; without one the browser tests skip themselves and say so.
+      - run: npm test

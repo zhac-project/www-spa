@@ -64,11 +64,11 @@ export function uploadRestore(body, headers, onProgress, Xhr = globalThis.XMLHtt
     });
 }
 
-// What the owner must know about an accepted restore, or null. A backup of the earlier flash layout carries 2 MB of
-// scripts, a hub with 7 MB firmware slots has room for 704 KB: the hub keeps its own scripts (its reply says so).
+// What the owner must know about an accepted restore, or null. The two flash layouts have scripts partitions of
+// different sizes (2 MB with 6 MB firmware slots, 704 KB with 7 MB ones): across them the hub keeps its own scripts.
 export function restoreNote(reply) {
     if (!reply || !reply.scripts_skipped) return null;
-    return "The Lua scripts are not restored: the backup comes from a hub with the earlier flash layout, whose " +
+    return "The Lua scripts are not restored: the backup comes from a hub with another flash layout, whose " +
            "scripts partition has another size, so this hub keeps its own scripts. A regular backup (above) " +
            "carries the scripts: restore one to bring them over.";
 }

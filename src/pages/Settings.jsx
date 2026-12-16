@@ -607,8 +607,8 @@ function RestoreState({ run }) {
     if (run.back) return <p>The hub is back with the backup in place. Reload this page, and sign in with the backup's password if it asks.</p>;
     if (run.restarting) return (
         <>
-            <p>The backup is on the hub. It is restarting to put it in place; this page reloads by itself when the
-               hub is back, usually within a minute.</p>
+            <p>The backup is on the hub. It is restarting to put it in place, usually within a minute;
+               {run.note ? " this window says when it is back." : " this page reloads by itself when the hub is back."}</p>
             <Spinner label="Waiting for the hub…" />
         </>
     );

@@ -74,7 +74,7 @@ test("uploadRestore: resolves with the hub's reply, so the page learns the scrip
 });
 
 test("restoreNote: words only when the hub leaves the scripts out", () => {
-    assert.match(restoreNote({ ok: true, scripts_skipped: true }), /scripts/i);
+    assert.match(restoreNote({ ok: true, scripts_skipped: true }), /scripts are not restored.*another flash layout/is);
     assert.equal(restoreNote({ ok: true }), null);
     assert.equal(restoreNote(undefined), null);
 });

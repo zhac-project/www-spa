@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { restoreBody, passwordBytes, fullBackupError, fullBackupName, uploadRestore, waitForRestart }
+import { restoreBody, passwordBytes, fullBackupError, fullBackupName, uploadRestore, waitForRestart, restoreNote }
     from "../src/full_backup.js";
 
 test("restoreBody: u16 LE password length, the password as UTF-8, then the file", async () => {
@@ -64,6 +64,19 @@ test("uploadRestore: posts the body with the headers, reports the upload's progr
     assert.deepEqual(req.headers, { "X-Api-Key": "t", "Content-Type": "application/octet-stream" });
     assert.equal(req.body, "BODY");
     assert.deepEqual(seen, [0.25, 1]);
+});
+
+test("uploadRestore: resolves with the hub's reply, so the page learns the scripts stay out (R12)", async () => {
+    const skipped = fakeXhr((x) => { x.status = 200; x.responseText = '{"ok":true,"scripts_skipped":true}'; x.onload(); });
+    assert.deepEqual(await uploadRestore("B", {}, () => {}, skipped), { ok: true, scripts_skipped: true });
+    const plain = fakeXhr((x) => { x.status = 200; x.responseText = ""; x.onload(); });
+    assert.deepEqual(await uploadRestore("B", {}, () => {}, plain), {});
+});
+
+test("restoreNote: words only when the hub leaves the scripts out", () => {
+    assert.match(restoreNote({ ok: true, scripts_skipped: true }), /scripts/i);
+    assert.equal(restoreNote({ ok: true }), null);
+    assert.equal(restoreNote(undefined), null);
 });
 
 test("uploadRestore: the hub's refusal in words; a broken connection says so", async () => {

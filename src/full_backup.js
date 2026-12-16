@@ -54,14 +54,23 @@ export function uploadRestore(body, headers, onProgress, Xhr = globalThis.XMLHtt
         for (const k in headers) x.setRequestHeader(k, headers[k]);
         x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
         x.onload = () => {
-            if (x.status >= 200 && x.status < 300) return resolve();
             let j = null;
             try { j = JSON.parse(x.responseText); } catch (_) {}
+            if (x.status >= 200 && x.status < 300) return resolve(j || {});
             reject(new Error(fullBackupError(j, x.status)));
         };
         x.onerror = () => reject(new Error("The connection to the hub broke"));
         x.send(body);
     });
+}
+
+// What the owner must know about an accepted restore, or null. A backup of the earlier flash layout carries 2 MB of
+// scripts, a hub with 7 MB firmware slots has room for 704 KB: the hub keeps its own scripts (its reply says so).
+export function restoreNote(reply) {
+    if (!reply || !reply.scripts_skipped) return null;
+    return "The Lua scripts are not restored: the backup comes from a hub with the earlier flash layout, whose " +
+           "scripts partition has another size, so this hub keeps its own scripts. A regular backup (above) " +
+           "carries the scripts: restore one to bring them over.";
 }
 
 // After the hub accepted a restore: asks `probe` (the hub's uptime in seconds, null while it does not answer) every

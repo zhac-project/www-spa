@@ -21,7 +21,7 @@ import { CLOUD_LEVELS, ALARM_HINT, levelPatch, alarmPatch, levelToast as cloudLe
 import { cleartextCredentials, isTlsUrl, normalizePin, brokerPatch } from "../mqtt_url.js";
 import { createBackup, restoreBackup, describeBackup, downloadJson, NOT_IN_BACKUP,
          downloadFullBackup, restoreFullBackup, hubUptime } from "../stores/backup.js";
-import { passwordBytes, waitForRestart } from "../full_backup.js";
+import { passwordBytes, waitForRestart, restoreNote } from "../full_backup.js";
 import { Modal } from "../components/Modal.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 
@@ -538,16 +538,18 @@ function FullBackup() {
         setRun({ pct: 0 });
         const stay = (ev) => { ev.preventDefault(); ev.returnValue = ""; };   // leaving now cancels the restore
         addEventListener("beforeunload", stay);
+        let note;
         try {
-            await restoreFullBackup(file, pw, (f) => setRun({ pct: Math.round(f * 100) }));
+            note = restoreNote(await restoreFullBackup(file, pw, (f) => setRun({ pct: Math.round(f * 100) })));
         } catch (err) {
             setRun({ err: err.message });
             return;
         } finally { removeEventListener("beforeunload", stay); }
-        setRun({ restarting: true });
+        setRun({ restarting: true, note });
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-        if (await waitForRestart(hubUptime, { sleep, now: Date.now })) location.reload();
-        else setRun({ late: true });
+        // With a note the page waits for the owner instead of reloading it away.
+        if (await waitForRestart(hubUptime, { sleep, now: Date.now })) note ? setRun({ back: true, note }) : location.reload();
+        else setRun({ late: true, note });
     }
 
     return (
@@ -581,8 +583,9 @@ function FullBackup() {
             {/* No way out while it runs: no Close, Escape and the backdrop do nothing. */}
             <Modal open={!!run} title="Restoring the full backup"
                    footer={run?.err ? <button onClick={() => setRun(null)}>Close</button>
-                         : run?.late ? <button onClick={() => location.reload()}>Reload</button> : false}>
+                         : run?.late || run?.back ? <button onClick={() => location.reload()}>Reload</button> : false}>
                 <RestoreState run={run} />
+                {run?.note && !run.err && <p class="field-hint">{run.note}</p>}
             </Modal>
         </>
     );
@@ -592,6 +595,7 @@ function RestoreState({ run }) {
     if (!run) return null;
     if (run.err) return <p>Restore failed: {run.err}</p>;
     if (run.late) return <p>The hub has not come back in 3 minutes. Check its power and network, then reload this page.</p>;
+    if (run.back) return <p>The hub is back with the backup in place. Reload this page, and sign in with the backup's password if it asks.</p>;
     if (run.restarting) return (
         <>
             <p>The backup is on the hub. It is restarting to put it in place; this page reloads by itself when the

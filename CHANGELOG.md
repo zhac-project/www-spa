@@ -9,6 +9,10 @@ across the ZHAC platform.
 ## [Unreleased]
 
 ### Fixed
+
+- **Full restore without the scripts** (review 2026-12-16 R12): when the hub answers `scripts_skipped` (a backup of
+  the earlier flash layout), the restore window says that the Lua scripts are not restored and how to bring them
+  over (a regular backup), and waits for a Reload instead of reloading the page away.
 - **The weekly schedule editor shows and saves Zigbee2MQTT-style day texts** (`schedule.js`, `DeviceDetail.jsx`). A thermostat
   that reports 6 or 8 transitions a day no longer shows a blank week, and one that reports 4 keeps a day padded with repeats
   as it is, so a save sends the number of transitions the device reported (`HH:MM/TT.T`, no 5-30 °C check: the hub judges

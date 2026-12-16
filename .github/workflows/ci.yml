@@ -15,8 +15,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          # 22: the tests use node --test globs and the global WebSocket (Node 20 has neither unflagged).
-          node-version: '22'
+          # 24 (LTS): what the tests are run with locally. Not 20: the tests use node --test globs and the global
+          # WebSocket. Not 22: its first CI run failed in npm test (12-16), not reproducible on 24.
+          node-version: '24'
       - run: npm ci
       - run: npm run build
       # The node and headless-Chrome tests (review 2026-12-16 R20: CI built the UI and ran none). The runner has

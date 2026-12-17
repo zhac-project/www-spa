@@ -189,6 +189,8 @@ on("device.updated", (d) => {
 on("device.removed", (d) => {
     if (!d || !d.ieee) return;
     devices.value = devices.value.filter(x => !sameIeee(x.ieee, d.ieee));
+    // A re-paired device must not keep its old exposes and snapshot.
+    deviceDetails.value = Object.fromEntries(Object.entries(deviceDetails.value).filter(([k]) => !sameIeee(k, d.ieee)));
 });
 
 // attr.changed delivers one key/value pair; patch in place to keep

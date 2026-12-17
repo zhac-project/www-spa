@@ -312,13 +312,20 @@ export function DevicesPage() {
     // The tiles show each device's exposes, which only device.get brings: asked for once the Tiles are first shown (and again
     // when the list grows), never on the table. loadDetails fetches each device once and keeps it.
     // Asked again when the list grows, when a device gets its model (the end of its interview: until then the hub has no exposes to
-    // give), and when the socket comes back (what it could not answer meanwhile). A tile still without details once the run for
+    // give), and when the socket comes back (every value may have changed meanwhile). A tile still without details once the run for
     // the current state has ended did not get an answer: it stops saying "loading…".
     const identified = list.reduce((n, d) => n + (d.model_id ? 1 : 0), 0);
     const state = `${view}/${list.length}/${identified}/${ui.value.connected}`;
     const [ran, setRan] = useState(null);   // the state a run last ended for
     useEffect(() => {
         if (view !== "tiles" || list.length === 0) return undefined;
+        if (!ui.value.connected) {
+            // The hub sends no snapshot on connect: drop the details and the rows' attrs, so the next connect asks for every shown
+            // device again (the tiles say "loading…" meanwhile). Only here: Rules and Safety read the same cache and load once.
+            deviceDetails.value = {};
+            devices.value = devices.value.map(({ attrs, ...d }) => d);
+            return undefined;
+        }
         let live = true;
         loadDetails().then(() => { if (live) setRan(state); });
         return () => { live = false; };

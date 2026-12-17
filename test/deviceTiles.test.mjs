@@ -579,6 +579,33 @@ test("reconnect_loads_what_is_missing", { skip, timeout: 60000 }, async () => {
     await until(`!!${tile(PLUG)}.querySelector("input")`, "the plug's controls after the socket came back", 15000);
 });
 
+// The hub sends no snapshot on connect, so a value that changed while the socket was down is only in the next device.get: the
+// cached details (and the attrs on the rows) are dropped while disconnected, and the tiles ask for every shown device again.
+test("tile_values_refresh_after_reconnect", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    await storeModule();
+    assert.match(await text(PLUG), /61\.4 W/, "the snapshot");
+    // The hub's answer changes while the socket is closed.
+    await ev(`(() => { const d = window.__m.deviceDetails.value[${JSON.stringify(PLUG_IEEE)}];
+        window.__fake = { [${JSON.stringify(PLUG_IEEE)}]: [{ ...d, attrs: { ...d.attrs, power: 77.7 } }] }; window.__ws.close(); })()`);
+    await until(`/77\\.7 W/.test(${tile(PLUG)}.textContent)`, "the new value after the socket came back", 15000);
+    assert.doesNotMatch(await text(PLUG), /61\.4/);
+});
+
+test("removed_device_drops_cached_details", { skip, timeout: 60000 }, async () => {
+    await bare();
+    await start();
+    await ev(`window.__run`);
+    const before = await have();
+    assert.ok(before.includes(PLUG_IEEE), "its details are cached");
+    await push("device.removed", { ieee: PLUG_IEEE.toLowerCase() });   // the hub's spelling may differ
+    await until(`!window.__m.devices.value.some((d) => d.ieee.toLowerCase() === ${JSON.stringify(PLUG_IEEE.toLowerCase())})`, "the row to go");
+    const after = await have();
+    assert.equal(after.includes(PLUG_IEEE), false, "a re-paired device must not keep the old exposes and snapshot");
+    assert.equal(after.length, before.length - 1, "the others stay");
+});
+
 // I-2: a device that is still being interviewed answers device.get with no model and no exposes: not kept.
 test("device_identified_after_the_first_load_gets_its_controls", { skip, timeout: 60000 }, async () => {
     await open("tiles");

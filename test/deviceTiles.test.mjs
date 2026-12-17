@@ -227,8 +227,9 @@ const PLUG = "kitchen_plug", PLUG_IEEE = "0xA4C138F3E2D10B77", LAMP = "living_ro
 const VIEW = "zhac.devices.view";
 
 // Runs in the page before its own scripts. Records every command the page sends; a test can hold the device.get calls back
-// (localStorage "test.hold"), answer device.attr.set itself (window.__reply: the hub's reply, without the id), and push
-// events into the page the way the hub does (window.__push).
+// (localStorage "test.hold"; window.__maxHeld = the most held at once, so the most in flight), refuse the device.get of some
+// devices (localStorage "test.fail": ieees, comma-separated), answer device.attr.set itself (window.__reply: the hub's reply,
+// without the id), and push events into the page the way the hub does (window.__push).
 const HOOK = `(() => {
     const sent = window.__sent = [], held = window.__held = [];
     const send = WebSocket.prototype.send;
@@ -237,7 +238,13 @@ const HOOK = `(() => {
         try {
             const m = JSON.parse(data);
             if (m.cmd) sent.push({ cmd: m.cmd, args: m.args });
-            if (m.cmd === "device.get" && localStorage.getItem("test.hold")) { held.push(() => send.call(this, data)); return; }
+            const refuse = (err) => { const ws = this; setTimeout(() => ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id: m.id, ok: false, err }) })), 20); };
+            if (m.cmd === "device.get" && (localStorage.getItem("test.fail") || "").split(",").includes(m.args.ieee)) { refuse("no answer"); return; }
+            if (m.cmd === "device.get" && localStorage.getItem("test.hold")) {
+                held.push(() => send.call(this, data));
+                window.__maxHeld = Math.max(window.__maxHeld || 0, held.length);
+                return;
+            }
             if (m.cmd === "device.attr.set" && window.__reply) {
                 const ws = this, reply = { id: m.id, ...window.__reply };
                 setTimeout(() => ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(reply) })), 20);
@@ -281,6 +288,10 @@ test("tiles_view_uses_device_details_once", { skip, timeout: 60000 }, async () =
     assert.match(await ev(`${tile(PLUG)}.textContent`), /LQI 176/, "the status line is there at once");
     assert.equal(await ev(`${tile(PLUG)}.querySelector(".dev-tile-loading")?.textContent`), "loading…");
     assert.equal(await ev(`!!${tile(PLUG)}.querySelector("input")`), false, "no control before the exposes");
+    // A reply fills its tile at once, while the others still wait.
+    const before = await ev(`document.querySelectorAll(".dev-tile-loading").length`);
+    await ev(`window.__held.shift()()`);
+    await until(`document.querySelectorAll(".dev-tile-loading").length === ${before - 1}`, "the first tile filled in");
     await ev(`localStorage.removeItem("test.hold"); window.__held.splice(0).forEach((f) => f())`);
     await loaded();
     assert.equal(await ev(`!!${tile(PLUG)}.querySelector(".dev-tile-loading")`), false);
@@ -415,4 +426,92 @@ test("switch_persists_choice", { skip, timeout: 60000 }, async () => {
     await until(Q(".dev-tile"), "the tiles");
     await ev(`(() => { const e = ${Q('input[aria-label="Filter devices"]')}; e.value = "plug"; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await until(`document.querySelectorAll(".dev-tile").length === 1`, "one tile left by the filter");
+});
+
+test("tile_of_a_device_that_did_not_answer_stops_loading", { skip, timeout: 60000 }, async () => {
+    await navigate("/devices");
+    await until(`window.__ws && ${Q(".toolbar")}`, "the Devices page");
+    await ev(`localStorage.setItem(${JSON.stringify(VIEW)}, "tiles"); localStorage.setItem("test.fail", ${JSON.stringify(PLUG_IEEE)})`);
+    await navigate("/devices");
+    await until(`document.querySelectorAll(".dev-tile").length > 0 && document.querySelectorAll(".dev-tile-loading").length === 0`, "the run to end");
+    assert.equal(await ev(`!!${tile(PLUG)}.querySelector("input")`), false, "nothing to show for it");
+    assert.match(await ev(`${tile(PLUG)}.textContent`), /LQI 176/, "but its status line is");
+    assert.equal(await ev(`!!${tile(LAMP)}.querySelector("input[type=range]")`), true, "the others are loaded");
+    await ev(`localStorage.removeItem("test.fail")`);
+});
+
+// ── loadDetails (stores/devices.js), driven in the page: Rules and Safety use it too ───────────────────────────────
+// A page that does not load details itself (Info), with the store's module at hand as window.__m.
+async function bare({ hold = false, fail = "" } = {}) {
+    await navigate("/info");
+    await until(`window.__ws`, "a page");
+    await ev(`(() => { localStorage.removeItem("test.hold"); localStorage.removeItem("test.fail");
+        ${hold ? 'localStorage.setItem("test.hold", "1");' : ""} ${fail ? `localStorage.setItem("test.fail", ${JSON.stringify(fail)});` : ""} })()`);
+    await navigate("/info");
+    await until(`window.__ws`, "a page again");
+    await ev(`(async () => { window.__m = await import("/src/stores/devices.js"); await window.__m.bootstrapDevices(); })()`);
+}
+// Starts a loadDetails() and notes when it ends.
+const start = () => ev(`(() => { window.__done = false; window.__run = window.__m.loadDetails().then(() => { window.__done = true; }); })()`);
+const have = () => ev(`Object.keys(window.__m.deviceDetails.value)`);
+const total = () => ev(`window.__m.devices.value.length`);
+// Answers the held calls one at a time, as they are asked, until the run is over.
+async function drain() {
+    for (const end = Date.now() + 20000; !(await ev(`window.__done`)); await sleep(15)) {
+        if (Date.now() > end) throw new Error("the run did not end");
+        await ev(`window.__held.shift()?.()`);
+    }
+}
+
+test("load_details_caps_parallel_calls", { skip, timeout: 60000 }, async () => {
+    await bare({ hold: true });
+    assert.ok((await total()) >= 10, "a hub with ten or more devices");
+    await start();
+    await until(`window.__held.length >= 3`, "the first calls");
+    await sleep(300);
+    assert.equal(await ev(`window.__held.length`), 3, "three asked, the rest wait for them");
+    await drain();
+    assert.equal(await ev(`window.__maxHeld`), 3, "never more than three at once");
+    assert.equal((await have()).length, await total(), "every device in the end");
+    assert.equal((await gets()).length, await total(), "each device asked once");
+});
+
+test("load_details_publishes_incrementally", { skip, timeout: 60000 }, async () => {
+    await bare({ hold: true });
+    await start();
+    await until(`window.__held.length >= 3`, "the first calls");
+    assert.deepEqual(await have(), [], "nothing before a reply");
+    const first = (await gets())[0];
+    await ev(`window.__held.shift()()`);
+    await until(`Object.keys(window.__m.deviceDetails.value).length === 1`, "the first reply in the store");
+    assert.deepEqual(await have(), [first], "that device, while the run goes on");
+    assert.equal(await ev(`window.__done`), false, "the run is not over");
+    assert.ok(await ev(`!!window.__m.deviceDetails.value[${JSON.stringify(first)}].exposes`), "with its exposes");
+    await drain();
+});
+
+test("load_details_does_not_cache_failures", { skip, timeout: 60000 }, async () => {
+    await bare({ fail: PLUG_IEEE });
+    await start();
+    await ev(`window.__run`);
+    assert.equal((await have()).length, (await total()) - 1, "all but the one that failed");
+    assert.equal((await have()).includes(PLUG_IEEE), false, "it is missing, not an empty entry");
+    assert.equal((await gets()).filter((i) => i === PLUG_IEEE).length, 1, "asked once in that run, no retry loop");
+    // The next call asks for it again (and for nothing else).
+    await ev(`localStorage.removeItem("test.fail")`);
+    await start();
+    await ev(`window.__run`);
+    assert.equal((await have()).includes(PLUG_IEEE), true, "now it is in");
+    assert.equal((await gets()).filter((i) => i === PLUG_IEEE).length, 2, "asked again");
+    assert.equal((await gets()).length, (await total()) + 1, "and only it");
+});
+
+test("load_details_covers_a_device_that_joins_mid_run", { skip, timeout: 60000 }, async () => {
+    const NEW = "0x00124B0099887766";
+    await bare({ hold: true });
+    await start();
+    await until(`window.__held.length >= 3`, "the first calls");
+    await ev(`window.__push("device.added", { ieee: ${JSON.stringify(NEW)}, name: "newcomer" })`);
+    await drain();
+    assert.equal((await gets()).filter((i) => i === NEW).length, 1, "the same run asked for it, once");
 });

@@ -73,24 +73,37 @@ export async function getDevice(ieee) {
     return call("device.get", { ieee });
 }
 
-// device.list rows carry no exposes; the pickers (Rules recipes, Safety) need them to know which
-// device is a motion sensor and which a light. Fetched once per device and kept, so reopening a
-// picker is instant.
+// device.list rows carry no exposes; the pickers (Rules recipes, Safety) and the Devices tiles need them to know which
+// device is a motion sensor and which a light. Fetched once per device and kept, so reopening a picker is instant.
+// Three device.get at a time (a hub with a hundred devices must not get a hundred at once, nor leave the page waiting for the
+// slowest), each published as it arrives. A device that does not answer (error or timeout) is left out, not cached: the next
+// call asks for it again, and one call asks only once. One run at a time: a caller during a run waits for it, and a device
+// that joins while it goes on is fetched by that same run.
 export const deviceDetails = signal({});   // ieee -> detail (with exposes)
-let detailsLoading = null;
+const DETAILS_PARALLEL = 3;
+let detailsRun = null;
 
-export async function loadDetails() {
-    if (detailsLoading) return detailsLoading;
-    detailsLoading = (async () => {
-        try { if (devices.value.length === 0) await bootstrapDevices(); } catch { /* shown as "no devices" */ }
-        const out = { ...deviceDetails.value };
-        await Promise.all(devices.value.map(async d => {
-            if (out[d.ieee]) return;
-            try { out[d.ieee] = await getDevice(d.ieee); } catch { out[d.ieee] = { ieee: d.ieee, exposes: [] }; }
-        }));
-        deviceDetails.value = out;
-    })();
-    try { await detailsLoading; } finally { detailsLoading = null; }
+export function loadDetails() {
+    if (!detailsRun) detailsRun = runDetails().finally(() => { detailsRun = null; });
+    return detailsRun;
+}
+
+async function runDetails() {
+    try { if (devices.value.length === 0) await bootstrapDevices(); } catch { /* shown as "no devices" */ }
+    const asked = new Set();
+    const next = () => devices.value.find(d => !deviceDetails.value[d.ieee] && !asked.has(d.ieee));
+    async function worker() {
+        for (let d; (d = next());) {
+            asked.add(d.ieee);   // before the await: no other worker takes it
+            try {
+                const detail = await getDevice(d.ieee);
+                deviceDetails.value = { ...deviceDetails.value, [d.ieee]: detail };
+            } catch { /* left missing */ }
+        }
+    }
+    do {
+        await Promise.all(Array.from({ length: DETAILS_PARALLEL }, worker));
+    } while (next());
 }
 
 // No firmware today broadcasts `device.updated` after a rename, so the

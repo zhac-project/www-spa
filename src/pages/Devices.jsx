@@ -311,7 +311,13 @@ export function DevicesPage() {
     }
     // The tiles show each device's exposes, which only device.get brings: asked for once the Tiles are first shown (and again
     // when the list grows), never on the table. loadDetails fetches each device once and keeps it.
-    useEffect(() => { if (view === "tiles" && list.length > 0) loadDetails(); }, [view, list.length]);
+    // A tile still without details when a run has ended did not get an answer: it stops saying "loading…" (the next run asks again).
+    const [ran, setRan] = useState(false);
+    useEffect(() => {
+        if (view !== "tiles" || list.length === 0) return;
+        setRan(false);
+        loadDetails().then(() => setRan(true));
+    }, [view, list.length]);
 
     // Inlined table so the '#' column can reflect the current order index.
     return (
@@ -366,7 +372,7 @@ export function DevicesPage() {
                 <p class="empty-text">No devices match "{filterText.trim()}".</p>
             ) : view === "tiles" ? (
                 <div class="dev-tiles">
-                    {rows.map((d) => <DeviceTile key={d.ieee} device={d} detail={deviceDetails.value[d.ieee]} />)}
+                    {rows.map((d) => <DeviceTile key={d.ieee} device={d} detail={deviceDetails.value[d.ieee] ?? (ran ? {} : undefined)} />)}
                 </div>
             ) : (
                 <table class="data-table devlist">

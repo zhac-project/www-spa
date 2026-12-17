@@ -255,7 +255,8 @@ function InfoTab({ d, snapshot, renameVal, setRenameVal, doRename }) {
     );
 }
 
-// How the hub hears this device (device.get `link`, R8): signal, who relayed the last frame, 24 h counters and one badge for
+// How the hub hears this device (device.get `link`, R8): the signal at the hub (a routed device's is its relay's link), the
+// last relay (the hub's route record's relay next to the device, when it holds a record), 24 h counters and one badge for
 // each weak-link flag the hub raised. The hub decides what is weak; a relay is named from the device list.
 function LinkCard({ link }) {
     const nameOfNwk = (nwk) => devicesStore.value.find((x) => x.nwk === nwk)?.name || null;
@@ -267,7 +268,7 @@ function LinkCard({ link }) {
                     {linkRows(link, nameOfNwk).map((r) => <tr key={r.key}><th>{r.label}</th><td>{r.value}</td></tr>)}
                 </tbody>
             </table>
-            {link.weak?.length > 0 && <p class="link-flags">{link.weak.map((w) => <Badge key={w} kind="warn">{flagText(w)}</Badge>)}</p>}
+            {link.weak?.length > 0 && <p class="link-flags"><span class="muted">Flagged for: </span>{link.weak.map((w) => <Badge key={w} kind="warn">{flagText(w)}</Badge>)}</p>}
         </div>
     );
 }

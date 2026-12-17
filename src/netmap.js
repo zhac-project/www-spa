@@ -14,10 +14,10 @@ export function lqiBand(lqi) {
     return "poor";
 }
 
-// "LQI 82 · -78 dBm · heard 14 s ago" for one link row. The scan sends only lqi; the passive map (Live) adds rssi (dBm, from the
-// hub's neighbour table) and age_s (seconds since the device was last heard) where it has them.
+// "LQI 82 · -78 dBm · last frame 14 s ago" for one link row. The scan sends only lqi; the passive map (Live) adds rssi (dBm, from
+// the hub's neighbour table) and age_s (seconds since the last frame the hub received from the device) where it has them.
 export function linkTitle(l) {
-    return [l.lqi != null && `LQI ${l.lqi}`, l.rssi != null && `${l.rssi} dBm`, l.age_s != null && `heard ${ageText(l.age_s)}`]
+    return [l.lqi != null && `LQI ${l.lqi}`, l.rssi != null && `${l.rssi} dBm`, l.age_s != null && `last frame ${ageText(l.age_s)}`]
         .filter(Boolean).join(" · ");
 }
 

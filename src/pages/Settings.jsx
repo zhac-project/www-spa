@@ -1410,12 +1410,14 @@ function WeakLinkCard({ limits }) {
     return (
         <Card title="Weak-link flags">
             <p class="field-hint" style="margin:0 0 8px">
-                A device gets a "weak link" badge when it passes one of these limits. 0 turns a flag off.
+                A device gets a "weak link" badge when it passes one of these limits. 0 turns a flag off. The two signal limits
+                apply to devices the hub hears directly: a device behind a relay is judged by its relay's own flag.
             </p>
             {THRESHOLD_FIELDS.map((f) => (
                 <label key={f.key}>{f.label}
                     <input type="number" step="1" value={shown(f.key)}
                            onInput={(e) => setEdits((v) => ({ ...v, [f.key]: e.currentTarget.value }))} />
+                    <span class="field-hint" style="display:block">Allowed: {f.range}</span>
                 </label>
             ))}
             {err && <p class="error-text" role="alert">{err}</p>}

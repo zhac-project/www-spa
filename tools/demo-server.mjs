@@ -102,7 +102,7 @@ const DEVICES = [
                schedule_sunday: "08:00/21.0 12:00/20.0 17:00/21.0 22:00/17.0" } },
     // A Zigbee2MQTT-style weekly program: six periods a day, shown and saved exactly as the device reports them.
     { ieee: "0xA4C138D2B7C61F06", nwk: 0x4C21, name: "bath_floor", vendor: "Tuya", model: "TS0601_thermostat_3",
-      manufacturer: "_TZE200_4utwozi2", model_id: "TS0601", power_source: "Mains (single phase)", lqi: 140, battery: 0, seen: 20,
+      manufacturer: "_TZE200_4utwozi2", model_id: "TS0601", power_source: "Mains (single phase)", lqi: 70, battery: 0, seen: 20,
       exposes: [{ name: "current_heating_setpoint", type: "numeric", access: 3, unit: "°C" }, num("local_temperature", "°C"),
                 ...["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
                     .map((day) => ({ name: `schedule_${day}`, type: "text", access: 3,
@@ -180,19 +180,24 @@ DEVICES.push({ ieee: ALARM_IEEE, nwk: 0xFFFE, name: "Alarm", vendor: "ZHAC", mod
     model_id: "ZHAC-ALARM", power_source: "Mains (single phase)", lqi: 0, battery: 0, seen: 30, local: true,
     exposes: [], attrs: {} });
 // ── R8: link statistics (device.get `link`, the list's `weak`) and the passive map (net.map.passive) ──
-// Per device: the router it is reached through (`via`, a name; none = in the hub's own neighbour table), the counters of the
-// last 24 h and the flags the hub would raise at its default limits. The hub computes all this; the demo only plays it back.
+// Per device: the router it is reached through (`via`, a name; none = in the hub's own neighbour table; `record`: a route
+// record names that relay, so last_hop is sent), the counters of the last 24 h and the flags the hub would raise at its default
+// limits. The hub computes all this; the demo only plays it back, and only with combinations the hub can produce: a routed
+// device has no signal flag (a frame's RSSI is its relay's link), a battery device is never flagged for failures (a sleepy
+// device's failed sends are not counted), and last_hop is only there when a table named it.
 const LINK = {
-    garage_sensor:  { via: "living_room_strip", deliveries: 38, failed: 9, route_changes: 3, rejoins: 0, weak: ["lqi", "failures"] },
-    study_radiator: { via: "living_room_lamp", deliveries: 52, failed: 2, route_changes: 15, rejoins: 1, weak: ["routes"] },
-    bath_floor:     { deliveries: 60, failed: 0, route_changes: 0, rejoins: 4, weak: ["rejoins"] },
-    radiator_valve: { via: "bath_floor", deliveries: 31, failed: 1, route_changes: 1, rejoins: 0 },
+    garage_sensor:  { via: "living_room_strip", deliveries: 12, failed: 0, route_changes: 13, rejoins: 4, weak: ["routes", "rejoins"] },
+    study_radiator: { via: "living_room_lamp", record: true, deliveries: 52, failed: 0, route_changes: 15, rejoins: 1, weak: ["routes"] },
+    bath_floor:     { deliveries: 60, failed: 14, route_changes: 0, rejoins: 1, weak: ["lqi", "failures"] },
+    radiator_valve: { via: "bath_floor", deliveries: 31, failed: 0, route_changes: 1, rejoins: 0 },
 };
 const rssiOf = (lqi) => Math.round(lqi * 64 / 255 - 100);   // the hub derives LQI from RSSI (esp_zb_lqi.h)
 const viaOf = (d) => (LINK[d.name]?.via ? DEVICES.find((x) => x.name === LINK[d.name].via) : null);
+const placed = (d) => d.seen < 3000;   // a device unheard for ~an hour is in no table of the hub
 function linkOf(d) {
-    const f = LINK[d.name] || {}, via = viaOf(d), rssi = rssiOf(d.lqi);
-    return { rssi, rssi_avg: rssi - 1, lqi: d.lqi, heard_s: d.seen, direct: !via, last_hop: via ? via.nwk : 0,
+    const f = LINK[d.name] || {}, via = viaOf(d), rssi = rssiOf(d.lqi), direct = placed(d) && !via;
+    return { rssi, rssi_avg: rssi - 1, lqi: d.lqi, heard_s: d.seen, direct,
+             ...(direct ? { last_hop: 0 } : via && f.record ? { last_hop: via.nwk } : {}),
              route_changes: f.route_changes ?? 0, deliveries: f.deliveries ?? 24, failed: f.failed ?? 0, rejoins: f.rejoins ?? 0,
              weak: f.weak ?? [] };
 }
@@ -200,7 +205,7 @@ function linkOf(d) {
 // (live = false) asks the routers, so it has a link from the router and no rssi or age. A device unheard for ~an hour is not_seen.
 const COORD = { ieee: "0x00124B0023C0FFEE", nwk: 0, type: "coordinator", name: "Hub", model: "", known: true, failed: false };
 function mapOf(live) {
-    const zb = DEVICES.filter((d) => !d.local), heard = zb.filter((d) => d.seen < 3000);
+    const zb = DEVICES.filter((d) => !d.local), heard = zb.filter(placed);
     const nodes = heard.map((d) => ({ ieee: d.ieee, nwk: d.nwk, type: d.power_source === "Battery" ? "end_device" : "router",
         name: d.name, model: d.model, known: true, failed: false, ...(live && viaOf(d) ? { via: viaOf(d).ieee } : {}) }));
     const links = heard.filter((d) => !live || !viaOf(d)).map((d) => {
@@ -209,7 +214,7 @@ function mapOf(live) {
                  rel: d.power_source === "Battery" ? "child" : "none", depth: via ? 2 : 1 };
     });
     return { ts: now(), duration_ms: live ? 0 : 6400, truncated: false, nodes: [COORD, ...nodes], links,
-             not_seen: zb.filter((d) => d.seen >= 3000).map((d) => ({ ieee: d.ieee, name: d.name, last_seen: now() - d.seen })) };
+             not_seen: zb.filter((d) => !placed(d)).map((d) => ({ ieee: d.ieee, name: d.name, last_seen: now() - d.seen })) };
 }
 let scanMap = null;
 // settings.set link_thresholds (link_settings.h, zb_link_stats.h set_field): integers in range, all or nothing.

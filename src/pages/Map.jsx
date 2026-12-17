@@ -104,7 +104,7 @@ function LiveControls({ map, receivedAt, loading }) {
                 {map && (
                     <span class="muted">
                         Updated {fmtAgo(age.sec)}{age.clockSet ? "" : " (hub clock not set)"} · {Math.max(0, map.nodes.length - 1)} devices on the map
-                        {unseen ? `, ${unseen} not heard` : ""}{map.truncated ? " · map cut short: too many devices" : ""}
+                        {unseen ? `, ${unseen} not placed` : ""}{map.truncated ? " · map cut short: too many devices" : ""}
                     </span>
                 )}
             </div>
@@ -375,10 +375,10 @@ function NotSeenCard({ map, live }) {
     const now = Date.now() / 1000;
     return (
         <section class="card netmap-notseen" aria-labelledby="nm-n">
-            <h3 id="nm-n">{live ? "Not heard" : "Not seen in scan"} · {list.length}</h3>
+            <h3 id="nm-n">{live ? "Not placed" : "Not seen in scan"} · {list.length}</h3>
             <p class="muted">
                 {live
-                    ? "Nothing in the hub's tables points to these. Usually a device that is off, asleep or out of range."
+                    ? "The hub's tables don't say how it reaches these; most are heard through a router."
                     : "No router listed these. Usually a sleeping device whose parent forgot it, or a device that is off."}
             </p>
             <ul>

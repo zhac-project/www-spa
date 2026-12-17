@@ -105,14 +105,36 @@ test("the demo hub's device.get has link, the list has weak only on a weak row, 
     const weak = list.filter((r) => r.weak);
     assert.deepEqual(weak.map((r) => r.name).sort(), ["bath_floor", "garage_sensor", "study_radiator"]);
     assert.ok(weak.every((r) => r.weak.length > 0), "a row with nothing weak has no `weak` key at all");
-    const g = (await call("device.get", { ieee: "0xA4C138C7E1A25B3D" })).data.link;   // garage_sensor
-    assert.deepEqual(g.weak, ["lqi", "failures"]);
-    assert.deepEqual([g.direct, g.failed, g.deliveries], [false, 9, 38]);
-    assert.ok(g.last_hop > 0 && Number.isInteger(g.rssi) && Number.isInteger(g.heard_s));
+    const g = (await call("device.get", { ieee: "0xA4C138C7E1A25B3D" })).data.link;   // garage_sensor: routed, no route record
+    assert.deepEqual(g.weak, ["routes", "rejoins"]);
+    assert.deepEqual([g.direct, g.failed, g.deliveries, g.last_hop], [false, 0, 12, undefined], "no record: no last_hop");
+    assert.ok(Number.isInteger(g.rssi) && Number.isInteger(g.heard_s));
+    const rad = (await call("device.get", { ieee: "0xEC1BBDFFFE2DAD79" })).data.link;   // study_radiator: routed, a route record
+    assert.deepEqual([rad.direct, rad.last_hop, rad.weak], [false, 0x1C07, ["routes"]], "a record names living_room_lamp");
+    const bath = (await call("device.get", { ieee: "0xA4C138D2B7C61F06" })).data.link;   // bath_floor: mains, heard directly
+    assert.deepEqual([bath.direct, bath.last_hop, bath.weak], [true, 0, ["lqi", "failures"]]);
     const lamp = (await call("device.get", { ieee: "0x000B57FFFE8C4D21" })).data.link;
     assert.deepEqual([lamp.direct, lamp.last_hop, lamp.weak], [true, 0, []]);
+    const hall = (await call("device.get", { ieee: "0x00158D00083F2A61" })).data.link;   // hall_button: no table places it
+    assert.deepEqual([hall.direct, hall.last_hop], [false, undefined], "no table names it: not direct, no relay claimed");
     assert.equal((await call("device.get", { ieee: "0x025A484143414C00" })).data.link, undefined, "the hub's own device has none");
     assert.deepEqual((await call("status.get")).data.link_thresholds, { lqi: 80, rssi: -85, route_changes: 12, fail_pct: 20, rejoins: 3 });
+});
+
+// What the hub can say about a device it reaches through a relay: the signal flags (lqi, rssi) are for devices it hears
+// directly (a frame's RSSI is the relay's link), a sleepy battery device's failed sends are not counted, and last_hop is there
+// only when a table named it.
+test("the demo hub only shows link combinations the hub can produce", async () => {
+    const list = (await call("device.list")).data.filter((r) => !r.local);
+    assert.ok(list.length >= 10);
+    for (const r of list) {
+        const d = (await call("device.get", { ieee: r.ieee })).data;
+        const l = d.link;
+        assert.equal(typeof l.direct, "boolean", `${r.name}: direct is always there once the hub has polled`);
+        if (!l.direct) assert.ok(!l.weak.includes("lqi") && !l.weak.includes("rssi"), `${r.name}: a routed device has no signal flag`);
+        if (d.power_source === 3) assert.ok(!l.weak.includes("failures"), `${r.name}: a battery device is never flagged for failures`);
+        if (l.direct) assert.equal(l.last_hop, 0, `${r.name}: a neighbour of the hub`);
+    }
 });
 
 test("settings.set takes link_thresholds as the hub does: all or nothing, ranges, no unknown key", async () => {

@@ -7,9 +7,10 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until, send } from "./browser-harness.mjs";
 
-// The demo hub's devices (tools/demo-server.mjs): garage_sensor is weak (lqi, failures) and routed through living_room_strip;
-// the lamp is heard directly and weak in nothing; hall_button is too quiet for the passive map.
-const GARAGE = "0xA4C138C7E1A25B3D", LAMP = "0x000B57FFFE8C4D21";
+// The demo hub's devices (tools/demo-server.mjs): garage_sensor (battery) is routed through living_room_strip, no route record,
+// and flagged for routes and rejoins; study_radiator is routed through the lamp with a record; bath_floor is heard directly, with
+// a weak signal and failing sends; the lamp is heard directly and weak in nothing; hall_button is too quiet for the passive map.
+const GARAGE = "0xA4C138C7E1A25B3D", LAMP = "0x000B57FFFE8C4D21", RADIATOR = "0xEC1BBDFFFE2DAD79";
 
 // Runs in the page before its own scripts: keeps every settings.set the page sends, as the hub gets it.
 const HOOK = `(() => {
@@ -44,22 +45,33 @@ test("Devices: a weak device shows a weak link badge with the reasons, a healthy
         name: r.querySelector("a").textContent.trim(), text: r.querySelector(".col-lqi .badge").textContent.trim(),
         title: r.querySelector(".col-lqi .badge").title, lqi: r.querySelector(".col-lqi").textContent.trim() }))`);
     assert.deepEqual(badges.map((b) => b.name).sort(), ["bath_floor", "garage_sensor", "study_radiator"]);
-    const g = badges.find((b) => b.name === "garage_sensor");
-    assert.deepEqual([g.text, g.title], ["weak link", "Weak signal, Commands often fail"]);
-    assert.match(g.lqi, /^61/, "the LQI number stays beside the badge");
+    const b = badges.find((x) => x.name === "bath_floor");
+    assert.deepEqual([b.text, b.title], ["weak link", "Weak signal, Commands often fail"]);
+    assert.match(b.lqi, /^70/, "the LQI number stays beside the badge");
+    const g = badges.find((x) => x.name === "garage_sensor");
+    assert.deepEqual([g.text, g.title], ["weak link", "Route keeps changing, Rejoins often"], "a routed device is not flagged for its signal");
 });
 
-test("device page: the Link card gives signal, last hop, counters and a badge for each flag", { skip, timeout: 40000 }, async () => {
+test("device page: the Link card gives the signal at the hub, counters and a badge for each flag", { skip, timeout: 40000 }, async () => {
     await open(`/device/${encodeURIComponent(GARAGE)}`, Q(".link-card"));
-    const rows = await ev(`Object.fromEntries([...document.querySelectorAll(".link-card tr")].map((r) => [r.querySelector("th").textContent.trim(), r.querySelector("td").textContent.trim()]))`);
-    assert.match(rows["Signal"], /^-85 dBm · LQI 61/);
-    assert.equal(rows["Last hop"], "living_room_strip (0x4C3D)", "a relay the device list knows is named");
-    assert.equal(rows["Deliveries, 24 h"], "9 failed of 38 deliveries");
-    assert.equal(rows["Rejoins, 24 h"], "0");
-    assert.deepEqual(await texts(".link-card .badge-warn"), ["Weak signal", "Commands often fail"]);
+    const rowsOf = () => ev(`Object.fromEntries([...document.querySelectorAll(".link-card tr")].map((r) => [r.querySelector("th").textContent.trim(), r.querySelector("td").textContent.trim()]))`);
+    const rows = await rowsOf();
+    assert.match(rows["Signal at the hub (the relay's link)"], /^-85 dBm · LQI 61/, "routed: the signal is the relay's");
+    assert.equal(rows["Last relay"], undefined, "no route record: no relay is claimed");
+    assert.equal(rows["Sends, 24 h"], "0 of 12 sends failed");
+    assert.equal(rows["Rejoins, 24 h"], "4");
+    // the reasons are text on the card, not a hover
+    assert.deepEqual(await texts(".link-card .badge-warn"), ["Route keeps changing", "Rejoins often"]);
+    assert.equal(await ev(`${Q(".link-card .link-flags")}.getAttribute("title")`), null);
+    assert.match((await texts(".link-card .link-flags"))[0], /^Flagged for/);
+    // a routed device with a record names its relay
+    await open(`/device/${encodeURIComponent(RADIATOR)}`, Q(".link-card"));
+    assert.equal((await rowsOf())["Last relay"], "living_room_lamp (0x1C07)", "a relay the device list knows is named");
     await open(`/device/${encodeURIComponent(LAMP)}`, Q(".link-card"));
     assert.equal(await ev(`${Q(".link-card")}.querySelector(".badge") === null`), true, "nothing weak: no badge");
-    assert.equal(await ev(`[...document.querySelectorAll(".link-card tr")].find((r) => r.querySelector("th").textContent.trim() === "Last hop").querySelector("td").textContent.trim()`), "the hub");
+    const lamp = await rowsOf();
+    assert.ok(lamp["Signal at the hub"], "heard directly: the plain label");
+    assert.equal(lamp["Last relay"], "none, direct to the hub");
 });
 
 test("Map: Live shows what the hub hears, with no scan button; Scan is still there", { skip, timeout: 40000 }, async () => {
@@ -74,14 +86,16 @@ test("Map: Live shows what the hub hears, with no scan button; Scan is still the
     assert.equal(await ev(`document.querySelectorAll(".nm-edge").length`), 10, "the 10 devices in the hub's table; the 3 routed ones are no edge");
     // the tooltip of a link carries LQI, dBm and age; the tooltip of a routed node says via
     const edge = await ev(`document.querySelector(".nm-edge title").textContent`);
-    assert.match(edge, /^LQI \d+ · -\d+ dBm · heard .+ ago$/);
+    assert.match(edge, /^LQI \d+ · -\d+ dBm · last frame .+ ago$/);
     assert.equal(await ev(`[...document.querySelectorAll(".nm-node")].find((n) => n.dataset.ieee === ${JSON.stringify(GARAGE)}).querySelector("title").textContent`),
                  "garage_sensor · End device · via living_room_strip");
     assert.equal(await ev(`[...document.querySelectorAll(".nm-node")].find((n) => n.dataset.ieee === ${JSON.stringify(LAMP)}).querySelector("title").textContent`),
                  "living_room_lamp · Router");
-    // the by-parent list names the next hop; not seen is worded for the live view
+    // the by-parent list names the next hop; the devices no table places are worded for the live view: placed or not, not "heard"
     assert.ok((await texts(".nm-tree .nm-row")).some((t) => /garage_sensor.*via living_room_strip/.test(t)));
-    assert.match((await texts(".netmap-notseen h3"))[0], /^Not heard · 1$/);
+    assert.match((await texts(".netmap-notseen h3"))[0], /^Not placed · 1$/);
+    assert.match((await texts(".netmap-notseen p"))[0], /^The hub's tables don't say how it reaches these; most are heard through a router\.$/);
+    assert.match((await texts(".netmap-bar"))[0], /1 not placed/);
     // the details of a tapped node
     const at = await ev(`(() => { const r = [...document.querySelectorAll(".nm-node")].find((n) => n.dataset.ieee === ${JSON.stringify(GARAGE)}).querySelector("circle:not(.ring)").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
@@ -103,6 +117,8 @@ test("Settings: the Weak-link flags card sends only what changed and shows the h
     await open("/settings", `[...document.querySelectorAll(".card h3")].some((h) => h.textContent.trim() === "Weak-link flags")`);
     const CARD = `[...document.querySelectorAll(".card")].find((c) => c.querySelector("h3")?.textContent.trim() === "Weak-link flags")`;
     assert.deepEqual(await ev(`[...${CARD}.querySelectorAll("input")].map((i) => i.value)`), ["80", "-85", "12", "20", "3"], "the hub's limits");
+    assert.deepEqual(await ev(`[...${CARD}.querySelectorAll("label .field-hint")].map((h) => h.textContent.trim())`),
+                     ["Allowed: 0 to 255", "Allowed: 0 (off), or -110 to -30", "Allowed: 0 to 99", "Allowed: 0 to 100", "Allowed: 0 to 99"], "each input shows what the hub accepts");
     assert.match(await ev(`${CARD}.textContent`), /0 turns a flag off/);
     const field = (i) => `(${CARD}.querySelectorAll("input")[${i}])`;
     const set = (i, v) => ev(`(() => { const e = ${field(i)}; e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`);

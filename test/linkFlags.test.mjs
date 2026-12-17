@@ -33,7 +33,7 @@ test("linkRows lists only what the hub sent", () => {
     assert.deepEqual(rows.map((r) => r.key), ["signal", "heard", "hop", "deliveries", "routes", "rejoins"]);
     assert.equal(val(rows, "signal"), "-78 dBm · LQI 82 · average -80 dBm");
     assert.equal(val(rows, "heard"), "14 s ago");
-    assert.equal(val(rows, "deliveries"), "3 failed of 40 deliveries");
+    assert.equal(val(rows, "deliveries"), "3 of 40 sends failed");
     assert.equal(val(rows, "routes"), "2");
     assert.equal(val(rows, "rejoins"), "1");
     // a device the hub has not heard since it started: counters only, no Signal / Last heard
@@ -47,8 +47,24 @@ test("linkRows lists only what the hub sent", () => {
     assert.deepEqual(linkRows(null), []);
 });
 
-test("last hop 0 reads \"the hub\"", () => {
-    assert.equal(val(linkRows({ ...FULL, direct: true, last_hop: 0 }), "hop"), "the hub");
+const label = (rows, key) => rows.find((r) => r.key === key)?.label;
+
+test("the signal is the hub's reception: a routed device's is its relay's link, said so", () => {
+    assert.equal(label(linkRows({ ...FULL, direct: true, last_hop: 0 }), "signal"), "Signal at the hub");
+    assert.equal(label(linkRows(FULL), "signal"), "Signal at the hub (the relay's link)", "direct false: the frame came from the relay");
+    const { direct, ...unpolled } = FULL;
+    assert.equal(label(linkRows(unpolled), "signal"), "Signal at the hub", "no poll yet: nothing is claimed about the path");
+});
+
+test("a send count reads as N of M sends failed, and none yet when there is none", () => {
+    assert.equal(val(linkRows({ ...FULL, deliveries: 12, failed: 0 }), "deliveries"), "0 of 12 sends failed");
+    assert.equal(label(linkRows(FULL), "deliveries"), "Sends, 24 h");
+    assert.equal(val(linkRows({ ...FULL, deliveries: 0, failed: 0 }), "deliveries"), "none yet");
+});
+
+test("last relay: the record's relay next to the device; 0 = none, straight to the hub", () => {
+    assert.equal(label(linkRows(FULL), "hop"), "Last relay");
+    assert.equal(val(linkRows({ ...FULL, direct: true, last_hop: 0 }), "hop"), "none, direct to the hub");
     assert.equal(val(linkRows({ ...FULL, last_hop: 0x1C07 }), "hop"), "0x1C07", "a relay: its short address");
     assert.equal(val(linkRows({ ...FULL, last_hop: 0x1C07 }, () => "living_room_lamp"), "hop"), "living_room_lamp (0x1C07)");
     assert.equal(val(linkRows({ ...FULL, last_hop: 0x1C07 }, () => null), "hop"), "0x1C07", "a relay the hub list does not hold");
@@ -74,4 +90,15 @@ test("settings payload sends only changed numbers", () => {
 test("the Settings card has one field for each limit the hub reports", () => {
     assert.deepEqual(THRESHOLD_FIELDS.map((f) => f.key), ["lqi", "rssi", "route_changes", "fail_pct", "rejoins"]);
     assert.ok(THRESHOLD_FIELDS.every((f) => f.label));
+});
+
+test("each limit shows the range the hub accepts (zb_link_stats.h set_field)", () => {
+    const range = Object.fromEntries(THRESHOLD_FIELDS.map((f) => [f.key, f.range]));
+    assert.deepEqual(range, {
+        lqi: "0 to 255",
+        rssi: "0 (off), or -110 to -30",
+        route_changes: "0 to 99",
+        fail_pct: "0 to 100",
+        rejoins: "0 to 99",
+    });
 });

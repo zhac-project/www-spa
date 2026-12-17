@@ -13,14 +13,17 @@ across the ZHAC platform.
 - **Map: a Live view, a weak-link badge, a Link card and Weak-link flags** (needs the matching zhac-wired-core; not tested on
   hardware yet). On the Map tab, **Scan | Live** picks the source: **Live** draws what the hub already hears from its own tables
   and the frames it received, sends nothing on the air and needs no scan; **Refresh** asks again. A link's tooltip reads
-  "LQI 82 · -78 dBm · heard 14 s ago", and a device the hub reaches through a router says "via <name>" in its tooltip, its
-  details and the by-parent list (it is not drawn as a link). A device with something weak shows a **weak link** badge beside
-  its LQI in the device list; hover it for the reasons (weak signal, route keeps changing, commands often fail, rejoins
-  often). The device page has a **Link** card on the Info tab: signal, when it was last heard, the last hop (the hub or a
-  named router), the last 24 hours of deliveries ("3 failed of 40 deliveries"), route changes and rejoins, and a badge for each
-  flag. **Settings, Weak-link flags** holds the five limits (0 turns a flag off); only the numbers you change are sent, and the
-  hub's refusal of a number is shown as it comes. The page decides nothing: the hub raises the flags. The demo hub
-  (`npm run demo`) answers all of this, and its Map tab now has a scan too.
+  "LQI 82 · -78 dBm · last frame 14 s ago", and a device the hub reaches through a router says "via <name>" in its tooltip, its
+  details and the by-parent list (it is not drawn as a link). Devices the hub's tables do not place are listed under **Not
+  placed** ("The hub's tables don't say how it reaches these; most are heard through a router"); the scan keeps its own **Not
+  seen in scan**. A device with something weak shows a **weak link** badge beside its LQI in the device list; hover it for the
+  reasons (weak signal, route keeps changing, commands often fail, rejoins often). The device page has a **Link** card on the
+  Info tab: the signal at the hub (for a device behind a relay it says "the relay's link": the hub's reception of a frame is the
+  relay's), when it was last heard, the last relay (when the hub holds a route record for it), the last 24 hours of sends
+  ("3 of 40 sends failed"), route changes and rejoins, and, as text, the reasons it is flagged for. **Settings, Weak-link
+  flags** holds the five limits (0 turns a flag off) and shows the range the hub accepts under each; only the numbers you change
+  are sent, and the hub's refusal of a number is shown as it comes. The page decides nothing: the hub raises the flags. The demo
+  hub (`npm run demo`) answers all of this, and its Map tab now has a scan too.
 - **Devices: an Install code panel** (needs the matching zhac-wired-core; not tested on hardware yet): the **Install
   code** button on the toolbar opens a panel for a device that joins only with the install code printed on it. Paste
   the code (hex with its CRC) or the text of its QR code; the IEEE address field is needed only when the text has none.

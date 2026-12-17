@@ -113,9 +113,9 @@ test("lqi null: no number at all reads as a dash, one number stands alone", () =
 
 // ── the Live view (the hub's passive map): same shape, links may carry rssi and age_s, a node may carry `via` ──
 test("linkTitle with rssi and age", () => {
-    assert.equal(linkTitle({ lqi: 82, rssi: -78, age_s: 14 }), "LQI 82 · -78 dBm · heard 14 s ago");
-    assert.equal(linkTitle({ lqi: 82, rssi: -78, age_s: 125 }), "LQI 82 · -78 dBm · heard 2 min ago");
-    assert.equal(linkTitle({ lqi: null, rssi: -78, age_s: 0 }), "-78 dBm · heard 0 s ago", "no LQI: the rest stands alone");
+    assert.equal(linkTitle({ lqi: 82, rssi: -78, age_s: 14 }), "LQI 82 · -78 dBm · last frame 14 s ago");
+    assert.equal(linkTitle({ lqi: 82, rssi: -78, age_s: 125 }), "LQI 82 · -78 dBm · last frame 2 min ago");
+    assert.equal(linkTitle({ lqi: null, rssi: -78, age_s: 0 }), "-78 dBm · last frame 0 s ago", "no LQI: the rest stands alone");
 });
 
 test("linkTitle without them", () => {
@@ -126,7 +126,7 @@ test("linkTitle without them", () => {
 test("an edge carries the title of what each end's table says", () => {
     const nodes = [{ ieee: "0x1", type: "coordinator" }, { ieee: "0x2", type: "router" }];
     const live = { nodes, links: [{ src: "0x1", dst: "0x2", lqi: 82, rssi: -78, age_s: 14, rel: "child" }] };
-    assert.equal(mergeLinks(live)[0].title, "LQI 82 · -78 dBm · heard 14 s ago");
+    assert.equal(mergeLinks(live)[0].title, "LQI 82 · -78 dBm · last frame 14 s ago");
     const scan = { nodes, links: [{ src: "0x1", dst: "0x2", lqi: 212, rel: "child" }, { src: "0x2", dst: "0x1", lqi: 198, rel: "parent" }] };
     assert.equal(mergeLinks(scan)[0].title, "LQI 212 / LQI 198");
 });

@@ -64,7 +64,7 @@ export function DiagPage() {
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Cluster</th><th>Attr/Cmd</th><th>CS</th>
+                            <th>Cluster</th><th>Attr/Cmd</th><th>Kind</th>
                             <th>Count</th><th>Last seen</th><th>IEEE</th>
                         </tr>
                     </thead>

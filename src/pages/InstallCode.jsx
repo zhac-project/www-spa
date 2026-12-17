@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Devices › Install code: give the hub the install code of a device that is about to join (WS `zigbee.install_code.add`).
 // The code is printed on the device or in its QR code; paste either. The hub parses and judges it, and its error text
-// shows inline. The code is not kept: the field empties once the hub took it, and nothing here logs it.
+// shows inline. The code is not kept: the fields (IEEE and fix_crc too) empty once the hub took it, and nothing here logs it.
 import { useState } from "preact/hooks";
 import { call } from "../ws/client.js";
 import { showToast } from "../stores/ui.js";
@@ -25,7 +25,9 @@ export function InstallCodePanel({ onClose, onOpenJoin }) {
         try {
             const d = await call("zigbee.install_code.add", r.args);
             showToast(`Install code added for ${d?.ieee ?? "the device"}`, "ok");
-            setCode("");
+            // Nothing stays for the next device: a bare key must not go to this one's IEEE, and a ticked fix_crc must
+            // not repair the next typo.
+            setCode(""); setIeee(""); setFixCrc(false);
             return true;
         } catch (e) {
             setError(e.message);

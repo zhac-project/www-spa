@@ -16,7 +16,9 @@ across the ZHAC platform.
   Tick "The label's CRC is wrong: let the hub recompute it" when the hub refuses a code for its CRC and the label
   really prints that code. **Add code** gives the code to the hub; **Add and open join** then opens pairing for two
   minutes as **+ Add a device** does. The hub checks the code and its error shows in the panel; the page sends the
-  text as typed and judges nothing. Add the code shortly before pairing: the hub may not keep it across a restart.
+  text as typed and judges nothing. Once the hub took a code, the panel clears the code, the IEEE address and the CRC
+  tick, so the next code cannot go to the last device. Add the code shortly before pairing: the hub may not keep it
+  across a restart.
 - **Info: an Identify button** (needs the matching zhac-wired-core; not tested on hardware yet): the hub's own card on the
   Info page has an **Identify** button that makes the hub beep and blink its status LED for a few seconds, so you can find
   it on a shelf. It shows only on a hub that offers it; a hub that cannot (no speaker and no LED) or has its speaker muted

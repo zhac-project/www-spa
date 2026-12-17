@@ -9,6 +9,7 @@
 // States tab does the same: reported attrs, plus writable ones that have not reported yet).
 import { lightChannels } from "../light.js";
 import { gangLabel } from "../timer.js";
+import { fmtSince } from "../utils.js";
 
 const ACCESS_STATE = 0x01, ACCESS_SET = 0x02;
 const STATUS_LINE = new Set(["battery", "linkquality"]);   // the tile's status line shows these
@@ -23,7 +24,7 @@ const writable = (e) => (e.access & ACCESS_SET) !== 0;
 export function tileRows(exposes, attrs, max = 4) {
     // The hub lists exposes flat ({name, type, access, ...}); a z2m composite (light, switch: `features`, with an
     // endpoint-suffixed `property` such as state_l1) is flattened to the same.
-    const list = (exposes || []).flatMap((e) => (Array.isArray(e?.features) ? e.features : [e]))
+    const list = (Array.isArray(exposes) ? exposes : []).flatMap((e) => (Array.isArray(e?.features) ? e.features : [e]))
         .filter((e) => e && typeof (e.property || e.name) === "string")
         .map((e) => ({ ...e, name: e.property || e.name }))
         .filter((e) => (e.access & ACCESS_STATE) && !STATUS_LINE.has(e.name) && e.category !== "config" && e.category !== "diagnostic");
@@ -41,6 +42,23 @@ export function tileRows(exposes, attrs, max = 4) {
         ...seen.filter((e) => e.name === "action").map((e) => row("action", e)),
     ];
     return { rows: rows.slice(0, max), more: Math.max(0, rows.length - max) };
+}
+
+// The tile's status line, as words: battery % (or just "battery"), LQI, "seen <ago>", "mains". `attrs` = what the device reported
+// (they beat the list row), `detail` = device.get's answer (the list row has no power source on some firmware).
+// A list row's battery of 0 means "not known"; a reported 0 is a flat battery.
+export function tileStatus(d, attrs, detail) {
+    const ps = String(detail?.power_source ?? d?.power_source ?? "");
+    const reported = attrs?.battery != null ? Number(attrs.battery) : null;
+    const pct = Number.isFinite(reported) ? reported : d?.battery > 0 ? d.battery : null;
+    const onBattery = pct != null || /batter/i.test(ps);
+    const seen = fmtSince(d?.last_seen);
+    return [
+        pct != null ? `Battery ${Math.round(pct)} %` : null,
+        d?.lqi != null && !d.local ? `LQI ${d.lqi}` : null,
+        seen !== "\u2014" ? `seen ${seen}` : null,
+        !onBattery && /mains/i.test(ps) ? "mains" : onBattery && pct == null ? "battery" : null,
+    ].filter(Boolean);
 }
 
 // Storage may be null (no window) or throw (private mode, disabled storage): the answer is then the default.

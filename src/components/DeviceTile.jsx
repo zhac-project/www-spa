@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// One device on the Devices page's Tiles view: name, online/offline, a status line, and up to four rows picked
+// by utils/deviceTiles.js (switches and lights you can use, the numbers and states the device reported).
+// Presentation only: it shows what the hub reports and sends what the device page sends (setDeviceAttr).
+// The whole tile opens the device page: the name is the link, stretched over the tile by CSS, and the controls sit above it.
+import { useEffect, useRef, useState } from "preact/hooks";
+import { setDeviceAttr } from "../stores/devices.js";
+import { navigate, showToast, hrefFor } from "../stores/ui.js";
+import { attrSetQueued, attrSetToast } from "../utils.js";
+import { tileRows, tileStatus } from "../utils/deviceTiles.js";
+import { isOn, pctFromRaw, rawFromPct, writesFor } from "../light.js";
+import { Badge } from "./Badge.jsx";
+import { ToggleRow } from "./ToggleRow.jsx";
+
+// A switch's on/off as the hub last reported it. Our own press shows at once and is dropped when the hub answers "queued"
+// (a sleepy device: nothing is known yet) or refuses, so the switch never claims what the hub has not said;
+// a report from the hub ends it too (as the device page's switches do).
+function TileToggle({ ieee, row, aria, reported }) {
+    const [local, setLocal] = useState(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => setLocal(null), [reported]);
+    async function toggle(next) {
+        setLocal(next);
+        setBusy(true);
+        try {
+            const r = await setDeviceAttr(ieee, row.key, next);
+            if (attrSetQueued(r)) setLocal(null);
+            showToast(...attrSetToast(row.key, next, r));
+        } catch (err) {
+            setLocal(null);
+            showToast("Set failed: " + err.message, "err");
+        } finally { setBusy(false); }
+    }
+    return <ToggleRow label={row.label} ariaLabel={aria} checked={local ?? reported} disabled={busy} onChange={toggle}
+                      style=";margin-bottom:0;flex-direction:row-reverse;justify-content:space-between" />;
+}
+
+// A light: its switch, and a brightness slider in percent. The slider's figure follows the drag; the write goes out on
+// release or key press (change), 250 ms after the last one (a held arrow key fires a change per repeat), never below 1 %.
+function TileLight({ ieee, name, row, attrs }) {
+    const on = isOn(attrs[row.key]);
+    const reported = attrs[row.levelKey];
+    const have = reported != null && Number.isFinite(Number(reported));
+    const [drag, setDrag] = useState(null);                 // % while dragging, until the hub reports
+    useEffect(() => setDrag(null), [reported]);
+    const pct = drag ?? pctFromRaw(reported, row.max);
+    const waiting = useRef(null);                           // {t, run}: the write still due
+    const fire = () => { const w = waiting.current; waiting.current = null; if (w) { clearTimeout(w.t); w.run(); } };
+    useEffect(() => fire, []);                              // leaving the page still sends it
+    async function send(p) {
+        try {
+            // The light is switched on first when it is off, as the light card does.
+            for (const [k, v] of writesFor({ keys: { state: row.key } }, attrs, row.levelKey, rawFromPct(p, row.min, row.max))) await setDeviceAttr(ieee, k, v);
+        } catch (err) {
+            setDrag(null);
+            showToast("Set failed: " + err.message, "err");
+        }
+    }
+    function commit(e) {
+        const p = Number(e.currentTarget.value);
+        setDrag(p);
+        if (waiting.current) clearTimeout(waiting.current.t);
+        waiting.current = { t: setTimeout(fire, 250), run: () => send(p) };
+    }
+    const who = row.label === "Light" ? name : `${row.label}, ${name}`;
+    return (
+        <div class="dev-tile-light">
+            <TileToggle ieee={ieee} row={row} aria={`Power, ${who}`} reported={on} />
+            <div class="dev-tile-slider">
+                <input type="range" class="light-range" min="1" max="100" step="1" value={pct}
+                       aria-label={`Brightness, ${who}`} aria-valuetext={have || drag != null ? `${pct} %` : "Not reported"}
+                       style={`background:linear-gradient(90deg,var(--blue) 0 ${pct}%,var(--border) ${pct}% 100%)`}
+                       onInput={(e) => setDrag(Number(e.currentTarget.value))} onChange={commit} />
+                <span class="dev-tile-val">{have || drag != null ? `${pct} %` : "—"}</span>
+            </div>
+        </div>
+    );
+}
+
+const shown = (v) => (typeof v === "number" && Number.isFinite(v) ? String(+v.toFixed(2)) : String(v));
+const yesNo = (v) => (isOn(v) ? "yes" : "no");
+
+function TileRow({ ieee, name, row, attrs }) {
+    if (row.kind === "toggle") return <TileToggle ieee={ieee} row={row} aria={`${row.label}, ${name}`} reported={isOn(attrs[row.key])} />;
+    if (row.kind === "light") return <TileLight ieee={ieee} name={name} row={row} attrs={attrs} />;
+    const v = attrs[row.key];
+    const text = row.kind === "value" ? `${shown(v)} ${row.unit}` : row.kind === "binary" ? yesNo(v) : String(v);
+    return (
+        <div class="dev-tile-row">
+            <span class="dev-tile-label">{row.label}</span>
+            <span class="dev-tile-val">{text}</span>
+        </div>
+    );
+}
+
+// The same click handling as the table's name link: a plain click navigates in the app, a modified one opens the link as the browser would.
+function open(e, ieee) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate("device", { ieee });
+}
+
+// `device`: the row of the devices list (live); `detail`: its device.get answer, once it has come (exposes and a first set of attrs).
+export function DeviceTile({ device, detail }) {
+    const name = device.name || device.ieee;
+    const href = hrefFor("device", { ieee: device.ieee });
+    const attrs = { ...detail?.attrs, ...device.attrs };    // the live report beats the snapshot
+    const { rows, more } = tileRows(detail?.exposes, attrs);
+    const status = tileStatus(device, attrs, detail).join(" · ");
+    return (
+        <article class="card dev-tile">
+            <div class="dev-tile-head">
+                <a class="dev-tile-name" href={href} title={name} onClick={(e) => open(e, device.ieee)}>{name}</a>
+                <Badge kind={device.offline ? "err" : "ok"}>{device.offline ? "offline" : "online"}</Badge>
+            </div>
+            {status && <div class="dev-tile-status">{status}</div>}
+            {!detail && <div class="dev-tile-row dev-tile-loading">loading…</div>}
+            {rows.map((row) => <TileRow key={row.key} ieee={device.ieee} name={name} row={row} attrs={attrs} />)}
+            {more > 0 && <a class="dev-tile-more" href={href} onClick={(e) => open(e, device.ieee)}>+{more} more</a>}
+        </article>
+    );
+}

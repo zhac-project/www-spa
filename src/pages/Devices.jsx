@@ -4,12 +4,14 @@
 // Permit-join is fire-and-forget here; the detail page handles per-device ops.
 import { useState, useEffect } from "preact/hooks";
 import { signal } from "@preact/signals";
-import { devices, bootstrapDevices, deleteDevice } from "../stores/devices.js";
+import { devices, deviceDetails, bootstrapDevices, deleteDevice, loadDetails } from "../stores/devices.js";
 import { call } from "../ws/client.js";
 import { navigate, showToast, hrefFor } from "../stores/ui.js";
 import { fmtSince, hex16, isLocal } from "../utils.js";
 import { deviceMatchesFilter } from "../utils/deviceFilter.js";
 import { sortDevices, nextSort, parseSort } from "../utils/deviceSort.js";
+import { viewPref, setViewPref } from "../utils/deviceTiles.js";
+import { DeviceTile } from "../components/DeviceTile.jsx";
 import { LINKS } from "../links.js";
 import { status } from "../stores/status.js";
 
@@ -273,6 +275,9 @@ function saveSort(s) {
     try { localStorage.setItem(SORT_KEY, JSON.stringify(s)); } catch { /* ignore */ }
 }
 
+// Table | Tiles, remembered per browser (utils/deviceTiles.js); blocked storage = the table every time.
+const viewStorage = () => { try { return localStorage; } catch { return null; } };
+
 // A column header that sorts the table: a button styled as the header text.
 function SortTh({ col, sort, onSort, class: cls, children }) {
     const active = sort && sort.col === col;
@@ -289,6 +294,7 @@ export function DevicesPage() {
     const [adding, setAdding] = useState(false);
     const [filterText, setFilterText] = useState("");
     const [sort, setSort] = useState(loadSort);   // null = the hub's own order
+    const [view, setView] = useState(() => viewPref(viewStorage()));
     const list = devices.value;
     const filterActive = filterText.trim().length > 0;
     const filtered = filterActive ? list.filter((d) => deviceMatchesFilter(d, filterText)) : list;
@@ -298,6 +304,14 @@ export function DevicesPage() {
         setSort(next);
         saveSort(next);
     }
+
+    function chooseView(v) {
+        setView(v);
+        setViewPref(viewStorage(), v);
+    }
+    // The tiles show each device's exposes, which only device.get brings: asked for once the Tiles are first shown (and again
+    // when the list grows), never on the table. loadDetails fetches each device once and keeps it.
+    useEffect(() => { if (view === "tiles" && list.length > 0) loadDetails(); }, [view, list.length]);
 
     // Inlined table so the '#' column can reflect the current order index.
     return (
@@ -314,6 +328,14 @@ export function DevicesPage() {
                        value={filterText}
                        onInput={(e) => setFilterText(e.currentTarget.value)} />
                 <span class="toolbar-spacer" />
+                <div class="view-switch" role="radiogroup" aria-label="Devices view">
+                    {["table", "tiles"].map((v) => (
+                        <label key={v}>
+                            <input type="radio" name="devices-view" value={v} checked={view === v} onChange={() => chooseView(v)} />
+                            <span>{v === "table" ? "Table" : "Tiles"}</span>
+                        </label>
+                    ))}
+                </div>
                 <span class="muted">
                     {filterActive ? `${filtered.length} of ${list.length} devices` : `${list.length} device${list.length === 1 ? "" : "s"}`}
                 </span>
@@ -342,6 +364,10 @@ export function DevicesPage() {
                 </div>
             ) : filtered.length === 0 ? (
                 <p class="empty-text">No devices match "{filterText.trim()}".</p>
+            ) : view === "tiles" ? (
+                <div class="dev-tiles">
+                    {rows.map((d) => <DeviceTile key={d.ieee} device={d} detail={deviceDetails.value[d.ieee]} />)}
+                </div>
             ) : (
                 <table class="data-table devlist">
                     <thead>

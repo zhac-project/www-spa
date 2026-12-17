@@ -1355,3 +1355,37 @@ details.card > summary + * { margin-top: 12px; }
     .safety-page .toolbar button, .safety-card > .btn-strip button { min-height: 44px; }
 }
 
+
+/* ── Devices page: Table | Tiles ───────────────────────────────────── */
+.view-switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-soft); }
+.view-switch label { position: relative; display: block; cursor: pointer; }
+/* The radio is the whole segment, unseen but focusable: arrow keys move between the two. */
+.view-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.view-switch span { display: block; padding: 5px 14px; border-radius: var(--radius-control); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+.view-switch input:checked + span { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1), 0 0 0 1px var(--border); }
+.view-switch input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+.dev-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.dev-tile { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; }
+.dev-tile:hover { border-color: var(--border-strong); }
+.dev-tile-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dev-tile-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); font-weight: 600; color: var(--text); text-decoration: none; }
+/* The name is the tile's link: its box stretched over the whole tile; the controls and the "more" link sit above it. */
+.dev-tile-name::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-control); }
+.dev-tile-name:focus-visible { outline: none; }
+.dev-tile-name:focus-visible::after { outline: 2px solid var(--blue); outline-offset: 2px; }
+.dev-tile .badge { flex: none; }
+.dev-tile-status { font-size: var(--text-xs); color: var(--muted); }
+.dev-tile-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--text-sm); }
+.dev-tile-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.dev-tile-val { flex: none; font-variant-numeric: tabular-nums; }
+.dev-tile-loading { color: var(--muted); font-size: var(--text-xs); }
+.dev-tile-light { display: flex; flex-direction: column; gap: 4px; }
+.dev-tile-slider { display: flex; align-items: center; gap: 10px; font-size: var(--text-sm); }
+.dev-tile-slider .light-range { flex: 1 1 auto; min-width: 0; width: auto; margin: 6px 0; }
+.dev-tile-slider .dev-tile-val { min-width: 4ch; text-align: right; }
+.dev-tile .toggle, .dev-tile .light-range, .dev-tile-more { position: relative; z-index: 1; }
+/* The switch is small: its unseen checkbox reaches a few pixels past it, so a thumb aimed at it does not open the device page. */
+.dev-tile .toggle input { left: -6px; top: -9px; width: calc(100% + 12px); height: calc(100% + 18px); cursor: pointer; }
+.dev-tile-more { align-self: flex-start; font-size: var(--text-xs); }
+@media (max-width: 600px) { .dev-tiles { grid-template-columns: minmax(0, 1fr); } }

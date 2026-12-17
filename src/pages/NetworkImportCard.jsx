@@ -11,7 +11,7 @@ import { Spinner } from "../components/Spinner.jsx";
 import { showToast } from "../stores/ui.js";
 import { previewNetworkImport, applyNetworkImport, downloadNetworkBackup, hubUptime } from "../stores/backup.js";
 import { waitForRestart } from "../full_backup.js";
-import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, notInBackup, leftOutHints, warningText } from "../network_import.js";
+import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, leftOutHints, warningText } from "../network_import.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,14 +35,16 @@ export function NetworkImportCard({ status }) {
         try {
             const backup = parseOpenBackup(await files.backup.text());
             const z2m = source === "zigbee2mqtt";
-            const details = z2m && files.db ? parseZ2mDatabase(await files.db.text()) : undefined;
+            const db = z2m && files.db ? parseZ2mDatabase(await files.db.text()) : undefined;
             const names = z2m && files.names ? parseZ2mNames(await files.names.text()) : undefined;
-            const built = buildImport({ source, backup, details, names });
-            const p = await previewNetworkImport(built);
-            const h = leftOutHints(backup.skipped, notInBackup(details, built.devices));
-            if (details && !details.size) h.push("database.db holds no routers or end devices.");
+            const built = buildImport({ source, backup, db, names });
+            const p = await previewNetworkImport(built.imp);
+            const h = leftOutHints(built.noNwk, built.nwkTaken);
+            if (db && !db.devices.size) h.push("database.db holds no routers or end devices.");
+            if (z2m && !db && !backup.devices.length)
+                h.push("The backup lists no devices (a deCONZ adapter's never does): pick database.db from the same data folder too, or every device must be paired again.");
             if (names && !names.size) h.push("No device names found in that file. If configuration.yaml says `devices: devices.yaml`, pick devices.yaml.");
-            imp.current = built;
+            imp.current = built.imp;
             setHints(h);
             setPreview(p);
         } catch (e) { setError(e.message); }
@@ -87,7 +89,7 @@ export function NetworkImportCard({ status }) {
                 </label>
                 {z2m && (
                     <>
-                        <label class="login-field"><span>Devices: database.db (optional)</span>
+                        <label class="login-field"><span>Devices: database.db (needed for an ember, ezsp or deCONZ adapter)</span>
                             <input type="file" onChange={pick("db")} /></label>
                         <label class="login-field"><span>Names: configuration.yaml or devices.yaml (optional)</span>
                             <input type="file" accept=".yaml,.yml,text/yaml" onChange={pick("names")} /></label>

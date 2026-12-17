@@ -17,13 +17,20 @@ function hex(s, n, pad = false) {
     return /^[0-9a-f]+$/.test(h) && (pad ? h.length <= n : h.length === n) ? h.padStart(n, "0") : null;
 }
 const ieeeOf = (s) => hex(s, 16);
+// The same 8 bytes the other way round.
+const flip = (h) => h.match(/../g).reverse().join("");
 // What is not a device: the coordinator itself, and IEEE 0 / all F (the hub refuses both).
 const notADevice = (ieee, coordinator) => ieee === coordinator || /^(0+|f+)$/.test(ieee);
-const nwkOf = (v) => hex(Number.isInteger(v) && v >= 0 ? v.toString(16) : v, 4, true);
+// A device's NWK address (hex text, or a number in database.db); null when unknown or outside the hub's 0001..fff7.
+function nwkOf(v) {
+    const h = hex(Number.isInteger(v) && v >= 0 ? v.toString(16) : v, 4, true);
+    return h && h >= "0001" && h <= "fff7" ? h : null;
+}
 
 // The open coordinator backup (zigpy's format): z2m's coordinator_backup.json, and what ZHA's "Download backup" saves.
-// -> {network, devices: [{ieee, nwk, is_child}], skipped, created?}; throws Error(readable text) when it is not one.
-// `skipped` counts the real devices left out for want of a known NWK address (they must be paired again).
+// -> {network, devices: [{ieee, nwk, is_child}] (one per IEEE, nwk null when not known), ezsp, created?}; throws
+// Error(readable text) when it is not one. Addresses in the file's byte order: buildImport puts them right. `ezsp`:
+// herdsman wrote it for an EZSP radio (ember or the old ezsp adapter), whose byte order needs database.db.
 export function parseOpenBackup(text) {
     let j;
     try { j = JSON.parse(text); }
@@ -41,23 +48,21 @@ export function parseOpenBackup(text) {
     for (const k in network)
         if (network[k] === null) throw new Error(`This is not a coordinator backup: "${k}" is missing or not valid`);
 
-    // A device without a known NWK address cannot be imported: left out and counted. Each IEEE once.
-    const devices = [];
-    const seen = new Set();
-    const noNwk = new Set();
+    // Each IEEE once; a row with a known NWK address wins over one without.
+    const rows = new Map();
     for (const d of Array.isArray(j.devices) ? j.devices : []) {
         const ieee = ieeeOf(d?.ieee_address);
         const nwk = nwkOf(d?.nwk_address);
-        if (!ieee) continue;
-        if (!nwk) noNwk.add(ieee);
-        else if (!seen.has(ieee)) { seen.add(ieee); devices.push({ ieee, nwk, is_child: d.is_child === true }); }
+        if (ieee && (!rows.has(ieee) || (nwk && !rows.get(ieee).nwk))) rows.set(ieee, { ieee, nwk, is_child: d.is_child === true });
     }
-    const skipped = [...noNwk].filter((i) => !seen.has(i) && !notADevice(i, network.coordinator_ieee)).length;
 
     // herdsman writes internal.date, zigpy internal.creation_time; ISO 8601, UTC when it names no zone.
-    const iso = j.metadata?.internal?.date ?? j.metadata?.internal?.creation_time;
+    const internal = j.metadata?.internal;
+    const iso = internal?.date ?? internal?.creation_time;
     const ms = typeof iso === "string" ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + "Z") : NaN;
-    return { network, devices, skipped, ...(ms > 0 ? { created: Math.floor(ms / 1000) } : {}) };
+    // zigpy writes stack_specific.ezsp too, but in its usual order: only herdsman's ezspVersion counts.
+    const ezsp = /^zigbee-herdsman/.test(j.metadata?.source) && internal?.ezspVersion != null;
+    return { network, devices: [...rows.values()], ezsp, ...(ms > 0 ? { created: Math.floor(ms / 1000) } : {}) };
 }
 
 // z2m's powerSource text -> the import's word.
@@ -78,11 +83,12 @@ function endpoints(eps) {
         .slice(0, 8);   // the hub refuses the whole file for a device with more
 }
 
-// z2m's database.db: one JSON object per line. -> Map ieee -> {type, manufacturer?, manufacturer_code?, model?,
-// power_source, endpoints}. The coordinator, groups, other types and lines that do not parse are skipped.
+// z2m's database.db: one JSON object per line. -> {coordinator: its IEEE (undefined if it has none), devices: Map
+// ieee -> {type, nwk?, manufacturer?, manufacturer_code?, model?, power_source, endpoints}} (routers and end devices;
+// groups, other types and lines that do not parse are skipped). IEEEs are most significant byte first ("0x…").
 export function parseZ2mDatabase(text) {
-    const out = new Map();
-    let lines = 0, parsed = 0;
+    const devices = new Map();
+    let coordinator, lines = 0, parsed = 0;
     for (const line of String(text).split(/\r?\n/)) {
         if (!line.trim()) continue;
         lines++;
@@ -91,12 +97,13 @@ export function parseZ2mDatabase(text) {
         parsed++;
         const type = o?.type === "Router" ? "router" : o?.type === "EndDevice" ? "end_device" : null;
         const ieee = ieeeOf(o?.ieeeAddr);
+        if (o?.type === "Coordinator" && ieee) coordinator ??= ieee;
         if (!type || !ieee) continue;
-        out.set(ieee, tidy({ type, manufacturer: str(o.manufName), manufacturer_code: int(o.manufId), model: str(o.modelId),
-                             power_source: powerSource(o.powerSource), endpoints: endpoints(o.endpoints) }));
+        devices.set(ieee, tidy({ type, nwk: nwkOf(o.nwkAddr), manufacturer: str(o.manufName), manufacturer_code: int(o.manufId),
+                                 model: str(o.modelId), power_source: powerSource(o.powerSource), endpoints: endpoints(o.endpoints) }));
     }
     if (lines && !parsed) throw new Error("This is not a Zigbee2MQTT database.db (it holds one JSON object per line)");
-    return out;
+    return { coordinator, devices };
 }
 
 // A YAML scalar (the rest of a `friendly_name:` line): quoted, or plain with a trailing comment.
@@ -129,37 +136,64 @@ export function parseZ2mNames(yamlText) {
     return names;
 }
 
-// The import JSON v1. `backup`: parseOpenBackup's result; `details` / `names`: z2m's maps (absent for ZHA, which only has
-// the backup: a child of the coordinator is then taken for an end device, the rest for routers, and the hub
-// interviews them again). Rows the hub refuses outright (itself, IEEE 0 / all F, NWK outside 0001..fff7) are left out
-// rather than failing the whole import. NWK strings are 4 lower-case hex digits, so they compare as numbers.
-export function buildImport({ source, backup, details, names }) {
-    const devices = backup.devices
-        .filter((b) => !notADevice(b.ieee, backup.network.coordinator_ieee) && b.nwk >= "0001" && b.nwk <= "fff7")
-        .map((b) => {
-            const d = details?.get(b.ieee) || {};
-            return tidy({ ieee: b.ieee, nwk: b.nwk, name: names?.get(b.ieee), type: d.type || (b.is_child ? "end_device" : "router"),
-                          manufacturer: d.manufacturer, manufacturer_code: d.manufacturer_code, model: d.model,
-                          power_source: d.power_source || "unknown", endpoints: d.endpoints || [] });
-        });
-    return tidy({ format: "zhac-network-import", version: 1, source, created: backup.created, network: { ...backup.network }, devices });
+// The import JSON v1 and how many devices it leaves out: {imp, noNwk, nwkTaken}. `backup`: parseOpenBackup's result;
+// `db` / `names`: parseZ2mDatabase's and parseZ2mNames' (absent for ZHA, which only has the backup: a child of the
+// coordinator is then taken for an end device, the rest for routers, and the hub identifies each device when it next
+// sends something). Throws Error(readable text) when the files do not go together.
+//
+// Byte order, as herdsman writes it: Z-Stack and deCONZ most significant byte first, as the import wants; ember the
+// coordinator's and the devices' IEEEs reversed; ember and the old ezsp adapter the extended PAN in raw EZSP order,
+// reversed too. database.db's coordinator (most significant first) decides: the backup's as it is, or reversed (then
+// every IEEE is); anything else is another network. An EZSP backup without it is refused. zigpy (ZHA) writes most
+// significant first throughout, with stack_specific.ezsp too.
+//
+// Devices: the backup's rows, then the routers and end devices only database.db knows (an ember or deCONZ backup lists
+// none, or none with an address), one per IEEE; never the coordinator, IEEE 0 or all F (the hub refuses them). The
+// NWK is the backup row's, else database.db's. Left out: a device with neither (noNwk), and one whose NWK a device
+// before it took (nwkTaken); the backup rows' own addresses go first.
+export function buildImport({ source, backup, db, names }) {
+    const network = { ...backup.network };
+    let rows = backup.devices;
+    const coordinator = db?.coordinator;
+    if (coordinator && coordinator !== network.coordinator_ieee) {
+        if (coordinator !== flip(network.coordinator_ieee))
+            throw new Error("These files are from different networks: the coordinator in database.db is not the backup's. Pick both from the same Zigbee2MQTT data folder.");
+        network.coordinator_ieee = coordinator;
+        rows = rows.map((r) => ({ ...r, ieee: flip(r.ieee) }));
+    }
+    if (backup.ezsp) {
+        if (!coordinator) throw new Error("This backup comes from an ember or ezsp adapter: pick database.db from the same Zigbee2MQTT data folder too. The hub needs it to read the backup's addresses the right way round and to find each device's network address.");
+        network.extended_pan_id = flip(network.extended_pan_id);
+    }
+
+    const details = db?.devices || new Map();
+    const row = new Map(rows.map((r) => [r.ieee, r]));
+    const all = [...new Set([...row.keys(), ...details.keys()])].filter((i) => !notADevice(i, network.coordinator_ieee));
+    const taken = new Set();
+    let noNwk = 0, nwkTaken = 0;
+    const devices = [];
+    for (const ieee of [...all.filter((i) => row.get(i)?.nwk), ...all.filter((i) => !row.get(i)?.nwk)]) {
+        const nwk = row.get(ieee)?.nwk || details.get(ieee)?.nwk;
+        if (!nwk) { noNwk++; continue; }
+        if (taken.has(nwk)) { nwkTaken++; continue; }
+        taken.add(nwk);
+        const d = details.get(ieee) || {};
+        devices.push(tidy({ ieee, nwk, name: names?.get(ieee), type: d.type || (row.get(ieee)?.is_child ? "end_device" : "router"),
+                            manufacturer: d.manufacturer, manufacturer_code: d.manufacturer_code, model: d.model,
+                            power_source: d.power_source || "unknown", endpoints: d.endpoints || [] }));
+    }
+    return { imp: tidy({ format: "zhac-network-import", version: 1, source, created: backup.created, network, devices }), noNwk, nwkTaken };
 }
 
-// How many devices z2m's database.db knows that the import does not carry (the backup does not list them).
-export const notInBackup = (details, devices) => {
-    const have = new Set(devices.map((d) => d.ieee));
-    return details ? [...details.keys()].filter((i) => !have.has(i)).length : 0;
-};
-
 // Said after Check: the devices that will have to be paired again. Counts only.
-export function leftOutHints(skipped, missing) {
+export function leftOutHints(noNwk, nwkTaken) {
     const hints = [];
-    if (skipped) hints.push(skipped === 1
-        ? "1 entry of the backup has no network address and is left out; that device must be paired again."
-        : `${skipped} entries of the backup have no network address and are left out; those devices must be paired again.`);
-    if (missing) hints.push(missing === 1
-        ? "1 device in database.db is not in the backup; pair it again after the import."
-        : `${missing} devices in database.db are not in the backup; pair them again after the import.`);
+    if (noNwk) hints.push(noNwk === 1
+        ? "1 device has no known network address and is left out; pair it again after the import."
+        : `${noNwk} devices have no known network address and are left out; pair them again after the import.`);
+    if (nwkTaken) hints.push(nwkTaken === 1
+        ? "1 device has the same network address as another device and is left out; pair it again after the import if it is still in use."
+        : `${nwkTaken} devices have the same network address as another device and are left out; pair them again after the import if they are still in use.`);
     return hints;
 }
 

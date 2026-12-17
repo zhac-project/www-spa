@@ -3,7 +3,7 @@
 // R2: z2m / ZHA files -> the hub's "zhac-network-import" v1 JSON. Every key here is the fake one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, warningText, notInBackup, leftOutHints } from "../src/network_import.js";
+import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, warningText, leftOutHints } from "../src/network_import.js";
 
 const KEY = "000102030405060708090a0b0c0d0e0f";
 
@@ -31,6 +31,58 @@ const db = [
     "",
 ].join("\n");
 
+// The same 8 bytes the other way round: how herdsman writes an ember adapter's IEEEs, and any EZSP extended PAN.
+const flip = (h) => h.match(/../g).reverse().join("");
+// One line of z2m's database.db (nwkAddr is a number there).
+const dbLine = (type, ieee, nwkAddr, more = {}) => JSON.stringify({ type, ieeeAddr: "0x" + ieee, nwkAddr, ...more });
+const linkKey = { key: KEY, rx_counter: 0, tx_counter: 0 };
+
+// herdsman-shaped backups (utils/backup.ts toUnifiedBackup): PAN id and NWK hex unpadded, metadata.internal names the
+// adapter. Invented addresses, the fake key.
+const herdsman = (internal) => ({ version: 1, format: "zigpy/open-coordinator-backup", source: "zigbee-herdsman@6.1.0",
+                                  internal: { date: "2026-12-01T10:00:00.000Z", ...internal } });
+// Z-Stack: everything most significant byte first; lists direct children and link-key holders only.
+const zstackFile = (over = {}) => backupFile({
+    metadata: herdsman({ znpVersion: 2 }), stack_specific: { zstack: { tclk_seed: KEY } },
+    pan_id: "a62", extended_pan_id: "0123456789abcdef",
+    devices: [
+        { nwk_address: "1b3", ieee_address: "00158d0001234567", is_child: true },
+        { nwk_address: "b01", ieee_address: "00158d0000aaaa01", is_child: false, link_key: linkKey },
+    ],
+    ...over,
+});
+const zstackDb = [
+    dbLine("Coordinator", "00124b0012345678", 0),
+    dbLine("EndDevice", "00158d0001234567", 0x1b3, { manufName: "LUMI", modelId: "lumi.sensor_magnet.aq2", powerSource: "Battery" }),
+    dbLine("Router", "00158d0000aaaa01", 0xb01),
+    dbLine("Router", "00158d0000bbbb02", 0x2c3),
+].join("\n");
+// ember: coordinator and device IEEEs reversed, extended PAN in raw EZSP order (reversed), every NWK null.
+const EMBER_COORD = "8c65a3fffe0a0b0c";   // as database.db writes it, most significant byte first
+const emberFile = (over = {}) => backupFile({
+    metadata: herdsman({ ezspVersion: 13 }), stack_specific: { ezsp: { hashed_tclk: KEY } },
+    coordinator_ieee: flip(EMBER_COORD), pan_id: "a62", extended_pan_id: flip("0123456789abcdef"),
+    devices: [
+        { nwk_address: null, ieee_address: flip("00158d0001234567"), is_child: false, link_key: linkKey },
+        { nwk_address: null, ieee_address: flip("00158d0000aaaa01"), is_child: false, link_key: linkKey },
+    ],
+    ...over,
+});
+const emberDb = zstackDb.replace("00124b0012345678", EMBER_COORD);
+// The old ezsp adapter: no devices; its coordinator order was never checked (here most significant first).
+const oldEzspFile = () => emberFile({ metadata: herdsman({ ezspVersion: 8 }), coordinator_ieee: EMBER_COORD, devices: [] });
+// deCONZ: most significant byte first, no devices.
+const DECONZ_COORD = "00212effff0a0b0c";
+const deconzFile = () => backupFile({ metadata: herdsman({}), stack_specific: {}, coordinator_ieee: DECONZ_COORD, pan_id: "a62", devices: [] });
+const deconzDb = zstackDb.replace("00124b0012345678", DECONZ_COORD);
+// zigpy (ZHA) with an EZSP radio: stack_specific.ezsp, but zigpy writes everything most significant byte first.
+const zigpyEzspFile = () => backupFile({
+    metadata: { version: 1, format: "zigpy/open-coordinator-backup", source: "bellows@0.44.0",
+                internal: { creation_time: "2026-12-01T10:00:00+00:00" } },
+    stack_specific: { ezsp: { hashed_tclk: KEY } }, coordinator_ieee: EMBER_COORD, extended_pan_id: "0123456789abcdef",
+});
+const z2m = (file, dbText) => buildImport({ source: "zigbee2mqtt", backup: parseOpenBackup(file), db: dbText === undefined ? undefined : parseZ2mDatabase(dbText) });
+
 test("open_backup_parses_network_and_devices", () => {
     const b = parseOpenBackup(backupFile());
     assert.deepEqual(b.network, {
@@ -47,7 +99,7 @@ test("open_backup_parses_network_and_devices", () => {
     const odd = parseOpenBackup(backupFile({ coordinator_ieee: "0x00124B0012345678",
         devices: [{ nwk_address: 3, ieee_address: "0x00158d0001234567" }, { nwk_address: null, ieee_address: "00158d0000aaaa01" }] }));
     assert.equal(odd.network.coordinator_ieee, "00124b0012345678");
-    assert.deepEqual(odd.devices.map((d) => d.nwk), ["0003"], "a device without a known NWK is left out");
+    assert.deepEqual(odd.devices.map((d) => d.nwk), ["0003", null], "a row without a known NWK stays: database.db may know it");
 });
 
 test("unpadded_pan_and_nwk_are_padded", () => {
@@ -72,18 +124,20 @@ test("unpadded_pan_and_nwk_are_padded", () => {
 
 test("database_db_tolerates_partial_lines", () => {
     const m = parseZ2mDatabase(db);
-    assert.deepEqual([...m.keys()], ["00158d0001234567", "00158d0000aaaa01", "00158d0000bbbb02"],
+    assert.equal(m.coordinator, "00124b0012345678");
+    assert.deepEqual([...m.devices.keys()], ["00158d0001234567", "00158d0000aaaa01", "00158d0000bbbb02"],
         "the coordinator, the Group, the empty and the cut-off lines are skipped");
-    assert.deepEqual(m.get("00158d0001234567"), {
-        type: "end_device", manufacturer: "LUMI", manufacturer_code: 4447, model: "lumi.sensor_magnet.aq2",
+    assert.deepEqual(m.devices.get("00158d0001234567"), {
+        type: "end_device", nwk: "c9e8", manufacturer: "LUMI", manufacturer_code: 4447, model: "lumi.sensor_magnet.aq2",
         power_source: "battery",
         endpoints: [{ ep: 1, profile: 260, device_id: 24321, in: [0, 3, 6], out: [0, 4] }],
     });
     // no manufacturer, no model, no endpoints: only what is there
-    assert.deepEqual(m.get("00158d0000aaaa01"), { type: "router", power_source: "mains", endpoints: [] });
+    assert.deepEqual(m.devices.get("00158d0000aaaa01"), { type: "router", nwk: "0b01", power_source: "mains", endpoints: [] });
     // the Hue-style GreenPower proxy endpoint 242 is above what the hub takes (1..240)
-    assert.deepEqual(m.get("00158d0000bbbb02").endpoints.map((e) => e.ep), [11]);
-    assert.equal(parseZ2mDatabase("").size, 0);
+    assert.deepEqual(m.devices.get("00158d0000bbbb02").endpoints.map((e) => e.ep), [11]);
+    assert.equal(parseZ2mDatabase("").devices.size, 0);
+    assert.equal(parseZ2mDatabase("").coordinator, undefined);
     assert.throws(() => parseZ2mDatabase("<html>not a database</html>\nsecond line"), /database/);
 });
 
@@ -125,9 +179,9 @@ test("yaml_without_devices_block", () => {
 
 test("build_import_matches_v1_shape", () => {
     const backup = parseOpenBackup(backupFile());
-    const details = parseZ2mDatabase(db);
     const names = parseZ2mNames("devices:\n  '0x00158d0001234567':\n    friendly_name: Kitchen door\n");
-    assert.deepEqual(buildImport({ source: "zigbee2mqtt", backup, details, names }), {
+    const { imp, noNwk, nwkTaken } = buildImport({ source: "zigbee2mqtt", backup, db: parseZ2mDatabase(db), names });
+    assert.deepEqual(imp, {
         format: "zhac-network-import", version: 1, source: "zigbee2mqtt", created: 1796119200,
         network: { coordinator_ieee: "00124b0012345678", pan_id: "1a62", extended_pan_id: "dddddddddddddddd", channel: 11,
                    network_key: KEY, network_key_seq: 0, nwk_frame_counter: 123456 },
@@ -136,13 +190,18 @@ test("build_import_matches_v1_shape", () => {
               manufacturer_code: 4447, model: "lumi.sensor_magnet.aq2", power_source: "battery",
               endpoints: [{ ep: 1, profile: 260, device_id: 24321, in: [0, 3, 6], out: [0, 4] }] },
             { ieee: "00158d0000aaaa01", nwk: "0b01", type: "router", power_source: "mains", endpoints: [] },
+            // only database.db knows it
+            { ieee: "00158d0000bbbb02", nwk: "0001", type: "router", power_source: "unknown",
+              endpoints: [{ ep: 11, profile: 49246, device_id: 528, in: [0, 3, 4, 5, 6, 8, 768], out: [25] }] },
         ],
     });
+    assert.equal(noNwk, 0);
+    assert.equal(nwkTaken, 0);
 });
 
 test("build_import_without_details_is_the_zha_case", () => {
     const backup = parseOpenBackup(backupFile());
-    const imp = buildImport({ source: "zha", backup });
+    const { imp } = buildImport({ source: "zha", backup });
     assert.equal(imp.source, "zha");
     // nothing but the backup: a child of the coordinator is an end device, the rest routers; all unknown otherwise
     assert.deepEqual(imp.devices, [
@@ -162,12 +221,12 @@ test("build_import_drops_rows_the_hub_would_refuse", () => {
         { nwk_address: "0005", ieee_address: "00158d0000000005" },
         { nwk_address: "0006", ieee_address: "00158d0000000005" },   // repeated IEEE
     ] }));
-    assert.deepEqual(buildImport({ source: "zha", backup }).devices.map((d) => d.nwk), ["0005"]);
+    assert.deepEqual(buildImport({ source: "zha", backup }).imp.devices.map((d) => d.nwk), ["0005"]);
 });
 
 test("power_source_mapping", () => {
     const line = (ps) => JSON.stringify({ type: "Router", ieeeAddr: "0x00158d0000000001", powerSource: ps });
-    const map = (ps) => parseZ2mDatabase(line(ps)).get("00158d0000000001").power_source;
+    const map = (ps) => parseZ2mDatabase(line(ps)).devices.get("00158d0000000001").power_source;
     assert.equal(map("Battery"), "battery");
     assert.equal(map("Mains (single phase)"), "mains");
     assert.equal(map("Mains (3 phase)"), "mains");
@@ -202,31 +261,127 @@ test("open_backup_counts_rows_left_out", () => {
         { nwk_address: null, ieee_address: "ffffffffffffffff" },
         { nwk_address: null, ieee_address: "not an ieee" },
     ] }));
-    assert.deepEqual(b.devices.map((d) => d.ieee), ["00158d0001234567"]);
-    assert.equal(b.skipped, 3);
-    assert.equal(parseOpenBackup(backupFile()).skipped, 0);
-});
-
-test("database_devices_missing_from_the_backup_are_counted", () => {
-    const backup = parseOpenBackup(backupFile());
-    const details = parseZ2mDatabase(db);   // 3 devices; the backup holds two of them
-    const built = buildImport({ source: "zigbee2mqtt", backup, details });
-    assert.equal(notInBackup(details, built.devices), 1);
-    assert.equal(notInBackup(undefined, built.devices), 0, "ZHA has no database");
-    assert.equal(notInBackup(new Map(), built.devices), 0);
+    const r = buildImport({ source: "zha", backup: b });
+    assert.deepEqual(r.imp.devices.map((d) => d.ieee), ["00158d0001234567"]);
+    assert.equal(r.noNwk, 3);
+    assert.equal(buildImport({ source: "zha", backup: parseOpenBackup(backupFile()) }).noNwk, 0);
 });
 
 test("left_out_hints_say_how_many", () => {
     assert.deepEqual(leftOutHints(0, 0), []);
     assert.deepEqual(leftOutHints(3, 2), [
-        "3 entries of the backup have no network address and are left out; those devices must be paired again.",
-        "2 devices in database.db are not in the backup; pair them again after the import.",
+        "3 devices have no known network address and are left out; pair them again after the import.",
+        "2 devices have the same network address as another device and are left out; pair them again after the import if they are still in use.",
     ]);
     assert.deepEqual(leftOutHints(1, 1), [
-        "1 entry of the backup has no network address and is left out; that device must be paired again.",
-        "1 device in database.db is not in the backup; pair it again after the import.",
+        "1 device has no known network address and is left out; pair it again after the import.",
+        "1 device has the same network address as another device and is left out; pair it again after the import if it is still in use.",
     ]);
     assert.equal(leftOutHints(0, 4).length, 1);
+});
+
+test("ember_backup_reversed_by_database_coordinator", () => {
+    const { imp, noNwk } = z2m(emberFile(), emberDb);
+    assert.equal(imp.network.coordinator_ieee, EMBER_COORD);
+    assert.equal(imp.network.extended_pan_id, "0123456789abcdef", "raw EZSP order, reversed");
+    assert.equal(imp.network.pan_id, "0a62");
+    assert.deepEqual(imp.devices.slice(0, 2).map((d) => d.ieee), ["00158d0001234567", "00158d0000aaaa01"]);
+    assert.equal(noNwk, 0, "each reversed backup row found its database.db entry");
+    // the old ezsp adapter: database.db says its coordinator is already the right way round; the extended PAN is
+    // reversed all the same
+    const old = z2m(oldEzspFile(), emberDb).imp;
+    assert.equal(old.network.coordinator_ieee, EMBER_COORD);
+    assert.equal(old.network.extended_pan_id, "0123456789abcdef");
+});
+
+test("ember_backup_takes_nwks_from_database", () => {
+    const r = z2m(emberFile(), emberDb);   // every backup row has nwk_address null
+    assert.deepEqual(r.imp.devices.map(({ ieee, nwk, type }) => ({ ieee, nwk, type })), [
+        { ieee: "00158d0001234567", nwk: "01b3", type: "end_device" },
+        { ieee: "00158d0000aaaa01", nwk: "0b01", type: "router" },
+        { ieee: "00158d0000bbbb02", nwk: "02c3", type: "router" },
+    ]);
+    assert.equal(r.noNwk, 0);
+    assert.equal(r.nwkTaken, 0);
+});
+
+test("deconz_backup_takes_devices_from_database", () => {
+    const r = z2m(deconzFile(), deconzDb);   // devices: []
+    assert.equal(r.imp.network.coordinator_ieee, DECONZ_COORD);
+    assert.deepEqual(r.imp.devices.map((d) => [d.ieee, d.nwk]),
+        [["00158d0001234567", "01b3"], ["00158d0000aaaa01", "0b01"], ["00158d0000bbbb02", "02c3"]]);
+    assert.equal(r.imp.devices[0].model, "lumi.sensor_magnet.aq2");
+});
+
+test("zstack_backup_adds_database_devices_it_lacks", () => {
+    const r = z2m(zstackFile(), zstackDb);
+    assert.deepEqual(r.imp.devices.map((d) => [d.ieee, d.nwk, d.type]), [
+        ["00158d0001234567", "01b3", "end_device"],
+        ["00158d0000aaaa01", "0b01", "router"],
+        ["00158d0000bbbb02", "02c3", "router"],   // not in the backup: added with database.db's address
+    ]);
+    assert.equal(r.noNwk + r.nwkTaken, 0);
+});
+
+test("zstack_backup_with_database_unchanged", () => {
+    const { imp } = z2m(zstackFile(), zstackDb);
+    assert.equal(imp.network.coordinator_ieee, "00124b0012345678");
+    assert.equal(imp.network.extended_pan_id, "0123456789abcdef");
+    assert.deepEqual(imp.devices.slice(0, 2).map((d) => d.ieee), ["00158d0001234567", "00158d0000aaaa01"]);
+    assert.deepEqual(z2m(zstackFile()).imp.network, imp.network, "without database.db: the same");
+});
+
+test("mismatched_database_refused", () => {
+    const otherDb = zstackDb.replace("00124b0012345678", "00124b00ffff0001");
+    for (const file of [zstackFile(), emberFile(), deconzFile()]) {
+        assert.throws(() => z2m(file, otherDb), (e) => /different networks/.test(e.message) && !e.message.includes(KEY));
+    }
+});
+
+test("ezsp_backup_without_database_refused", () => {
+    for (const file of [emberFile(), oldEzspFile()]) {
+        assert.throws(() => z2m(file), /database\.db/);
+        assert.throws(() => buildImport({ source: "zha", backup: parseOpenBackup(file) }), /database\.db/, "a Zigbee2MQTT file picked as ZHA");
+        // a database.db without its Coordinator line cannot tell the byte order either
+        assert.throws(() => z2m(file, emberDb.split("\n").slice(1).join("\n")), /database\.db/);
+    }
+});
+
+test("zigpy_ezsp_backup_stays_big_endian", () => {
+    for (const source of ["zha", "zigbee2mqtt"]) {
+        const { imp } = buildImport({ source, backup: parseOpenBackup(zigpyEzspFile()) });
+        assert.equal(imp.network.coordinator_ieee, EMBER_COORD);
+        assert.equal(imp.network.extended_pan_id, "0123456789abcdef");
+        assert.deepEqual(imp.devices.map((d) => d.ieee), ["00158d0001234567", "00158d0000aaaa01"]);
+    }
+    // the marker is herdsman's own: an ezspVersion from another writer changes nothing
+    const other = JSON.parse(zigpyEzspFile());
+    other.metadata.internal.ezspVersion = 13;
+    assert.equal(buildImport({ source: "zha", backup: parseOpenBackup(JSON.stringify(other)) }).imp.network.extended_pan_id, "0123456789abcdef");
+});
+
+test("duplicate_ieee_counted_once", () => {
+    const r = z2m(zstackFile({ devices: [
+        { nwk_address: null, ieee_address: "00158d0001234567" },
+        { nwk_address: "1b3", ieee_address: "00158d0001234567" },   // the same device with its address
+        { nwk_address: null, ieee_address: "00158d0000000009" },    // no address anywhere: left out, counted once
+        { nwk_address: null, ieee_address: "00158d0000000009" },
+    ] }), [dbLine("Coordinator", "00124b0012345678", 0), dbLine("EndDevice", "00158d0001234567", 0x1b3),
+           dbLine("Router", "00158d0000000009", null)].join("\n"));
+    assert.deepEqual(r.imp.devices.map((d) => d.ieee), ["00158d0001234567"]);
+    assert.equal(r.noNwk, 1);
+    assert.equal(r.nwkTaken, 0);
+});
+
+test("nwk_collision_keeps_the_backup_row", () => {
+    const r = z2m(zstackFile({ devices: [
+        { nwk_address: null, ieee_address: "00158d000000000c" },    // its address would come from database.db: 1b3
+        { nwk_address: "1b3", ieee_address: "00158d0001234567" },   // the backup row's own 1b3 comes first
+    ] }), [dbLine("Coordinator", "00124b0012345678", 0), dbLine("Router", "00158d000000000c", 0x1b3),
+           dbLine("Router", "00158d000000000d", 0x1b3)].join("\n"));
+    assert.deepEqual(r.imp.devices.map((d) => [d.ieee, d.nwk]), [["00158d0001234567", "01b3"]]);
+    assert.equal(r.nwkTaken, 2);
+    assert.equal(r.noNwk, 0);
 });
 
 test("endpoints_are_capped_at_eight_after_the_range_filter", () => {
@@ -234,11 +389,11 @@ test("endpoints_are_capped_at_eight_after_the_range_filter", () => {
     for (let i = 1; i <= 10; i++) eps[i] = { epId: i, profId: 260, devId: 1, inClusterList: [6], outClusterList: [] };
     eps[242] = { epId: 242, profId: 41440, devId: 97, inClusterList: [], outClusterList: [33] };
     const line = JSON.stringify({ type: "Router", ieeeAddr: "0x00158d0000000001", endpoints: eps });
-    const got = parseZ2mDatabase(line).get("00158d0000000001").endpoints;
+    const got = parseZ2mDatabase(line).devices.get("00158d0000000001").endpoints;
     assert.deepEqual(got.map((e) => e.ep), [1, 2, 3, 4, 5, 6, 7, 8], "242 is filtered first, then the lowest eight stay");
     // 8 or fewer: untouched
     const eight = JSON.stringify({ type: "Router", ieeeAddr: "0x00158d0000000001", endpoints: Object.fromEntries([...Array(8)].map((_, i) => [i + 1, { epId: i + 1 }])) });
-    assert.equal(parseZ2mDatabase(eight).get("00158d0000000001").endpoints.length, 8);
+    assert.equal(parseZ2mDatabase(eight).devices.get("00158d0000000001").endpoints.length, 8);
 });
 
 test("hub_warning_codes_get_sentences", () => {

@@ -47,7 +47,7 @@ across the ZHAC platform.
 - **Devices: a Table | Tiles switch in the page header** (the choice is remembered in the browser). Tiles show
   each device as a card: name, online or offline, and a status line (battery, link quality, last seen, mains or
   battery power). Below it come up to four live values you can use right there: an on/off toggle per gang, a light's
-  switch with a brightness slider, sensor readings, yes/no states such as contact, leak or smoke, and the last
+  switch with a brightness slider, sensor readings, yes/no states such as leak or smoke (open or closed for a contact sensor), and the last
   action the device sent. "+N more" and a click on the card open the device page. Which values a tile picks lives in
   `src/utils/deviceTiles.js` (node tests, `test/deviceTiles.test.mjs`); the page decides nothing, the hub checks
   every command. Device details now load three at a time and appear as they arrive, on Devices, Rules and Safety

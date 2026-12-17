@@ -36,7 +36,7 @@ export function tileRows(exposes, attrs, max = 4) {
     const rows = [
         ...rest.filter((e) => e.type === "binary" && writable(e) && /^state(_|$)/.test(e.name))
             .map((e) => row("toggle", e, { writable: true, ...(e.name === "state" ? {} : { label: gangLabel(e.name) }) })),
-        ...lights.map((c) => ({ kind: "light", key: c.keys.state, levelKey: c.keys.brightness, label: c.title, min: 0, max: c.bri.max, writable: true })),
+        ...lights.map((c) => ({ kind: "light", key: c.keys.state, levelKey: c.keys.brightness, label: c.title, min: c.bri.min, max: c.bri.max, writable: true })),
         ...seen.filter((e) => e.type === "numeric" && e.unit).map((e) => row("value", e, { unit: e.unit })),
         ...seen.filter((e) => e.type === "binary").map((e) => row("binary", e)),
         ...seen.filter((e) => e.name === "action").map((e) => row("action", e)),
@@ -44,20 +44,29 @@ export function tileRows(exposes, attrs, max = 4) {
     return { rows: rows.slice(0, max), more: Math.max(0, rows.length - max) };
 }
 
+// ZCL Basic's PowerSource, as the hub sends it (a number; bit 7 says a backup battery is fitted): 3 = battery, 1 and 2 = mains.
+// The words an older hub sent are understood too.
+function powerOf(ps) {
+    const n = typeof ps === "number" ? ps & 0x7f : NaN;
+    if (n === 3 || /batter/i.test(ps)) return "battery";
+    if (n === 1 || n === 2 || /mains/i.test(ps)) return "mains";
+    return null;
+}
+
 // The tile's status line, as words: battery % (or just "battery"), LQI, "seen <ago>", "mains". `attrs` = what the device reported
 // (they beat the list row), `detail` = device.get's answer (the list row has no power source on some firmware).
 // A list row's battery of 0 means "not known"; a reported 0 is a flat battery.
 export function tileStatus(d, attrs, detail) {
-    const ps = String(detail?.power_source ?? d?.power_source ?? "");
+    const power = powerOf(detail?.power_source ?? d?.power_source);
     const reported = attrs?.battery != null ? Number(attrs.battery) : null;
     const pct = Number.isFinite(reported) ? reported : d?.battery > 0 ? d.battery : null;
-    const onBattery = pct != null || /batter/i.test(ps);
+    const onBattery = pct != null || power === "battery";
     const seen = fmtSince(d?.last_seen);
     return [
         pct != null ? `Battery ${Math.round(pct)} %` : null,
         d?.lqi != null && !d.local ? `LQI ${d.lqi}` : null,
         seen !== "\u2014" ? `seen ${seen}` : null,
-        !onBattery && /mains/i.test(ps) ? "mains" : onBattery && pct == null ? "battery" : null,
+        !onBattery && power === "mains" ? "mains" : onBattery && pct == null ? "battery" : null,
     ].filter(Boolean);
 }
 

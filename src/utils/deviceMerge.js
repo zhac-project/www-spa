@@ -38,3 +38,15 @@ export function mergeAttrBulk(list, entries) {
         return row;
     });
 }
+
+// A fresh device.list has rows with no `attrs` (the hub sends them only with device.get and the attr.bulk push): keep what the old
+// rows had been told, IEEE case-insensitive, so a refresh (the Refresh button, a reconnect, the Add a device panel's poll) does
+// not take the values away. Attrs the list itself carries win.
+export function carryAttrs(old, fresh) {
+    const had = new Map((old || []).filter((d) => d && d.attrs).map((d) => [String(d.ieee).toLowerCase(), d.attrs]));
+    if (had.size === 0) return fresh;
+    return fresh.map((d) => {
+        const a = had.get(String(d?.ieee).toLowerCase());
+        return a ? { ...d, attrs: { ...a, ...d.attrs } } : d;
+    });
+}

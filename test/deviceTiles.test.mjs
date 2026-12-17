@@ -205,20 +205,37 @@ test("view_pref_defaults_and_survives_bad_storage", () => {
 test("tile_status_line", () => {
     const ago = Math.floor(Date.now() / 1000) - 300;
     const dev = (x) => ({ ieee: "0x1", last_seen: ago, lqi: 142, ...x });
+    // The hub sends power_source as the ZCL number: 3 = battery, 1 and 2 = mains (bit 7 only says a backup battery is fitted).
     // A battery device: the percent (what it reported wins over the list's), then LQI and last seen.
-    assert.deepEqual(tileStatus(dev({ battery: 87 }), { battery: 64 }, { power_source: "Battery" }).slice(0, 2), ["Battery 64 %", "LQI 142"]);
-    assert.deepEqual(tileStatus(dev({ battery: 87, power_source: "Battery" }), {}).slice(0, 2), ["Battery 87 %", "LQI 142"]);
+    assert.deepEqual(tileStatus(dev({ battery: 87 }), { battery: 64 }, { power_source: 3 }).slice(0, 2), ["Battery 64 %", "LQI 142"]);
+    assert.deepEqual(tileStatus(dev({ battery: 87, power_source: 3 }), {}).slice(0, 2), ["Battery 87 %", "LQI 142"]);
     assert.match(tileStatus(dev({}), {}).at(-1), /^seen \d+m \d+s ago$/);
     // Battery known by the report alone, 0 % when it says so; a list's 0 is "unknown", so only the word.
     assert.equal(tileStatus(dev({ battery: 0 }), { battery: 0 })[0], "Battery 0 %");
-    assert.deepEqual(tileStatus(dev({ battery: 0, last_seen: 0 }), {}, { power_source: "Battery" }), ["LQI 142", "battery"]);
+    assert.deepEqual(tileStatus(dev({ battery: 0, last_seen: 0 }), {}, { power_source: 3 }), ["LQI 142", "battery"]);
     // Mains: the word comes last.
+    assert.deepEqual(tileStatus(dev({ last_seen: 0 }), {}, { power_source: 1 }), ["LQI 142", "mains"]);
+    assert.deepEqual(tileStatus(dev({ last_seen: 0 }), {}, { power_source: 2 }), ["LQI 142", "mains"]);
+    assert.equal(tileStatus(dev({ power_source: 1 }), {}).at(-1), "mains");
+    // Unknown (0), DC and the like: no word. Backup-battery bit: the number's low seven bits count.
+    assert.deepEqual(tileStatus(dev({ last_seen: 0 }), {}, { power_source: 0 }), ["LQI 142"]);
+    assert.deepEqual(tileStatus(dev({ last_seen: 0 }), {}, { power_source: 4 }), ["LQI 142"]);
+    assert.deepEqual(tileStatus(dev({ last_seen: 0 }), {}, { power_source: 0x81 }), ["LQI 142", "mains"]);
+    assert.deepEqual(tileStatus(dev({ last_seen: 0, battery: 0 }), {}, { power_source: 0x83 }), ["LQI 142", "battery"]);
+    // Older text from the hub is still understood.
+    assert.deepEqual(tileStatus(dev({ battery: 0, last_seen: 0 }), {}, { power_source: "Battery" }), ["LQI 142", "battery"]);
     assert.deepEqual(tileStatus(dev({ last_seen: 0 }), {}, { power_source: "Mains (single phase)" }), ["LQI 142", "mains"]);
-    assert.equal(tileStatus(dev({ power_source: "Mains (single phase)" }), {}).at(-1), "mains");
     // Nothing known: nothing said. The hub's own devices have no radio link to report.
     assert.deepEqual(tileStatus({ ieee: "0x1" }, undefined), []);
     assert.deepEqual(tileStatus(dev({ local: true, lqi: 0, last_seen: 0 }), {}), []);
     assert.deepEqual(tileStatus(dev({ lqi: 0, last_seen: 0 }), {}), ["LQI 0"]);
+});
+
+test("light_row_uses_the_lights_own_minimum", () => {
+    const row = (e) => tileRows([rw("state", "binary"), rw("brightness", "numeric", e)], {}).rows[0];
+    assert.equal(row({ value_min: 5, value_max: 254 }).min, 5);
+    assert.equal(row({ value_min: 0, value_max: 254 }).min, 0, "0 means no minimum of its own");
+    assert.equal(row({}).min, 0);
 });
 
 // ── the Devices page in a browser ──────────────────────────────────────────
@@ -229,7 +246,8 @@ const VIEW = "zhac.devices.view";
 // Runs in the page before its own scripts. Records every command the page sends; a test can hold the device.get calls back
 // (localStorage "test.hold"; window.__maxHeld = the most held at once, so the most in flight), refuse the device.get of some
 // devices (localStorage "test.fail": ieees, comma-separated), answer device.attr.set itself (window.__reply: the hub's reply,
-// without the id), and push events into the page the way the hub does (window.__push).
+// without the id), answer the device.get of a device the demo hub does not have (window.__fake[ieee] = [replies]), and push events
+// into the page the way the hub does (window.__push).
 const HOOK = `(() => {
     const sent = window.__sent = [], held = window.__held = [];
     const send = WebSocket.prototype.send;
@@ -239,6 +257,12 @@ const HOOK = `(() => {
             const m = JSON.parse(data);
             if (m.cmd) sent.push({ cmd: m.cmd, args: m.args });
             const refuse = (err) => { const ws = this; setTimeout(() => ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id: m.id, ok: false, err }) })), 20); };
+            const fake = m.cmd === "device.get" && window.__fake && window.__fake[m.args.ieee];   // [reply, ...]: the last one stays
+            if (fake) {
+                const ws = this, data = fake.length > 1 ? fake.shift() : fake[0];
+                setTimeout(() => ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id: m.id, ok: true, data }) })), 20);
+                return;
+            }
             if (m.cmd === "device.get" && (localStorage.getItem("test.fail") || "").split(",").includes(m.args.ieee)) { refuse("no answer"); return; }
             if (m.cmd === "device.get" && localStorage.getItem("test.hold")) {
                 held.push(() => send.call(this, data));
@@ -263,14 +287,20 @@ const Q = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
 const tile = (name) => `[...document.querySelectorAll(".dev-tile")].find((t) => t.querySelector(".dev-tile-name").textContent === ${JSON.stringify(name)})`;
 const gets = () => ev(`window.__sent.filter((m) => m.cmd === "device.get").map((m) => m.args.ieee)`);
 const sets = () => ev(`window.__sent.filter((m) => m.cmd === "device.attr.set").map((m) => m.args)`);
+// The page's script now and then fails to load from the Vite dev server (about 1 load in 60 here) and the document stays empty:
+// load it again, up to three times, before giving up.
+async function visit(route, ready, what = "the page") {
+    for (let tries = 1; ; tries++) {
+        await navigate(route);
+        try { return await until(ready, what, 5000); } catch (err) { if (tries >= 3) throw err; }
+    }
+}
 const toast = () => ev(`document.querySelector(".toast")?.textContent ?? null`);
 // A page with the given view chosen (and the hold-back flag), on a fresh document.
 async function open(view, { hold = false } = {}) {
-    await navigate("/devices");
-    await until(`window.__ws && document.querySelector(".toolbar")`, "the Devices page");
+    await visit("/devices", `window.__ws && document.querySelector(".toolbar")`, "the Devices page");
     await ev(`(() => { localStorage.setItem(${JSON.stringify(VIEW)}, ${JSON.stringify(view)}); localStorage.${hold ? 'setItem("test.hold", "1")' : 'removeItem("test.hold")'}; })()`);
-    await navigate("/devices");
-    await until(view === "tiles" ? Q(".dev-tile") : Q(".devlist"), `the ${view} view`);
+    await visit("/devices", view === "tiles" ? Q(".dev-tile") : Q(".devlist"), `the ${view} view`);
 }
 const loaded = () => until(`document.querySelectorAll(".dev-tile").length > 0 && !document.querySelector(".dev-tile-loading")`, "the tiles' exposes");
 const checked = (name, label) => ev(`${tile(name)}.querySelector('input[aria-label="${label}, ${name}"]').checked`);
@@ -400,11 +430,9 @@ test("tile_opens_the_device_page", { skip, timeout: 60000 }, async () => {
 });
 
 test("switch_persists_choice", { skip, timeout: 60000 }, async () => {
-    await navigate("/devices");
-    await until(`window.__ws && ${Q(".toolbar")}`, "the Devices page");
+    await visit("/devices", `window.__ws && ${Q(".toolbar")}`, "the Devices page");
     await ev(`localStorage.removeItem(${JSON.stringify(VIEW)}); localStorage.removeItem("test.hold")`);
-    await navigate("/devices");
-    await until(Q(".devlist"), "the table");
+    await visit("/devices", Q(".devlist"), "the table");
     const radios = () => ev(`[...document.querySelectorAll('[role=radiogroup] input[name="devices-view"]')].map((r) => [r.value, r.checked, r.labels[0].textContent.trim()])`);
     assert.deepEqual(await radios(), [["table", true, "Table"], ["tiles", false, "Tiles"]], "Table by default");
     assert.equal(await ev(`${Q('[role=radiogroup]:has(input[name="devices-view"])')}.getAttribute("aria-label")`), "Devices view");
@@ -414,8 +442,7 @@ test("switch_persists_choice", { skip, timeout: 60000 }, async () => {
     await until(Q(".dev-tile"), "the tiles");
     assert.equal(await ev(`!!${Q(".devlist")}`), false);
     assert.equal(await ev(`localStorage.getItem(${JSON.stringify(VIEW)})`), "tiles");
-    await navigate("/devices");   // a new document: the choice comes back
-    await until(Q(".dev-tile"), "the tiles again");
+    await visit("/devices", Q(".dev-tile"), "the tiles again");   // a new document: the choice comes back
     assert.deepEqual(await radios(), [["table", false, "Table"], ["tiles", true, "Tiles"]]);
 
     await click(Q('input[name="devices-view"][value="table"]'));
@@ -429,11 +456,9 @@ test("switch_persists_choice", { skip, timeout: 60000 }, async () => {
 });
 
 test("tile_of_a_device_that_did_not_answer_stops_loading", { skip, timeout: 60000 }, async () => {
-    await navigate("/devices");
-    await until(`window.__ws && ${Q(".toolbar")}`, "the Devices page");
+    await visit("/devices", `window.__ws && ${Q(".toolbar")}`, "the Devices page");
     await ev(`localStorage.setItem(${JSON.stringify(VIEW)}, "tiles"); localStorage.setItem("test.fail", ${JSON.stringify(PLUG_IEEE)})`);
-    await navigate("/devices");
-    await until(`document.querySelectorAll(".dev-tile").length > 0 && document.querySelectorAll(".dev-tile-loading").length === 0`, "the run to end");
+    await visit("/devices", `document.querySelectorAll(".dev-tile").length > 0 && document.querySelectorAll(".dev-tile-loading").length === 0`, "the run to end");
     assert.equal(await ev(`!!${tile(PLUG)}.querySelector("input")`), false, "nothing to show for it");
     assert.match(await ev(`${tile(PLUG)}.textContent`), /LQI 176/, "but its status line is");
     assert.equal(await ev(`!!${tile(LAMP)}.querySelector("input[type=range]")`), true, "the others are loaded");
@@ -443,12 +468,10 @@ test("tile_of_a_device_that_did_not_answer_stops_loading", { skip, timeout: 6000
 // ── loadDetails (stores/devices.js), driven in the page: Rules and Safety use it too ───────────────────────────────
 // A page that does not load details itself (Info), with the store's module at hand as window.__m.
 async function bare({ hold = false, fail = "" } = {}) {
-    await navigate("/info");
-    await until(`window.__ws`, "a page");
+    await visit("/info", `window.__ws`, "a page");
     await ev(`(() => { localStorage.removeItem("test.hold"); localStorage.removeItem("test.fail");
         ${hold ? 'localStorage.setItem("test.hold", "1");' : ""} ${fail ? `localStorage.setItem("test.fail", ${JSON.stringify(fail)});` : ""} })()`);
-    await navigate("/info");
-    await until(`window.__ws`, "a page again");
+    await visit("/info", `window.__ws`, "a page again");
     await ev(`(async () => { window.__m = await import("/src/stores/devices.js"); await window.__m.bootstrapDevices(); })()`);
 }
 // Starts a loadDetails() and notes when it ends.
@@ -514,4 +537,169 @@ test("load_details_covers_a_device_that_joins_mid_run", { skip, timeout: 60000 }
     await ev(`window.__push("device.added", { ieee: ${JSON.stringify(NEW)}, name: "newcomer" })`);
     await drain();
     assert.equal((await gets()).filter((i) => i === NEW).length, 1, "the same run asked for it, once");
+});
+
+// ── the final review's fixes ───────────────────────────────────────────────
+const IEEE = { lamp: "0x000B57FFFE8C4D21", door: "0xA4C1386F0D3E2A19", button: "0x00158D00083F2A61", plug: PLUG_IEEE };
+const push = (event, data) => ev(`window.__push(${JSON.stringify(event)}, ${JSON.stringify(data)})`);
+const bulk = (ieee, attrs) => push("attr.bulk", [{ ieee, attrs }]);
+const storeModule = () => ev(`(async () => { window.__m = await import("/src/stores/devices.js"); })()`);
+const text = (name) => ev(`${tile(name)}.textContent`);
+const NEW = "0x00124B0099887766";
+// A device the demo hub does not have, as the hub's list and device.get would show it.
+const fakeDevice = (name, model_id, exposes, attrs = {}) => ({ ieee: NEW, name, model_id, exposes, attrs, power_source: 1 });
+const settled = (name) => until(`${tile(name)} && !${tile(name)}.querySelector(".dev-tile-loading")`, `the ${name} tile`);
+
+// I-1: a list refresh (Refresh, a reconnect, the Add a device panel every 4 s) must not bring back the device.get snapshot.
+test("refresh_keeps_pushed_values", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    await storeModule();
+    assert.match(await text(PLUG), /61\.4 W/, "the snapshot");
+    await bulk(PLUG_IEEE, { power: 99.5 });
+    await until(`/99\\.5 W/.test(${tile(PLUG)}.textContent)`, "the pushed power");
+    await ev(`window.__m.bootstrapDevices()`);
+    await sleep(200);
+    assert.match(await text(PLUG), /99\.5 W/, "the list row has no attrs; what was pushed stays");
+    assert.doesNotMatch(await text(PLUG), /61\.4/);
+    // The same through the Refresh button.
+    await bulk(PLUG_IEEE, { power: 12.5 });
+    await until(`/12\\.5 W/.test(${tile(PLUG)}.textContent)`, "the next push");
+    await click(`[...document.querySelectorAll(".toolbar button")].find((b) => b.textContent.trim() === "Refresh")`);
+    await sleep(300);
+    assert.match(await text(PLUG), /12\.5 W/);
+});
+
+test("reconnect_loads_what_is_missing", { skip, timeout: 60000 }, async () => {
+    await visit("/devices", `window.__ws && ${Q(".toolbar")}`, "the Devices page");
+    await ev(`localStorage.setItem(${JSON.stringify(VIEW)}, "tiles"); localStorage.setItem("test.fail", ${JSON.stringify(PLUG_IEEE)})`);
+    await visit("/devices", `document.querySelectorAll(".dev-tile").length > 0 && document.querySelectorAll(".dev-tile-loading").length === 0`, "the run to end");
+    assert.equal(await ev(`!!${tile(PLUG)}.querySelector("input")`), false, "no answer from it");
+    await ev(`localStorage.removeItem("test.fail"); window.__ws.close()`);   // the hub is back after a reconnect
+    await until(`!!${tile(PLUG)}.querySelector("input")`, "the plug's controls after the socket came back", 15000);
+});
+
+// I-2: a device that is still being interviewed answers device.get with no model and no exposes: not kept.
+test("device_identified_after_the_first_load_gets_its_controls", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    await ev(`window.__fake = { [${JSON.stringify(NEW)}]: [${JSON.stringify(fakeDevice("newcomer", "", []))}] }`);
+    await push("device.added", { ieee: NEW, name: "newcomer", model_id: "" });
+    await until(`window.__sent.some((m) => m.cmd === "device.get" && m.args.ieee === ${JSON.stringify(NEW)})`, "the first ask");
+    await settled("newcomer");
+    assert.equal(await ev(`!!${tile("newcomer")}.querySelector("input")`), false, "nothing to show yet");
+    assert.equal((await gets()).filter((i) => i === NEW).length, 1);
+    // The interview ends: the row says which model it is, and the tile asks again.
+    await ev(`window.__fake[${JSON.stringify(NEW)}] = [${JSON.stringify(fakeDevice("newcomer", "TS011F", [
+        { name: "state", type: "binary", access: 3 }, { name: "power", type: "numeric", access: 1, unit: "W" }], { state: 1, power: 12 }))}]`);
+    await push("device.updated", { ieee: NEW, model_id: "TS011F", known: true });
+    await until(`!!${tile("newcomer")}.querySelector("input[aria-label='State, newcomer']")`, "the controls without a reload");
+    assert.match(await text("newcomer"), /12 W/);
+    assert.equal((await gets()).filter((i) => i === NEW).length, 2, "asked again, once");
+});
+
+test("load_details_keeps_no_detail_without_a_model", { skip, timeout: 60000 }, async () => {
+    await bare();
+    await ev(`window.__fake = { [${JSON.stringify(NEW)}]: [${JSON.stringify(fakeDevice("newcomer", "", []))}] }`);
+    await push("device.added", { ieee: NEW, name: "newcomer", model_id: "" });
+    await start();
+    await ev(`window.__run`);
+    assert.equal((await have()).includes(NEW), false, "an unidentified device is missing, not an empty entry");
+    assert.equal((await have()).length, (await total()) - 1, "the rest are in");
+});
+
+// I-3: the hub sends power_source as a number (the demo hub does too).
+test("power_source_number_shows_mains_and_battery", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    assert.match(await text(PLUG), /LQI 176 · seen .* · mains/);
+    assert.match(await text("study_radiator"), /LQI 120 · seen .* · battery/);
+    assert.match(await text("hallway_motion"), /Battery 87 %/);
+    assert.equal(await ev(`window.__sent.filter((m) => m.cmd === "device.get").length > 0`), true);
+});
+
+// M-1
+test("more_link_names_the_device", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    const more = `${tile(PLUG)}.querySelector(".dev-tile-more")`;
+    assert.equal(await ev(`${more}.textContent`), "+1 more");
+    assert.equal(await ev(`${more}.getAttribute("aria-label")`), `1 more value, ${PLUG}`);
+    await ev(`window.__fake = { [${JSON.stringify(NEW)}]: [${JSON.stringify(fakeDevice("many", "X", Array.from({ length: 7 }, (_, i) => ({ name: `v${i}`, type: "numeric", access: 1, unit: "W" })),
+        Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`v${i}`, i]))))}] }`);
+    await push("device.added", { ieee: NEW, name: "many", model_id: "X" });
+    await until(`!!${tile("many")}?.querySelector(".dev-tile-more")`, "the more link of a busy device");
+    assert.equal(await ev(`${tile("many")}.querySelector(".dev-tile-more").getAttribute("aria-label")`), "3 more values, many");
+});
+
+// M-2
+test("long_value_is_cut_not_spilled", { skip, timeout: 60000 }, async () => {
+    const action = "a_very_long_action_name_from_a_remote_that_never_ends";
+    await open("tiles");
+    await loaded();
+    await bulk(IEEE.button, { action });
+    const val = `${tile(BUTTON)}.querySelector(".dev-tile-row:last-of-type .dev-tile-val")`;
+    await until(`${val}?.textContent === ${JSON.stringify(action)}`, "the action on the tile");
+    const check = async (what) => {
+        assert.equal(await ev(`${val}.title`), action, `${what}: the full value is in the title`);
+        assert.equal(await ev(`getComputedStyle(${val}).textOverflow`), "ellipsis", what);
+        assert.equal(await ev(`${val}.scrollWidth > ${val}.clientWidth`), true, `${what}: it is cut`);
+        assert.equal(await ev(`(() => { const t = ${tile(BUTTON)}, v = ${val}; return v.getBoundingClientRect().right <= t.getBoundingClientRect().right && t.scrollWidth <= t.clientWidth; })()`), true, `${what}: inside the tile`);
+        assert.equal(await ev(`document.documentElement.scrollWidth <= innerWidth`), true, `${what}: no sideways scroll`);
+    };
+    await check("desktop");
+    await send("Emulation.setDeviceMetricsOverride", { width: 400, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    await check("400 px");
+    await send("Emulation.clearDeviceMetricsOverride");
+});
+
+// M-3
+test("contact_reads_closed_and_open", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    const row = (label) => `[...${tile("front_door")}.querySelectorAll(".dev-tile-row")].find((r) => r.textContent.startsWith(${JSON.stringify(label)}))?.querySelector(".dev-tile-val").textContent`;
+    assert.equal(await ev(row("Contact")), "closed", "contact true = closed");
+    assert.equal(await ev(row("Tamper")), "no", "the other yes/no rows stay");
+    await bulk(IEEE.door, { contact: 0 });
+    await until(`${row("Contact")} === "open"`, "an open door");
+    await bulk(IEEE.door, { contact: false });
+    await sleep(100);
+    assert.equal(await ev(row("Contact")), "open");
+});
+
+// M-5: the light card's rules: the light's own lowest value, and a slider move after the tile's own Off switches it on.
+const minLight = () => ev(`window.__fake = { [${JSON.stringify(NEW)}]: [${JSON.stringify(fakeDevice("minlamp", "X", [
+    { name: "state", type: "binary", access: 3 }, { name: "brightness", type: "numeric", access: 3, value_min: 5, value_max: 254 }], { state: 1, brightness: 100 }))}] }`);
+const slide = (name, v) => ev(`(() => { const e = ${tile(name)}.querySelector("input[type=range]"); e.value = ${v}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+test("light_slider_uses_the_lights_own_minimum", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    await minLight();
+    await push("device.added", { ieee: NEW, name: "minlamp", model_id: "X" });
+    await until(`!!${tile("minlamp")}?.querySelector("input[type=range]")`, "the light's tile");
+    await ev(`window.__reply = { ok: true, data: {} }`);
+    await slide("minlamp", 1);
+    await until(`window.__sent.some((m) => m.cmd === "device.attr.set")`, "the brightness write");
+    await sleep(300);
+    assert.deepEqual(await sets(), [{ ieee: NEW, key: "brightness", value: 5 }], "1 % is the light's own lowest, 5");
+});
+
+test("light_slider_after_off_switches_the_light_on", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    await ev(`window.__reply = { ok: true, data: {} }`);   // answered, but the hub reports nothing: the tile's own Off is what the tile knows
+    await click(`${tile(LAMP)}.querySelector("input[aria-label='Power, ${LAMP}']")`);
+    await until(`window.__sent.some((m) => m.cmd === "device.attr.set")`, "the Off");
+    await until(`!${tile(LAMP)}.querySelector("input[aria-label='Power, ${LAMP}']").checked`, "the switch off");
+    await slide(LAMP, 40);
+    await until(`window.__sent.filter((m) => m.cmd === "device.attr.set").length >= 3`, "the light on and its brightness");
+    await sleep(200);
+    assert.deepEqual(await sets(), [
+        { ieee: IEEE.lamp, key: "state", value: false },
+        { ieee: IEEE.lamp, key: "state", value: true },
+        { ieee: IEEE.lamp, key: "brightness", value: 102 },
+    ]);
+    assert.equal(await ev(`${tile(LAMP)}.querySelector("input[aria-label='Power, ${LAMP}']").checked`), true, "and the switch follows");
 });

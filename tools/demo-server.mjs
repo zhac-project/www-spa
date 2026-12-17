@@ -228,7 +228,8 @@ function status() {
 const row = (d) => ({ ieee: d.ieee, nwk: d.nwk, friendly: d.name, name: d.name, model: d.model, model_id: d.model_id, known: !!d.model,
     manufacturer: d.manufacturer, vendor: d.vendor, last_seen: now() - d.seen, lqi: d.lqi,
     battery: d.battery, ep_count: 1, ...(d.local ? { local: true } : {}) });
-const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: d.power_source,
+// The hub sends power_source as the ZCL number (ws_bridge.cpp): 3 battery, 1 mains; the fixtures keep the words.
+const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: d.power_source === "Battery" ? 3 : 1,
     type: d.power_source === "Battery" ? "EndDevice" : "Router", bat_pct: d.battery,
     eps: [1], clusters: d.clusters ?? [[0, 1, 6]], clusters_out: d.clusters_out ?? [[]], secret_keys: [],
     // How well the hub supports the device (device.get): none for the hub's own devices; "definition" unless a device says otherwise

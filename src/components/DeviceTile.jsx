@@ -13,13 +13,20 @@ import { isOn, pctFromRaw, rawFromPct, writesFor } from "../light.js";
 import { Badge } from "./Badge.jsx";
 import { ToggleRow } from "./ToggleRow.jsx";
 
+// A press the hub has not confirmed yet (null = none); a report from the hub ends it.
+const usePending = (reported) => {
+    const s = useState(null);
+    useEffect(() => s[1](null), [reported]);
+    return s;
+};
+
 // A switch's on/off as the hub last reported it. Our own press shows at once and is dropped when the hub answers "queued"
 // (a sleepy device: nothing is known yet) or refuses, so the switch never claims what the hub has not said;
 // a report from the hub ends it too (as the device page's switches do).
-function TileToggle({ ieee, row, aria, reported }) {
-    const [local, setLocal] = useState(null);
+function TileToggle({ ieee, row, aria, reported, pending }) {   // `pending`: a light keeps the press itself (usePending)
+    const own = usePending(reported);
+    const [local, setLocal] = pending || own;
     const [busy, setBusy] = useState(false);
-    useEffect(() => setLocal(null), [reported]);
     async function toggle(next) {
         setLocal(next);
         setBusy(true);
@@ -39,21 +46,30 @@ function TileToggle({ ieee, row, aria, reported }) {
 // A light: its switch, and a brightness slider in percent. The slider's figure follows the drag; the write goes out on
 // release or key press (change), 250 ms after the last one (a held arrow key fires a change per repeat), never below 1 %.
 function TileLight({ ieee, name, row, attrs }) {
-    const on = isOn(attrs[row.key]);
+    const reportedOn = isOn(attrs[row.key]);
+    const power = usePending(reportedOn);                   // our own press of the switch, until the hub reports
+    const on = power[0] ?? reportedOn;
     const reported = attrs[row.levelKey];
     const have = reported != null && Number.isFinite(Number(reported));
     const [drag, setDrag] = useState(null);                 // % while dragging, until the hub reports
     useEffect(() => setDrag(null), [reported]);
     const pct = drag ?? pctFromRaw(reported, row.max);
+    const now = useRef();                                   // what the write sees when it goes out, 250 ms after the slider
+    now.current = { on, attrs };
     const waiting = useRef(null);                           // {t, run}: the write still due
     const fire = () => { const w = waiting.current; waiting.current = null; if (w) { clearTimeout(w.t); w.run(); } };
     useEffect(() => fire, []);                              // leaving the page still sends it
     async function send(p) {
+        const { on: isLit, attrs: a } = now.current;
         try {
-            // The light is switched on first when it is off, as the light card does.
-            for (const [k, v] of writesFor({ keys: { state: row.key } }, attrs, row.levelKey, rawFromPct(p, row.min, row.max))) await setDeviceAttr(ieee, k, v);
+            // The light is switched on first when it is off (as the tile shows it, an Off just pressed included), as the light card does.
+            for (const [k, v] of writesFor({ keys: { state: row.key } }, { ...a, [row.key]: isLit }, row.levelKey, rawFromPct(p, row.min, row.max))) {
+                if (k === row.key) power[1](v);
+                await setDeviceAttr(ieee, k, v);
+            }
         } catch (err) {
             setDrag(null);
+            power[1](null);
             showToast("Set failed: " + err.message, "err");
         }
     }
@@ -66,7 +82,7 @@ function TileLight({ ieee, name, row, attrs }) {
     const who = row.label === "Light" ? name : `${row.label}, ${name}`;
     return (
         <div class="dev-tile-light">
-            <TileToggle ieee={ieee} row={row} aria={`Power, ${who}`} reported={on} />
+            <TileToggle ieee={ieee} row={row} aria={`Power, ${who}`} reported={reportedOn} pending={power} />
             <div class="dev-tile-slider">
                 <input type="range" class="light-range" min="1" max="100" step="1" value={pct}
                        aria-label={`Brightness, ${who}`} aria-valuetext={have || drag != null ? `${pct} %` : "Not reported"}
@@ -80,16 +96,18 @@ function TileLight({ ieee, name, row, attrs }) {
 
 const shown = (v) => (typeof v === "number" && Number.isFinite(v) ? String(+v.toFixed(2)) : String(v));
 const yesNo = (v) => (isOn(v) ? "yes" : "no");
+// A contact sensor's `contact` is true when the contact is made, i.e. the door or window is closed.
+const binaryText = (key, v) => (key === "contact" ? (isOn(v) ? "closed" : "open") : yesNo(v));
 
 function TileRow({ ieee, name, row, attrs }) {
     if (row.kind === "toggle") return <TileToggle ieee={ieee} row={row} aria={`${row.label}, ${name}`} reported={isOn(attrs[row.key])} />;
     if (row.kind === "light") return <TileLight ieee={ieee} name={name} row={row} attrs={attrs} />;
     const v = attrs[row.key];
-    const text = row.kind === "value" ? `${shown(v)} ${row.unit}` : row.kind === "binary" ? yesNo(v) : String(v);
+    const text = row.kind === "value" ? `${shown(v)} ${row.unit}` : row.kind === "binary" ? binaryText(row.key, v) : String(v);
     return (
         <div class="dev-tile-row">
-            <span class="dev-tile-label">{row.label}</span>
-            <span class="dev-tile-val">{text}</span>
+            <span class="dev-tile-label" title={row.label}>{row.label}</span>
+            <span class="dev-tile-val" title={text}>{text}</span>
         </div>
     );
 }
@@ -117,7 +135,8 @@ export function DeviceTile({ device, detail }) {
             {status && <div class="dev-tile-status">{status}</div>}
             {!detail && <div class="dev-tile-row dev-tile-loading">loading…</div>}
             {rows.map((row) => <TileRow key={row.key} ieee={device.ieee} name={name} row={row} attrs={attrs} />)}
-            {more > 0 && <a class="dev-tile-more" href={href} onClick={(e) => open(e, device.ieee)}>+{more} more</a>}
+            {more > 0 && <a class="dev-tile-more" href={href} aria-label={`${more} more value${more === 1 ? "" : "s"}, ${name}`}
+                                  onClick={(e) => open(e, device.ieee)}>+{more} more</a>}
         </article>
     );
 }

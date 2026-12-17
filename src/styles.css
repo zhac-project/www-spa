@@ -1377,8 +1377,10 @@ details.card > summary + * { margin-top: 12px; }
 .dev-tile .badge { flex: none; }
 .dev-tile-status { font-size: var(--text-xs); color: var(--muted); }
 .dev-tile-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--text-sm); }
-.dev-tile-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.dev-tile-label { flex: 0 1 auto; max-width: 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .dev-tile-val { flex: none; font-variant-numeric: tabular-nums; }
+/* A value is cut with an ellipsis (the full text is its title) rather than spilling out of the tile: a button's action can be long. */
+.dev-tile-row .dev-tile-val { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .dev-tile-loading { color: var(--muted); font-size: var(--text-xs); }
 .dev-tile-light { display: flex; flex-direction: column; gap: 4px; }
 .dev-tile-slider { display: flex; align-items: center; gap: 10px; font-size: var(--text-sm); }

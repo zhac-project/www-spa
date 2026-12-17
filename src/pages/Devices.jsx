@@ -6,7 +6,7 @@ import { useState, useEffect } from "preact/hooks";
 import { signal } from "@preact/signals";
 import { devices, deviceDetails, bootstrapDevices, deleteDevice, loadDetails } from "../stores/devices.js";
 import { call } from "../ws/client.js";
-import { navigate, showToast, hrefFor } from "../stores/ui.js";
+import { ui, navigate, showToast, hrefFor } from "../stores/ui.js";
 import { fmtSince, hex16, isLocal } from "../utils.js";
 import { deviceMatchesFilter } from "../utils/deviceFilter.js";
 import { sortDevices, nextSort, parseSort } from "../utils/deviceSort.js";
@@ -311,13 +311,18 @@ export function DevicesPage() {
     }
     // The tiles show each device's exposes, which only device.get brings: asked for once the Tiles are first shown (and again
     // when the list grows), never on the table. loadDetails fetches each device once and keeps it.
-    // A tile still without details when a run has ended did not get an answer: it stops saying "loading…" (the next run asks again).
-    const [ran, setRan] = useState(false);
+    // Asked again when the list grows, when a device gets its model (the end of its interview: until then the hub has no exposes to
+    // give), and when the socket comes back (what it could not answer meanwhile). A tile still without details once the run for
+    // the current state has ended did not get an answer: it stops saying "loading…".
+    const identified = list.reduce((n, d) => n + (d.model_id ? 1 : 0), 0);
+    const state = `${view}/${list.length}/${identified}/${ui.value.connected}`;
+    const [ran, setRan] = useState(null);   // the state a run last ended for
     useEffect(() => {
-        if (view !== "tiles" || list.length === 0) return;
-        setRan(false);
-        loadDetails().then(() => setRan(true));
-    }, [view, list.length]);
+        if (view !== "tiles" || list.length === 0) return undefined;
+        let live = true;
+        loadDetails().then(() => { if (live) setRan(state); });
+        return () => { live = false; };
+    }, [state]);
 
     // Inlined table so the '#' column can reflect the current order index.
     return (
@@ -372,7 +377,7 @@ export function DevicesPage() {
                 <p class="empty-text">No devices match "{filterText.trim()}".</p>
             ) : view === "tiles" ? (
                 <div class="dev-tiles">
-                    {rows.map((d) => <DeviceTile key={d.ieee} device={d} detail={deviceDetails.value[d.ieee] ?? (ran ? {} : undefined)} />)}
+                    {rows.map((d) => <DeviceTile key={d.ieee} device={d} detail={deviceDetails.value[d.ieee] ?? (ran === state ? {} : undefined)} />)}
                 </div>
             ) : (
                 <table class="data-table devlist">

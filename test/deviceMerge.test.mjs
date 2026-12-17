@@ -3,7 +3,7 @@
 // node --test -- pure merge behind the attr.bulk push (stores/devices.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeAttrBulk } from "../src/utils/deviceMerge.js";
+import { mergeAttrBulk, carryAttrs } from "../src/utils/deviceMerge.js";
 
 const plug  = { ieee: "0x00158D0007A1B2C3", name: "plug", attrs: { state: 0 }, lqi: 90, last_seen: 100 };
 const other = { ieee: "0x00158D0007A1B2C4", name: "lamp", attrs: { state: 1 }, lqi: 70, last_seen: 100 };
@@ -40,4 +40,14 @@ test("offline from the ping: set, cleared, and kept by an entry that does not sa
     list = mergeAttrBulk(list, [{ ieee: plug.ieee, offline: false, last_seen: 300, attrs: {} }]);
     assert.equal(list[0].offline, false);
     assert.equal(list[0].last_seen, 300);
+});
+
+test("carryAttrs: a fresh list keeps what the old rows had reported", () => {
+    const fresh = [{ ieee: "0x00158d0007a1b2c3", name: "plug", lqi: 99 }, { ieee: "0x1", name: "new" }, { ieee: other.ieee, name: "lamp", attrs: { state: 0 } }];
+    const out = carryAttrs([plug, other], fresh);
+    assert.deepEqual(out[0], { ieee: "0x00158d0007a1b2c3", name: "plug", lqi: 99, attrs: { state: 0 } }, "IEEE case-insensitive; the list's own fields stay");
+    assert.equal(out[1], fresh[1], "a row without history is as it came");
+    assert.deepEqual(out[2].attrs, { state: 0 }, "attrs in the list itself win over the old ones");
+    assert.deepEqual(carryAttrs([], fresh), fresh);
+    assert.deepEqual(carryAttrs(null, fresh), fresh);
 });

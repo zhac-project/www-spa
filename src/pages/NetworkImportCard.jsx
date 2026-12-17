@@ -95,7 +95,8 @@ export function NetworkImportCard({ status }) {
                             <input type="file" accept=".yaml,.yml,text/yaml" onChange={pick("names")} /></label>
                         <p class="field-hint">
                             Both are in Zigbee2MQTT's data folder. With database.db the hub learns each device's model and
-                            endpoints at once; without it battery devices need a button press before they are known.
+                            endpoints at once; without it the hub identifies each device when it next sends something (a
+                            battery device may need a button press).
                         </p>
                     </>
                 )}
@@ -148,7 +149,7 @@ function PreviewView({ p, hints }) {
         <ul style="margin:10px 0 0;padding-left:18px;font-size:var(--text-sm)">
             <li>Network: channel {n.channel}, PAN {n.pan_id}, extended PAN {n.extended_pan_id}, coordinator {n.coordinator_ieee}.</li>
             <li>{p.devices} devices: {p.routers} routers and {p.end_devices} end devices. {p.with_endpoints} of them come with
-                their endpoints; the others are interviewed when they next talk to the hub.</li>
+                their endpoints; the hub identifies the others when they next send something.</li>
             <li>This replaces the hub's current network (PAN {r.pan_id}) and {r.devices ? `its ${r.devices} devices` : "its device list (empty)"}.</li>
             {[...(p.warnings || []).map(warningText), ...hints].map((w, i) => <li key={i} style="color:var(--warn)">{w}</li>)}
         </ul>

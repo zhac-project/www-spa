@@ -3,7 +3,7 @@
 // R2: z2m / ZHA files -> the hub's "zhac-network-import" v1 JSON. Every key here is the fake one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, warningText, leftOutHints } from "../src/network_import.js";
+import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, warningText, leftOutHints, importJson } from "../src/network_import.js";
 
 const KEY = "000102030405060708090a0b0c0d0e0f";
 
@@ -396,8 +396,19 @@ test("endpoints_are_capped_at_eight_after_the_range_filter", () => {
     assert.equal(parseZ2mDatabase(eight).devices.get("00158d0000000001").endpoints.length, 8);
 });
 
+test("too_large_import_says_the_limit_and_the_way_out", () => {
+    const small = { format: "zhac-network-import", version: 1, devices: [] };
+    assert.equal(importJson(small), JSON.stringify(small));
+    assert.equal(importJson({ pad: "x".repeat(256 * 1024 - 10) }).length, 256 * 1024, "the hub's cap itself is fine");
+    assert.throws(() => importJson({ pad: "x".repeat(256 * 1024 - 9) }), (e) =>
+        /256 KiB/.test(e.message) && /without database\.db/.test(e.message) && /Z-Stack/.test(e.message));
+    // the hub counts bytes: two-byte letters fill it twice as fast
+    assert.throws(() => importJson({ pad: "ä".repeat(128 * 1024) }), /256 KiB/);
+});
+
 test("hub_warning_codes_get_sentences", () => {
-    assert.equal(warningText("key_seq"), "The network key was rotated before; the hub keeps the key counter.");
+    assert.equal(warningText("key_seq"), "key_seq", "gone: the hub refuses such a file now (key_seq_unsupported)");
+    assert.match(warningText("no_endpoints"), /identifies them when they next send something/);
     for (const code of ["clusters_cut", "names_cut", "no_endpoints"]) {
         const t = warningText(code);
         assert.ok(t.length > 30 && !t.includes("_"), `${code}: a sentence, not the code`);

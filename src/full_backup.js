@@ -29,6 +29,11 @@ const ERRORS = {
     no_space:          "The backup does not fit the hub's spare firmware slot",
     flash:             "Writing to the hub's flash failed",
     crypto:            "The hub could not run the encryption",
+    // the network import and export (zb_import.cpp)
+    restarting:          "The hub is restarting onto an imported network: wait a minute, then reload this page",
+    zigbee_not_running:  "Zigbee is not running on the hub right now: wait until it has started (or restart the hub), then try again",
+    confirm_required:    "The hub asked to confirm the download: reload this page and try again",
+    key_seq_unsupported: "This network's key was changed after it was made (key sequence above 0), and the hub cannot take over such a network yet: pair the devices to this hub instead",
 };
 
 // The hub's JSON error reply in words.

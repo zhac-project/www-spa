@@ -197,11 +197,20 @@ export function leftOutHints(noNwk, nwkTaken) {
     return hints;
 }
 
+// The import as the request body, refused here (with the way out) when it is over the hub's cap: zb_import_core.h
+// kMaxJson, bytes. Only a Z-Stack backup can do without database.db (see buildImport).
+const IMPORT_MAX_BYTES = 256 * 1024;
+export function importJson(imp) {
+    const body = JSON.stringify(imp);
+    if (new Blob([body]).size > IMPORT_MAX_BYTES)
+        throw new Error("This network is too big for the hub's import (over 256 KiB). For a Zigbee2MQTT backup from a Z-Stack adapter, check it again without database.db: the devices then come without their details, and the hub identifies each when it next sends something.");
+    return body;
+}
+
 // The hub's preview warnings are codes (zb_import_core.cpp, preview_json); these are what they mean.
 const WARNINGS = {
-    key_seq: "The network key was rotated before; the hub keeps the key counter.",
     clusters_cut: "Some endpoints list more clusters than the hub can store; the extra clusters are left out.",
     names_cut: "Some device names are longer than the hub keeps (29 bytes) and are cut.",
-    no_endpoints: "Some devices come without endpoints; the hub interviews them when they next talk to it (a battery device may need a button press).",
+    no_endpoints: "Some devices come without endpoints; the hub identifies them when they next send something (a battery device may need a button press).",
 };
 export const warningText = (code) => (Object.hasOwn(WARNINGS, code) ? WARNINGS[code] : String(code));

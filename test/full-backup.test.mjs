@@ -31,6 +31,14 @@ test("fullBackupError: the hub's codes in words, with what it named", () => {
     assert.equal(fullBackupError(null, 502), "HTTP 502");
 });
 
+test("fullBackupError: the network import's codes in words", () => {
+    for (const code of ["restarting", "zigbee_not_running", "confirm_required", "key_seq_unsupported"]) {
+        const t = fullBackupError({ error: code }, 409);
+        assert.ok(t.length > 30 && !t.includes("_"), `${code}: words, not the code`);
+    }
+    assert.match(fullBackupError({ error: "key_seq_unsupported" }, 400), /pair the devices/, "says the way out");
+});
+
 test("fullBackupName: the hub's file name, or a plain one", () => {
     assert.equal(fullBackupName('attachment; filename="zhac-full-zhac-20261119.zhacbak"'), "zhac-full-zhac-20261119.zhacbak");
     assert.equal(fullBackupName(null), "zhac-full.zhacbak");

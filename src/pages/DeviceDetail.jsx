@@ -13,6 +13,9 @@ import { devices as devicesStore } from "../stores/devices.js";
 import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemove } from "../stores/rainmaker.js";
 import { fmtSince, hex16, attrSetQueued, attrSetToast } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
+import { Badge } from "../components/Badge.jsx";
+import { copyText } from "../utils/clipboard.js";
+import { supportBadge, gapLine, deviceReport } from "../device_support.js";
 import { LightCard } from "../components/LightCard.jsx";
 import { TimerCard } from "../components/TimerCard.jsx";
 import { call } from "../ws/client.js";
@@ -170,7 +173,7 @@ export function DeviceDetailPage() {
                     ))}
                 </div>
                 <div class="dev-card">
-                    {cur === "info"     && <InfoTab     d={d} renameVal={renameVal} setRenameVal={setRenameVal} doRename={doRename} />}
+                    {cur === "info"     && <InfoTab     d={d} snapshot={detail} renameVal={renameVal} setRenameVal={setRenameVal} doRename={doRename} />}
                     {cur === "states"   && <StatesTab   d={d} ieee={ieee} />}
                     {cur === "timers"   && <TimersTab   d={d} ieee={ieee} />}
                     {cur === "commands" && <CommandsTab d={d} ieee={ieee} />}
@@ -203,9 +206,17 @@ export function DeviceDetailPage() {
     );
 }
 
-function InfoTab({ d, renameVal, setRenameVal, doRename }) {
+// `snapshot` is the device.get reply as it came, `d` that with live attributes merged in: the report is built from the
+// snapshot, so an attribute that arrives later (a keypad PIN) never reaches it.
+function InfoTab({ d, snapshot, renameVal, setRenameVal, doRename }) {
     const eps = d.eps || [];
     const epClusters = d.clusters || [];
+    const badge = supportBadge(d.support);
+    const gaps = d.support_gaps || [];
+    async function copyReport() {
+        const ok = await copyText(deviceReport(snapshot, status.value.fw_version || status.value.fw));
+        showToast(ok ? "Copied" : "Copy failed", ok ? "ok" : "err");
+    }
     return (
         <div class="tab-panel">
             <table class="kv-table">
@@ -223,7 +234,12 @@ function InfoTab({ d, renameVal, setRenameVal, doRename }) {
                     <tr><th>Power Source</th><td>{d.power_source || "—"}</td></tr>
                     <tr><th>LQI</th><td>{d.lqi != null ? d.lqi : "—"}</td></tr>
                     <tr><th>Last seen</th><td>{fmtSince(d.last_seen)}{d.offline && <> <span class="badge badge-err" title="Not heard from for too long: an hour for a mains device, 48 hours for a battery one">Offline</span></>}</td></tr>
-                    <tr><th>Converter</th><td>{d.vendor && d.model ? `${d.vendor}/${d.model}` : "none"}</td></tr>
+                    <tr><th>Converter</th><td>
+                        {d.vendor && d.model ? `${d.vendor}/${d.model}` : "none"}
+                        {badge && <> <Badge kind={badge.kind}>{badge.text}</Badge></>}
+                        {badge && gaps.length > 0 && <ul class="muted">{gaps.map((g, i) => <li key={i}>{gapLine(g)}</li>)}</ul>}
+                        {badge && <div><button type="button" class="small" onClick={copyReport}>Copy device report</button></div>}
+                    </td></tr>
                     {eps.map((epId, i) => (
                         <tr key={epId}>
                             <th>Endpoint #{epId}</th>

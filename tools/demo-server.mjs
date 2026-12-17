@@ -134,6 +134,14 @@ const DEVICES = [
       exposes: [{ name: "smoke", type: "binary", access: 1 }, { name: "battery_low", type: "binary", access: 1, category: "diagnostic" },
                 diag("battery", "%")],
       attrs: { smoke: 0, battery_low: 0, battery: 100 } },
+    // No definition, only the generic support, and two gaps (device.get: support "generic_partial"): the badge, the gap lines
+    // and "Copy device report" on its Info tab.
+    { ieee: "0xA4C138C7E1A25B3D", nwk: 0x2D6E, name: "garage_sensor", vendor: "", model: "",
+      manufacturer: "_TZ3000_demopart", model_id: "TS0201", power_source: "Battery", lqi: 102, battery: 80, seen: 420,
+      exposes: [num("temperature", "°C"), diag("battery", "%")], attrs: { temperature: 1850, battery: 80 },
+      support: "generic_partial", app_version: 70, clusters: [[0, 1, 6, 1794]], clusters_out: [[10, 25]],
+      gaps: [{ reason: "unmapped_cluster", ep: 1, cluster: 0x0702 },
+             { reason: "unhandled", cluster: 0xFC11, kind: "attr", id: 0x00F7, mfr: 0x115F, count: 3 }] },
 ];
 const RULES = [
     { id: 1, enabled: true, trigger_type: 0, rule_type: 0, name: "Hallway light on motion",
@@ -222,7 +230,11 @@ const row = (d) => ({ ieee: d.ieee, nwk: d.nwk, friendly: d.name, name: d.name, 
     battery: d.battery, ep_count: 1, ...(d.local ? { local: true } : {}) });
 const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: d.power_source,
     type: d.power_source === "Battery" ? "EndDevice" : "Router", bat_pct: d.battery,
-    eps: [1], clusters: [[0, 1, 6]], attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null });
+    eps: [1], clusters: d.clusters ?? [[0, 1, 6]], clusters_out: d.clusters_out ?? [[]], secret_keys: [],
+    // How well the hub supports the device (device.get): none for the hub's own devices; "definition" unless a device says otherwise
+    ...(d.local ? {} : { support: d.support ?? "definition", support_gaps: d.gaps ?? [], interview: "identity_ready" }),
+    ...(d.app_version != null ? { app_version: d.app_version } : {}),
+    attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null });
 function logs() {
     const t0 = (now() - BOOT) * 1000;
     const lines = [

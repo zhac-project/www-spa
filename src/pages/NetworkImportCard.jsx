@@ -11,7 +11,7 @@ import { Spinner } from "../components/Spinner.jsx";
 import { showToast } from "../stores/ui.js";
 import { previewNetworkImport, applyNetworkImport, downloadNetworkBackup, hubUptime } from "../stores/backup.js";
 import { waitForRestart } from "../full_backup.js";
-import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport } from "../network_import.js";
+import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, notInBackup, leftOutHints, warningText } from "../network_import.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,7 +39,7 @@ export function NetworkImportCard({ status }) {
             const names = z2m && files.names ? parseZ2mNames(await files.names.text()) : undefined;
             const built = buildImport({ source, backup, details, names });
             const p = await previewNetworkImport(built);
-            const h = [];
+            const h = leftOutHints(backup.skipped, notInBackup(details, built.devices));
             if (details && !details.size) h.push("database.db holds no routers or end devices.");
             if (names && !names.size) h.push("No device names found in that file. If configuration.yaml says `devices: devices.yaml`, pick devices.yaml.");
             imp.current = built;
@@ -148,7 +148,7 @@ function PreviewView({ p, hints }) {
             <li>{p.devices} devices: {p.routers} routers and {p.end_devices} end devices. {p.with_endpoints} of them come with
                 their endpoints; the others are interviewed when they next talk to the hub.</li>
             <li>This replaces the hub's current network (PAN {r.pan_id}) and {r.devices ? `its ${r.devices} devices` : "its device list (empty)"}.</li>
-            {[...(p.warnings || []), ...hints].map((w, i) => <li key={i} style="color:var(--warn)">{String(w)}</li>)}
+            {[...(p.warnings || []).map(warningText), ...hints].map((w, i) => <li key={i} style="color:var(--warn)">{w}</li>)}
         </ul>
     );
 }

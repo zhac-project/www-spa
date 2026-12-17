@@ -16,10 +16,13 @@ function hex(s, n) {
     return h.length === n && /^[0-9a-f]+$/.test(h) ? h : null;
 }
 const ieeeOf = (s) => hex(s, 16);
+// What is not a device: the coordinator itself, and IEEE 0 / all F (the hub refuses both).
+const notADevice = (ieee, coordinator) => ieee === coordinator || /^(0+|f+)$/.test(ieee);
 const nwkOf = (v) => hex(typeof v === "number" && v >= 0 ? v.toString(16).padStart(4, "0") : v, 4);
 
 // The open coordinator backup (zigpy's format): z2m's coordinator_backup.json, and what ZHA's "Download backup" saves.
-// -> {network, devices: [{ieee, nwk, is_child}], created?}; throws Error(readable text) when it is not one.
+// -> {network, devices: [{ieee, nwk, is_child}], skipped, created?}; throws Error(readable text) when it is not one.
+// `skipped` counts the real devices left out for want of a known NWK address (they must be paired again).
 export function parseOpenBackup(text) {
     let j;
     try { j = JSON.parse(text); }
@@ -37,21 +40,23 @@ export function parseOpenBackup(text) {
     for (const k in network)
         if (network[k] === null) throw new Error(`This is not a coordinator backup: "${k}" is missing or not valid`);
 
-    // A device without a known NWK address cannot be imported: left out. Each IEEE once.
+    // A device without a known NWK address cannot be imported: left out and counted. Each IEEE once.
     const devices = [];
     const seen = new Set();
+    const noNwk = new Set();
     for (const d of Array.isArray(j.devices) ? j.devices : []) {
         const ieee = ieeeOf(d?.ieee_address);
         const nwk = nwkOf(d?.nwk_address);
-        if (!ieee || !nwk || seen.has(ieee)) continue;
-        seen.add(ieee);
-        devices.push({ ieee, nwk, is_child: d.is_child === true });
+        if (!ieee) continue;
+        if (!nwk) noNwk.add(ieee);
+        else if (!seen.has(ieee)) { seen.add(ieee); devices.push({ ieee, nwk, is_child: d.is_child === true }); }
     }
+    const skipped = [...noNwk].filter((i) => !seen.has(i) && !notADevice(i, network.coordinator_ieee)).length;
 
     // herdsman writes internal.date, zigpy internal.creation_time; ISO 8601, UTC when it names no zone.
     const iso = j.metadata?.internal?.date ?? j.metadata?.internal?.creation_time;
     const ms = typeof iso === "string" ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + "Z") : NaN;
-    return { network, devices, ...(ms > 0 ? { created: Math.floor(ms / 1000) } : {}) };
+    return { network, devices, skipped, ...(ms > 0 ? { created: Math.floor(ms / 1000) } : {}) };
 }
 
 // z2m's powerSource text -> the import's word.
@@ -60,14 +65,16 @@ const powerSource = (s) => (/^battery$/i.test(s) ? "battery" : /^mains/i.test(s)
 const clusterList = (a) => (Array.isArray(a) ? a.filter((c) => Number.isInteger(c) && c >= 0 && c <= 0xFFFF) : []);
 
 // z2m's endpoints {"<ep>": {epId, profId, devId, inClusterList, outClusterList}} -> the import's list. The hub takes
-// endpoints 1..240 (the GreenPower proxy endpoint 242 that Hue bulbs list would make it refuse the whole file).
+// endpoints 1..240 (the GreenPower proxy endpoint 242 that Hue bulbs list would make it refuse the whole file), and
+// at most 8 of them per device.
 function endpoints(eps) {
     if (!eps || typeof eps !== "object") return [];
     return Object.entries(eps)
         .map(([k, e]) => tidy({ ep: int(e?.epId ?? Number(k)), profile: int(e?.profId), device_id: int(e?.devId),
                                 in: clusterList(e?.inClusterList), out: clusterList(e?.outClusterList) }))
         .filter((e) => e.ep >= 1 && e.ep <= 240)
-        .sort((a, b) => a.ep - b.ep);
+        .sort((a, b) => a.ep - b.ep)
+        .slice(0, 8);   // the hub refuses the whole file for a device with more
 }
 
 // z2m's database.db: one JSON object per line. -> Map ieee -> {type, manufacturer?, manufacturer_code?, model?,
@@ -127,7 +134,7 @@ export function parseZ2mNames(yamlText) {
 // rather than failing the whole import. NWK strings are 4 lower-case hex digits, so they compare as numbers.
 export function buildImport({ source, backup, details, names }) {
     const devices = backup.devices
-        .filter((b) => b.ieee !== backup.network.coordinator_ieee && !/^(0+|f+)$/.test(b.ieee) && b.nwk >= "0001" && b.nwk <= "fff7")
+        .filter((b) => !notADevice(b.ieee, backup.network.coordinator_ieee) && b.nwk >= "0001" && b.nwk <= "fff7")
         .map((b) => {
             const d = details?.get(b.ieee) || {};
             return tidy({ ieee: b.ieee, nwk: b.nwk, name: names?.get(b.ieee), type: d.type || (b.is_child ? "end_device" : "router"),
@@ -136,3 +143,30 @@ export function buildImport({ source, backup, details, names }) {
         });
     return tidy({ format: "zhac-network-import", version: 1, source, created: backup.created, network: { ...backup.network }, devices });
 }
+
+// How many devices z2m's database.db knows that the import does not carry (the backup does not list them).
+export const notInBackup = (details, devices) => {
+    const have = new Set(devices.map((d) => d.ieee));
+    return details ? [...details.keys()].filter((i) => !have.has(i)).length : 0;
+};
+
+// Said after Check: the devices that will have to be paired again. Counts only.
+export function leftOutHints(skipped, missing) {
+    const hints = [];
+    if (skipped) hints.push(skipped === 1
+        ? "1 entry of the backup has no network address and is left out; that device must be paired again."
+        : `${skipped} entries of the backup have no network address and are left out; those devices must be paired again.`);
+    if (missing) hints.push(missing === 1
+        ? "1 device in database.db is not in the backup; pair it again after the import."
+        : `${missing} devices in database.db are not in the backup; pair them again after the import.`);
+    return hints;
+}
+
+// The hub's preview warnings are codes (zb_import_core.cpp, preview_json); these are what they mean.
+const WARNINGS = {
+    key_seq: "The network key was rotated before; the hub keeps the key counter.",
+    clusters_cut: "Some endpoints list more clusters than the hub can store; the extra clusters are left out.",
+    names_cut: "Some device names are longer than the hub keeps (29 bytes) and are cut.",
+    no_endpoints: "Some devices come without endpoints; the hub interviews them when they next talk to it (a battery device may need a button press).",
+};
+export const warningText = (code) => (Object.hasOwn(WARNINGS, code) ? WARNINGS[code] : String(code));

@@ -3,7 +3,7 @@
 // R2: z2m / ZHA files -> the hub's "zhac-network-import" v1 JSON. Every key here is the fake one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport } from "../src/network_import.js";
+import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, warningText, notInBackup, leftOutHints } from "../src/network_import.js";
 
 const KEY = "000102030405060708090a0b0c0d0e0f";
 
@@ -167,4 +167,67 @@ test("bad_json_throws_readable_error", () => {
     assert.throws(() => parseOpenBackup(backupFile({ channel: "11" })), /channel/);
     // the key never leaks into an error text
     try { parseOpenBackup(backupFile({ pan_id: "zzzz" })); } catch (e) { assert.ok(!e.message.includes(KEY)); }
+});
+
+test("open_backup_counts_rows_left_out", () => {
+    const b = parseOpenBackup(backupFile({ devices: [
+        { nwk_address: "c9e8", ieee_address: "00158d0001234567" },
+        { nwk_address: null, ieee_address: "00158d0000000001" },      // a real device with no NWK: counted
+        { ieee_address: "00158d0000000002" },                         // no NWK key at all: counted
+        { nwk_address: "zz", ieee_address: "00158d0000000003" },      // an NWK that is not hex: counted
+        { nwk_address: null, ieee_address: "00158d0000000001" },      // the same device again: counted once
+        { nwk_address: null, ieee_address: "00158d0001234567" },      // the same device as the first row, which has its NWK: not lost
+        { nwk_address: null, ieee_address: "00124b0012345678" },      // the coordinator
+        { nwk_address: null, ieee_address: "0000000000000000" },      // junk the hub refuses anyway
+        { nwk_address: null, ieee_address: "ffffffffffffffff" },
+        { nwk_address: null, ieee_address: "not an ieee" },
+    ] }));
+    assert.deepEqual(b.devices.map((d) => d.ieee), ["00158d0001234567"]);
+    assert.equal(b.skipped, 3);
+    assert.equal(parseOpenBackup(backupFile()).skipped, 0);
+});
+
+test("database_devices_missing_from_the_backup_are_counted", () => {
+    const backup = parseOpenBackup(backupFile());
+    const details = parseZ2mDatabase(db);   // 3 devices; the backup holds two of them
+    const built = buildImport({ source: "zigbee2mqtt", backup, details });
+    assert.equal(notInBackup(details, built.devices), 1);
+    assert.equal(notInBackup(undefined, built.devices), 0, "ZHA has no database");
+    assert.equal(notInBackup(new Map(), built.devices), 0);
+});
+
+test("left_out_hints_say_how_many", () => {
+    assert.deepEqual(leftOutHints(0, 0), []);
+    assert.deepEqual(leftOutHints(3, 2), [
+        "3 entries of the backup have no network address and are left out; those devices must be paired again.",
+        "2 devices in database.db are not in the backup; pair them again after the import.",
+    ]);
+    assert.deepEqual(leftOutHints(1, 1), [
+        "1 entry of the backup has no network address and is left out; that device must be paired again.",
+        "1 device in database.db is not in the backup; pair it again after the import.",
+    ]);
+    assert.equal(leftOutHints(0, 4).length, 1);
+});
+
+test("endpoints_are_capped_at_eight_after_the_range_filter", () => {
+    const eps = {};
+    for (let i = 1; i <= 10; i++) eps[i] = { epId: i, profId: 260, devId: 1, inClusterList: [6], outClusterList: [] };
+    eps[242] = { epId: 242, profId: 41440, devId: 97, inClusterList: [], outClusterList: [33] };
+    const line = JSON.stringify({ type: "Router", ieeeAddr: "0x00158d0000000001", endpoints: eps });
+    const got = parseZ2mDatabase(line).get("00158d0000000001").endpoints;
+    assert.deepEqual(got.map((e) => e.ep), [1, 2, 3, 4, 5, 6, 7, 8], "242 is filtered first, then the lowest eight stay");
+    // 8 or fewer: untouched
+    const eight = JSON.stringify({ type: "Router", ieeeAddr: "0x00158d0000000001", endpoints: Object.fromEntries([...Array(8)].map((_, i) => [i + 1, { epId: i + 1 }])) });
+    assert.equal(parseZ2mDatabase(eight).get("00158d0000000001").endpoints.length, 8);
+});
+
+test("hub_warning_codes_get_sentences", () => {
+    assert.equal(warningText("key_seq"), "The network key was rotated before; the hub keeps the key counter.");
+    for (const code of ["clusters_cut", "names_cut", "no_endpoints"]) {
+        const t = warningText(code);
+        assert.ok(t.length > 30 && !t.includes("_"), `${code}: a sentence, not the code`);
+        assert.match(t, /\.$/);
+    }
+    assert.equal(warningText("something_new"), "something_new", "an unknown code shows as it is");
+    assert.equal(warningText("constructor"), "constructor", "no hit on Object.prototype");
 });

@@ -22,6 +22,7 @@ import { cleartextCredentials, isTlsUrl, normalizePin, brokerPatch } from "../mq
 import { createBackup, restoreBackup, describeBackup, downloadJson, NOT_IN_BACKUP,
          downloadFullBackup, restoreFullBackup, hubUptime } from "../stores/backup.js";
 import { passwordBytes, waitForRestart, restoreNote } from "../full_backup.js";
+import { NetworkImportCard } from "./NetworkImportCard.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 
@@ -428,6 +429,8 @@ export function SettingsPage() {
 
                 <BackupCard status={d} />
 
+                {kind === "wired" && <NetworkImportCard status={d} />}
+
                 <Card title="OTA">
                     <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
                         Firmware updates live on the dedicated OTA page, which
@@ -564,7 +567,7 @@ function FullBackup() {
     return (
         <>
             <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
-            <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
+            <p id="full-backup" class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
                 <b>Full backup:</b> the whole hub (the Zigbee network with its keys, devices, rules, scripts,
                 settings and sign-in) as one file, encrypted with the password below. Restored on this hub or a
                 new one, the devices keep working without pairing again.

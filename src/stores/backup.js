@@ -143,6 +143,35 @@ export function restoreFullBackup(file, password, onProgress) {
     return uploadRestore(restoreBody(password, file), hubHeaders("application/octet-stream"), onProgress);
 }
 
+// ---------------------------------------------------------------------------
+// Move a network here (network_import.js builds the file): the hub checks it
+// (preview), then stores it and restarts (apply). Its 400/409 {"error"} text is
+// shown as-is. The file holds the network key: never logged, never displayed.
+// ---------------------------------------------------------------------------
+const IMPORT_MAX_BYTES = 64 * 1024;   // the hub's cap
+
+function importBody(obj) {
+    const body = JSON.stringify(obj);
+    if (new Blob([body]).size > IMPORT_MAX_BYTES) throw new Error("This network is too big for the hub's import (64 KiB)");
+    return body;
+}
+
+export async function previewNetworkImport(imp) {
+    return (await postHub("/api/network/import/preview", "application/json", importBody(imp))).json();
+}
+
+// Resolves once the hub accepted the import (202); it restarts right after.
+export async function applyNetworkImport(imp) {
+    await postHub("/api/network/import/apply", "application/json", importBody({ confirm: "IMPORT", import: imp }));
+}
+
+// This hub's own network as the open coordinator backup (zigpy format; z2m and ZHA read it). It holds the network key.
+export async function downloadNetworkBackup(hostname) {
+    const r = await fetch("/api/network/backup?confirm=1", { headers: hubHeaders("application/json"), cache: "no-store" });
+    if (!r.ok) throw new Error(fullBackupError(await r.json().catch(() => null), r.status));
+    saveBlob(await r.blob(), `zhac-network-backup-${hostname || "hub"}-${new Date().toISOString().slice(0, 10)}.json`);
+}
+
 // The hub's uptime in seconds from the public /api/status; null while it does not answer.
 export async function hubUptime() {
     try {

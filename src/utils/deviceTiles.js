@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// What a device tile on the Devices page shows: up to four rows picked from the device's exposes, and the
+// Table | Tiles preference. Presentation only -- the hub says what a device has and what it reported, this
+// picks and names. No DOM, no store; pages/Devices.jsx reads the rows' values from the device's attrs.
+//
+// Row order: writable on/off states, lights (state + brightness as one), read-only numbers with a unit,
+// read-only binaries, the last button action. A read-only row waits for the device's first report (the
+// States tab does the same: reported attrs, plus writable ones that have not reported yet).
+import { lightChannels } from "../light.js";
+import { gangLabel } from "../timer.js";
+
+const ACCESS_STATE = 0x01, ACCESS_SET = 0x02;
+const STATUS_LINE = new Set(["battery", "linkquality"]);   // the tile's status line shows these
+const VIEW_KEY = "zhac.devices.view";
+
+// "water_leak" -> "Water leak". The device page lists raw keys, so there is no helper to share.
+const humanise = (k) => { const s = k.replace(/_/g, " "); return s[0].toUpperCase() + s.slice(1); };
+const writable = (e) => (e.access & ACCESS_SET) !== 0;
+
+// -> {rows: [{kind: "toggle"|"light"|"value"|"binary"|"action", key, label, unit?, min?, max?, writable}], more}
+// A light row also has `levelKey` (its brightness key); `key` is its state key. `more` = rows cut by `max`.
+export function tileRows(exposes, attrs, max = 4) {
+    // The hub lists exposes flat ({name, type, access, ...}); a z2m composite (light, switch: `features`, with an
+    // endpoint-suffixed `property` such as state_l1) is flattened to the same.
+    const list = (exposes || []).flatMap((e) => (Array.isArray(e?.features) ? e.features : [e]))
+        .filter((e) => e && typeof (e.property || e.name) === "string")
+        .map((e) => ({ ...e, name: e.property || e.name }))
+        .filter((e) => (e.access & ACCESS_STATE) && !STATUS_LINE.has(e.name) && e.category !== "config" && e.category !== "diagnostic");
+    const lights = lightChannels(list).filter((c) => c.keys.state && c.keys.brightness);
+    const owned = new Set(lights.flatMap((c) => [c.keys.state, c.keys.brightness]));
+    const rest = list.filter((e) => !owned.has(e.name));
+    const row = (kind, e, extra) => ({ kind, key: e.name, label: (typeof e.label === "string" && e.label) || humanise(e.name), writable: false, ...extra });
+    const seen = rest.filter((e) => !writable(e) && attrs?.[e.name] != null);
+    const rows = [
+        ...rest.filter((e) => e.type === "binary" && writable(e) && /^state(_|$)/.test(e.name))
+            .map((e) => row("toggle", e, { writable: true, ...(e.name === "state" ? {} : { label: gangLabel(e.name) }) })),
+        ...lights.map((c) => ({ kind: "light", key: c.keys.state, levelKey: c.keys.brightness, label: c.title, min: 0, max: c.bri.max, writable: true })),
+        ...seen.filter((e) => e.type === "numeric" && e.unit).map((e) => row("value", e, { unit: e.unit })),
+        ...seen.filter((e) => e.type === "binary").map((e) => row("binary", e)),
+        ...seen.filter((e) => e.name === "action").map((e) => row("action", e)),
+    ];
+    return { rows: rows.slice(0, max), more: Math.max(0, rows.length - max) };
+}
+
+// Storage may be null (no window) or throw (private mode, disabled storage): the answer is then the default.
+export function viewPref(storage) {
+    try { return storage?.getItem(VIEW_KEY) === "tiles" ? "tiles" : "table"; } catch { return "table"; }
+}
+
+export function setViewPref(storage, v) {
+    try { storage?.setItem(VIEW_KEY, v === "tiles" ? "tiles" : "table"); } catch { /* the choice lasts until reload */ }
+}

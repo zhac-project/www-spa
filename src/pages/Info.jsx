@@ -1,18 +1,20 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Info page — three cards (the chip, Resources, Help). Repaints on status.tick push
+// Info page — the chip, Resources, Last crash (while a core dump is stored) and Help cards. Repaints on status.tick push
 // events from `stores/status.js`. One mount-time refresh seeds the view
 // after a fresh navigation; we used to also poll every 5 s as a
 // "safety net" but that doubled the load on httpd and made the Info-page
 // 11/12 flip race observable. Trust the push stream — `wireBootstrap`
 // already re-fetches `status` on every WS reconnect.
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { status, bootstrapStatus, hubKind, chipName } from "../stores/status.js";
-import { call } from "../ws/client.js";
-import { withToast } from "../stores/ui.js";
+import { call, onOpen } from "../ws/client.js";
+import { withToast, SUCCESS } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { fmtUptime, fmtBytes } from "../utils.js";
+import { crashRows } from "../crash.js";
+import { downloadCoredump } from "../stores/backup.js";
 import { LINKS } from "../links.js";
 
 // Same state names the WS `remote.status` command reports (see
@@ -70,6 +72,31 @@ function KV({ rows }) {
 // "Find my hub": the hub beeps and blinks its LED for a few seconds (WS `hub.identify`, offered by status.identify).
 // The hub's own error text ("muted", "no speaker or status LED on this board") shows in the toast.
 const identify = () => withToast(() => call("hub.identify"), "Identify sent", "Identify failed");
+
+// The core dump the hub keeps after a crash (WS `system.crash.get` / `.clear`, REST download): shown while one is stored.
+// The hub cannot decode a RISC-V dump itself, so the card sends the owner to the .elf of the same firmware.
+function CrashCard() {
+    const [crash, setCrash] = useState(null);
+    const load = () => call("system.crash.get").then((r) => setCrash(r && r.present ? r : null), () => {});   // an older hub has no such command
+    useEffect(() => onOpen(load), []);   // and again after each reconnect
+    if (!crash) return null;
+    const clear = async () => {
+        if (!confirm("Clear the crash dump from the hub?\n\nThis cannot be undone. Download it first if you want to decode it.")) return;
+        if (await withToast(() => call("system.crash.clear"), "Crash dump cleared", "Clear failed") === SUCCESS) load();
+    };
+    return (
+        <Card title="Last crash">
+            <KV rows={crashRows(crash).map(([k, v]) => [k, k === "When" && crash.fresh ? <Badge kind="err">{v}</Badge> : v])} />
+            <p class="field-hint">Decode it with the .elf of the same firmware:{" "}
+                <code class="mono">esp-coredump info_corefile -c &lt;file&gt; zhac-wired-core.elf</code></p>
+            <div class="btn-strip">
+                <button type="button" class="secondary small"
+                        onClick={() => withToast(() => downloadCoredump(crash.id), null, "Download failed")}>Download core dump</button>
+                <button type="button" class="danger small" onClick={clear}>Clear</button>
+            </div>
+        </Card>
+    );
+}
 
 export function InfoPage() {
     useEffect(() => { bootstrapStatus().catch(() => {}); }, []);
@@ -136,6 +163,7 @@ export function InfoPage() {
                         <Card title="Resources"><KV rows={memRows(d)} /></Card>
                     </>
                 ) : null}
+                <CrashCard />
                 <Card title="Help">
                     <ul class="help-links">
                         <li><a href={LINKS.firstSteps} target="_blank" rel="noopener">First 20 minutes</a> — pair a device, write a rule</li>

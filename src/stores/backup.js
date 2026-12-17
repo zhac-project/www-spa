@@ -166,6 +166,13 @@ export async function downloadNetworkBackup(hostname) {
     saveBlob(await r.blob(), `zhac-network-backup-${hostname || "hub"}-${new Date().toISOString().slice(0, 10)}.json`);
 }
 
+// The hub's last core dump (Info › Last crash) as a file named for the crash `id`; the hub answers 404 {"error":"no_dump"} when none is stored.
+export async function downloadCoredump(id) {
+    const r = await fetch("/api/system/coredump", { headers: hubHeaders("application/octet-stream"), cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 404 ? "no crash dump is stored on the hub" : fullBackupError(await r.json().catch(() => null), r.status));
+    saveBlob(await r.blob(), `zhac-coredump-${id}.elf`);
+}
+
 // The hub's uptime in seconds from the public /api/status; null while it does not answer.
 export async function hubUptime() {
     try {

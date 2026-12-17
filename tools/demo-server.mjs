@@ -22,6 +22,8 @@
 //   DEMO_JOIN=none npm run demo        # "Add a device": nothing joins (the two-minute timeout path)
 //   DEMO_DOOR_OPEN=1 npm run demo      # Safety: the front door is open, so a profile with it arms only when forced
 //   DEMO_ALARM_TRIP=1 npm run demo     # Safety: 5 s after an arm a sensor of that profile goes off (trigger delay, alarm)
+//   DEMO_CRASH=older npm run demo      # Info: the stored crash is from an earlier boot (default: from this boot)
+//   DEMO_CRASH=none npm run demo       # Info: no crash dump stored, so no Last crash card
 //
 // Payload shapes mirror zhac-wired-core's real replies (ws_bridge.cpp,
 // api_status.cpp): same keys, same units, floats already divided by 100.
@@ -230,6 +232,11 @@ function linkThresholds(v) {
     }
     return next;
 }
+
+// The core dump the hub holds (system.crash.get / .clear, GET /api/system/coredump); the demo's bytes are text, not a real ELF dump.
+const CRASH_DUMP = Buffer.from("ZHAC demo core dump, not a real one\n");
+let crash = process.env.DEMO_CRASH === "none" ? null
+    : { id: "3fa9c1d2", fresh: process.env.DEMO_CRASH !== "older", task: "TaskZigbee", pc: "0x4200a1b6", cause: "Load access fault", elf: "5e3a9b07c1" };
 
 const GROUPS = { groups: [{ id: 1, name: "living_room", members: DEVICES.slice(1, 3).map((d) => d.ieee) }] };
 let permitUntil = 0;
@@ -531,6 +538,8 @@ const COMMANDS = {
     "logs.get": logs,
     "diagnostics.unhandled.get": () => ({ entries: [] }),
     "system.storage_reset": () => ({}),
+    "system.crash.get": () => crash ? { present: true, ...crash, size: CRASH_DUMP.length } : { present: false },
+    "system.crash.clear": () => { crash = null; return { ok: true }; },
     // The hub's answer: the beeps (a muted speaker plays none) and the LED blink; the demo board has both.
     "hub.identify": () => ({ sound: !SOUND.muted, led: true }),
     // Judges nothing: the hub does that. An empty code gets its error text, any other the IEEE it was given (or one).
@@ -653,6 +662,12 @@ const server = createServer(async (req, res) => {
         return json(200, { ok: true, token: "0123456789abcdef0123456789abcdef" });
     }
     if (url.pathname === "/api/devices") return json(200, DEVICES.map(row));
+    if (url.pathname === "/api/system/coredump") {
+        if (!crash) return json(404, { error: "no_dump" });
+        res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store",
+                             "Content-Disposition": `attachment; filename="zhac-coredump-${crash.id}.elf"` });
+        return res.end(CRASH_DUMP);
+    }
     if (url.pathname.startsWith("/api/scripts/") && req.method === "POST") {
         let body = ""; for await (const c of req) body += c;
         SCRIPTS[decodeURIComponent(url.pathname.slice(13))] = body;

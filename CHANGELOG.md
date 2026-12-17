@@ -18,7 +18,8 @@ across the ZHAC platform.
   device addresses (deCONZ's no devices at all), and an ember or ezsp backup writes its addresses the other way round,
   which only `database.db` settles, so such a backup is refused without it. With a Z-Stack adapter it is optional: with
   it the hub knows each device's model and endpoints at once, and devices only `database.db` knows come along too;
-  without it the hub identifies each device when it next sends something (a battery device may need a button press).
+  without it the hub identifies each device when it next sends something; if one stays unidentified, wake it and
+  press **Re-interview** on its page.
   "Check" reads the files in the browser and asks the hub for a preview: channel, PAN, extended PAN, the coordinator,
   how many routers and end devices (and how many with endpoints), what the hub replaces, the hub's warnings in plain
   words, and how many devices are left out and why (no known network address, or one another device has). A

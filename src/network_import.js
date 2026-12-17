@@ -211,6 +211,6 @@ export function importJson(imp) {
 const WARNINGS = {
     clusters_cut: "Some endpoints list more clusters than the hub can store; the extra clusters are left out.",
     names_cut: "Some device names are longer than the hub keeps (29 bytes) and are cut.",
-    no_endpoints: "Some devices come without endpoints; the hub identifies them when they next send something (a battery device may need a button press).",
+    no_endpoints: "Some devices come without endpoints; the hub identifies them when they next send something. If one stays unidentified, wake it and press Re-interview on its page.",
 };
 export const warningText = (code) => (Object.hasOwn(WARNINGS, code) ? WARNINGS[code] : String(code));

@@ -409,6 +409,8 @@ test("too_large_import_says_the_limit_and_the_way_out", () => {
 test("hub_warning_codes_get_sentences", () => {
     assert.equal(warningText("key_seq"), "key_seq", "gone: the hub refuses such a file now (key_seq_unsupported)");
     assert.match(warningText("no_endpoints"), /identifies them when they next send something/);
+    assert.match(warningText("no_endpoints"), /wake it and press Re-interview on its page/);
+    assert.doesNotMatch(warningText("no_endpoints"), /button/, "no 'press its button': Re-interview is the way");
     for (const code of ["clusters_cut", "names_cut", "no_endpoints"]) {
         const t = warningText(code);
         assert.ok(t.length > 30 && !t.includes("_"), `${code}: a sentence, not the code`);

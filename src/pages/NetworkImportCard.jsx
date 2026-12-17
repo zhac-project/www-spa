@@ -95,8 +95,8 @@ export function NetworkImportCard({ status }) {
                             <input type="file" accept=".yaml,.yml,text/yaml" onChange={pick("names")} /></label>
                         <p class="field-hint">
                             Both are in Zigbee2MQTT's data folder. With database.db the hub learns each device's model and
-                            endpoints at once; without it the hub identifies each device when it next sends something (a
-                            battery device may need a button press).
+                            endpoints at once; without it the hub identifies each device when it next sends something. If one
+                            stays unidentified, wake it and press Re-interview on its page.
                         </p>
                     </>
                 )}

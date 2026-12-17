@@ -16,7 +16,7 @@ export const passwordBytes = (password) => new TextEncoder().encode(password).le
 const ERRORS = {
     password_length:   "The password must be 8 to 63 bytes",
     busy:              "The hub's storage kept changing; try again in a moment",
-    no_memory:         "The hub has not enough free memory right now; try again",
+    no_memory:         "The hub has not enough free memory right now: restart the hub, then try again",
     partition_missing: "This hub's partition table lacks a storage partition",
     not_a_backup:      "That file is not a ZHAC full backup",
     wrong_password:    "Wrong password for this backup",
@@ -31,7 +31,7 @@ const ERRORS = {
     crypto:            "The hub could not run the encryption",
     // the network import and export (zb_import.cpp)
     restarting:          "The hub is restarting onto an imported network: wait a minute, then reload this page",
-    zigbee_not_running:  "Zigbee is not running on the hub right now: wait until it has started (or restart the hub), then try again",
+    zigbee_not_running:  "Zigbee is not running on the hub right now: restart the hub, then try again",
     confirm_required:    "The hub asked to confirm the download: reload this page and try again",
     key_seq_unsupported: "This network's key was changed after it was made (key sequence above 0), and the hub cannot take over such a network yet: pair the devices to this hub instead",
 };

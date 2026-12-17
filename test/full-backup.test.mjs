@@ -36,7 +36,11 @@ test("fullBackupError: the network import's codes in words", () => {
         const t = fullBackupError({ error: code }, 409);
         assert.ok(t.length > 30 && !t.includes("_"), `${code}: words, not the code`);
     }
+    assert.match(fullBackupError({ error: "key_seq_unsupported" }, 400), /cannot take over such a network yet/);
     assert.match(fullBackupError({ error: "key_seq_unsupported" }, 400), /pair the devices/, "says the way out");
+    // the controller's ruling: both suggest a restart of the hub
+    assert.match(fullBackupError({ error: "zigbee_not_running" }, 409), /^Zigbee is not running.*: restart the hub/);
+    assert.match(fullBackupError({ error: "no_memory" }, 503), /: restart the hub, then try again$/);
 });
 
 test("fullBackupName: the hub's file name, or a plain one", () => {

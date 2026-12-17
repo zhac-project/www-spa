@@ -25,9 +25,10 @@ across the ZHAC platform.
   `database.db` from another network is refused. The network key is read and sent, never shown. Importing asks for a
   full backup first (a link to the Full backup section) and for the old coordinator to be switched off, then for the
   word IMPORT typed; "Import and restart" sends it and waits for the hub to come back, as after a restore. The hub's
-  refusals read as sentences: no recent full backup, a firmware update still in its trial, Zigbee not running, an
-  import already restarting the hub, a network whose key was changed (not supported yet). A file over the hub's
-  256 KiB is refused in the browser, with the way out for a Z-Stack backup: check it again without `database.db`.
+  refusals read as sentences: no recent full backup, a firmware update still in its trial, Zigbee not running or too
+  little free memory (both: restart the hub), an import already restarting the hub, a network whose key was changed
+  (the hub cannot take it over yet). A file over the hub's 256 KiB is refused in the browser, with the way out for a
+  Z-Stack backup: check it again without `database.db`.
 - **Same card: "Download network backup (open format)"**: this hub's network (key, PAN, channel, frame counter,
   device addresses) in the open coordinator backup format that zigpy (ZHA) and Zigbee2MQTT use; not tested with them
   yet. The file holds the network key; the button says to keep it private. Parsing and shaping are in

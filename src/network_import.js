@@ -10,15 +10,16 @@ const str = (v) => (typeof v === "string" && v ? v : undefined);
 // Drops the keys that have no value (the hub reads an absent key as "unknown").
 const tidy = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
 
-// `n` lower-case hex digits, most significant first, from "0x…", "AB:CD…" or plain hex; null if it is not that.
-function hex(s, n) {
+// `n` lower-case hex digits, most significant first, from "0x…", "AB:CD…" or plain hex; with `pad`, 1 to `n` digits
+// left-padded to `n` (herdsman writes the PAN id and NWK addresses unpadded: "a62"). null if it is not that.
+function hex(s, n, pad = false) {
     const h = typeof s === "string" ? s.trim().toLowerCase().replace(/^0x/, "").replace(/:/g, "") : "";
-    return h.length === n && /^[0-9a-f]+$/.test(h) ? h : null;
+    return /^[0-9a-f]+$/.test(h) && (pad ? h.length <= n : h.length === n) ? h.padStart(n, "0") : null;
 }
 const ieeeOf = (s) => hex(s, 16);
 // What is not a device: the coordinator itself, and IEEE 0 / all F (the hub refuses both).
 const notADevice = (ieee, coordinator) => ieee === coordinator || /^(0+|f+)$/.test(ieee);
-const nwkOf = (v) => hex(typeof v === "number" && v >= 0 ? v.toString(16).padStart(4, "0") : v, 4);
+const nwkOf = (v) => hex(Number.isInteger(v) && v >= 0 ? v.toString(16) : v, 4, true);
 
 // The open coordinator backup (zigpy's format): z2m's coordinator_backup.json, and what ZHA's "Download backup" saves.
 // -> {network, devices: [{ieee, nwk, is_child}], skipped, created?}; throws Error(readable text) when it is not one.
@@ -30,7 +31,7 @@ export function parseOpenBackup(text) {
     const nk = j?.network_key;
     const network = {
         coordinator_ieee: ieeeOf(j?.coordinator_ieee),
-        pan_id: hex(j?.pan_id, 4),
+        pan_id: hex(j?.pan_id, 4, true),
         extended_pan_id: hex(j?.extended_pan_id, 16),
         channel: int(j?.channel),
         network_key: hex(nk?.key, 32),

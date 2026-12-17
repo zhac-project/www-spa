@@ -50,6 +50,26 @@ test("open_backup_parses_network_and_devices", () => {
     assert.deepEqual(odd.devices.map((d) => d.nwk), ["0003"], "a device without a known NWK is left out");
 });
 
+test("unpadded_pan_and_nwk_are_padded", () => {
+    // herdsman writes panId.toString(16) and networkAddress.toString(16): no leading zeros
+    const b = parseOpenBackup(backupFile({ pan_id: "a62", devices: [
+        { nwk_address: "1b3", ieee_address: "00158d0001234567" },
+        { nwk_address: "7", ieee_address: "00158d0000aaaa01" },
+    ] }));
+    assert.equal(b.network.pan_id, "0a62");
+    assert.deepEqual(b.devices.map((d) => d.nwk), ["01b3", "0007"]);
+    assert.equal(parseOpenBackup(backupFile({ pan_id: "0x1B3" })).network.pan_id, "01b3");
+    // still refused: empty, more than 4 digits, not hex
+    for (const pan_id of ["", "0x", " ", "12345", "a6g"])
+        assert.throws(() => parseOpenBackup(backupFile({ pan_id })), /pan_id/, JSON.stringify(pan_id));
+    const bad = parseOpenBackup(backupFile({ devices: [
+        { nwk_address: "", ieee_address: "00158d0000000001" },
+        { nwk_address: "1b3c5", ieee_address: "00158d0000000002" },
+        { nwk_address: "1g3", ieee_address: "00158d0000000003" },
+    ] }));
+    assert.ok(bad.devices.every((d) => d.nwk === null), "none of them is an address");
+});
+
 test("database_db_tolerates_partial_lines", () => {
     const m = parseZ2mDatabase(db);
     assert.deepEqual([...m.keys()], ["00158d0001234567", "00158d0000aaaa01", "00158d0000bbbb02"],

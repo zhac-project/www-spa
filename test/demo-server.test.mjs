@@ -74,3 +74,13 @@ test("/api/sound lists the 16 built-ins and takes a volume and mute as the hub d
     assert.equal((await rest("POST", "/api/sound/play", { name: "beep" })).body.ok, true);
     assert.equal((await rest("POST", "/api/sound/stop")).body.ok, true);
 });
+
+test("the demo hub answers hub.identify and zigbee.install_code.add, and its status offers Identify", async () => {
+    assert.equal((await call("status.get")).data.identify, true);
+    const id = await call("hub.identify");
+    assert.deepEqual([id.ok, typeof id.data.sound, typeof id.data.led], [true, "boolean", "boolean"]);
+    const ic = await call("zigbee.install_code.add", { code: "83FED3407A939723A5C639B26916D505C3B5", ieee: "0x00124B0001020304" });
+    assert.deepEqual([ic.ok, ic.data.ieee, ic.data.bytes, ic.data.crc_fixed], [true, "0x00124B0001020304", 18, false]);
+    const none = await call("zigbee.install_code.add", { code: "  " });
+    assert.deepEqual([none.ok, none.err], [false, "install code: code required"]);
+});

@@ -8,6 +8,8 @@
 // already re-fetches `status` on every WS reconnect.
 import { useEffect } from "preact/hooks";
 import { status, bootstrapStatus, hubKind, chipName } from "../stores/status.js";
+import { call } from "../ws/client.js";
+import { withToast } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { fmtUptime, fmtBytes } from "../utils.js";
@@ -65,6 +67,10 @@ function KV({ rows }) {
     );
 }
 
+// "Find my hub": the hub beeps and blinks its LED for a few seconds (WS `hub.identify`, offered by status.identify).
+// The hub's own error text ("muted", "no speaker or status LED on this board") shows in the toast.
+const identify = () => withToast(() => call("hub.identify"), "Identify sent", "Identify failed");
+
 export function InfoPage() {
     useEffect(() => { bootstrapStatus().catch(() => {}); }, []);
 
@@ -118,7 +124,15 @@ export function InfoPage() {
             <div class="cards">
                 {kind ? (
                     <>
-                        <Card title={chipName(d)}><KV rows={oneRows} /></Card>
+                        <Card title={chipName(d)}>
+                            <KV rows={oneRows} />
+                            {d.identify && (
+                                <div class="btn-strip">
+                                    <button type="button" class="secondary small" onClick={identify}
+                                            title="The hub beeps and blinks its LED, so you can find it">Identify</button>
+                                </div>
+                            )}
+                        </Card>
                         <Card title="Resources"><KV rows={memRows(d)} /></Card>
                     </>
                 ) : null}

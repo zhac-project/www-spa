@@ -216,7 +216,7 @@ function status() {
         ...(demoClockSet ? { local_time: new Date().toLocaleString("sv-SE").slice(0, 16) } : {}),
         metrics_mqtt_enabled: demoMetricsMqtt, metrics_mqtt_interval_s: demoMetricsSecs,
         ...(process.env.DEMO_NTP_DHCP && demoNtpServer === "pool.ntp.org" ? { ntp_dhcp_server: "192.168.1.1" } : {}),
-        ota: true, fw: "v2026091801",
+        ota: true, fw: "v2026091801", identify: true,
         ...(process.env.DEMO_STORAGE_ERROR ? { storage_error: true } : {}),
         ota_state: process.env.DEMO_OTA_PENDING ? "pending" : "verified",
         ...(process.env.DEMO_OTA_ROLLBACK ? { ota_rollback_reason: "Zigbee radio not ready (it was before the update)" } : {}),
@@ -468,6 +468,13 @@ const COMMANDS = {
     "logs.get": logs,
     "diagnostics.unhandled.get": () => ({ entries: [] }),
     "system.storage_reset": () => ({}),
+    // The hub's answer: the beeps (a muted speaker plays none) and the LED blink; the demo board has both.
+    "hub.identify": () => ({ sound: !SOUND.muted, led: true }),
+    // Judges nothing: the hub does that. An empty code gets its error text, any other the IEEE it was given (or one).
+    "zigbee.install_code.add": (a) => {
+        if (!String(a.code ?? "").trim()) throw new Error("install code: code required");
+        return { ieee: a.ieee || "0x00124B0001020304", bytes: 18, crc_fixed: !!a.fix_crc };
+    },
     "zigbee.permit_join": (a, push) => {
         permitUntil = Date.now() + (a.duration | 0) * 1000;
         // A device joins 6 s after pairing opens and finishes its interview 5 s

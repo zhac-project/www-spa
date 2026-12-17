@@ -10,6 +10,17 @@ across the ZHAC platform.
 
 ### Added
 
+- **Map: a Live view, a weak-link badge, a Link card and Weak-link flags** (needs the matching zhac-wired-core; not tested on
+  hardware yet). On the Map tab, **Scan | Live** picks the source: **Live** draws what the hub already hears from its own tables
+  and the frames it received, sends nothing on the air and needs no scan; **Refresh** asks again. A link's tooltip reads
+  "LQI 82 · -78 dBm · heard 14 s ago", and a device the hub reaches through a router says "via <name>" in its tooltip, its
+  details and the by-parent list (it is not drawn as a link). A device with something weak shows a **weak link** badge beside
+  its LQI in the device list; hover it for the reasons (weak signal, route keeps changing, commands often fail, rejoins
+  often). The device page has a **Link** card on the Info tab: signal, when it was last heard, the last hop (the hub or a
+  named router), the last 24 hours of deliveries ("3 failed of 40 deliveries"), route changes and rejoins, and a badge for each
+  flag. **Settings, Weak-link flags** holds the five limits (0 turns a flag off); only the numbers you change are sent, and the
+  hub's refusal of a number is shown as it comes. The page decides nothing: the hub raises the flags. The demo hub
+  (`npm run demo`) answers all of this, and its Map tab now has a scan too.
 - **Devices: an Install code panel** (needs the matching zhac-wired-core; not tested on hardware yet): the **Install
   code** button on the toolbar opens a panel for a device that joins only with the install code printed on it. Paste
   the code (hex with its CRC) or the text of its QR code; the IEEE address field is needed only when the text has none.

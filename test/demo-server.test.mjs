@@ -84,3 +84,47 @@ test("the demo hub answers hub.identify and zigbee.install_code.add, and its sta
     const none = await call("zigbee.install_code.add", { code: "  " });
     assert.deepEqual([none.ok, none.err], [false, "install code: code required"]);
 });
+
+// R8: the shapes of zhac-wired-core's net.map.passive, device.get `link`, the list's `weak` and status.link_thresholds
+test("the demo hub's passive map: nothing sent, a routed device carries via and is no edge", async () => {
+    const { ok, data: m } = await call("net.map.passive");
+    assert.equal(ok, true);
+    assert.deepEqual([m.duration_ms, m.truncated, m.nodes[0].type], [0, false, "coordinator"]);
+    const ids = new Set(m.nodes.map((n) => n.ieee));
+    const routed = m.nodes.filter((n) => n.via);
+    assert.ok(routed.length >= 2 && routed.every((n) => ids.has(n.via) && m.nodes.find((r) => r.ieee === n.via).type === "router"));
+    assert.ok(m.links.every((l) => l.src === m.nodes[0].ieee && !routed.some((n) => n.ieee === l.dst)), "no link for a routed device");
+    assert.ok(m.links.length > 0 && m.links.every((l) => Number.isInteger(l.rssi) && Number.isInteger(l.age_s) && Number.isInteger(l.lqi)));
+    assert.ok(m.not_seen.length >= 1 && m.not_seen.every((n) => !ids.has(n.ieee)));
+    const scan = (await call("net.map.get")).data;
+    assert.deepEqual([scan.scanning, scan.map], [false, null], "no scan yet: the active map stays separate");
+});
+
+test("the demo hub's device.get has link, the list has weak only on a weak row, status has link_thresholds", async () => {
+    const list = (await call("device.list")).data;
+    const weak = list.filter((r) => r.weak);
+    assert.deepEqual(weak.map((r) => r.name).sort(), ["bath_floor", "garage_sensor", "study_radiator"]);
+    assert.ok(weak.every((r) => r.weak.length > 0), "a row with nothing weak has no `weak` key at all");
+    const g = (await call("device.get", { ieee: "0xA4C138C7E1A25B3D" })).data.link;   // garage_sensor
+    assert.deepEqual(g.weak, ["lqi", "failures"]);
+    assert.deepEqual([g.direct, g.failed, g.deliveries], [false, 9, 38]);
+    assert.ok(g.last_hop > 0 && Number.isInteger(g.rssi) && Number.isInteger(g.heard_s));
+    const lamp = (await call("device.get", { ieee: "0x000B57FFFE8C4D21" })).data.link;
+    assert.deepEqual([lamp.direct, lamp.last_hop, lamp.weak], [true, 0, []]);
+    assert.equal((await call("device.get", { ieee: "0x025A484143414C00" })).data.link, undefined, "the hub's own device has none");
+    assert.deepEqual((await call("status.get")).data.link_thresholds, { lqi: 80, rssi: -85, route_changes: 12, fail_pct: 20, rejoins: 3 });
+});
+
+test("settings.set takes link_thresholds as the hub does: all or nothing, ranges, no unknown key", async () => {
+    const lt = async () => (await call("status.get")).data.link_thresholds;
+    assert.equal((await call("settings.set", { link_thresholds: { lqi: 70 } })).ok, true);
+    assert.equal((await lt()).lqi, 70);
+    for (const bad of [{ lqi: 256 }, { lqi: 80.5 }, { lqi: "80" }, { rssi: -20 }, { rssi: -120 }, { fail_pct: 101 }, { nope: 1 }, { rejoins: 3, lqi: -1 }]) {
+        const r = await call("settings.set", { link_thresholds: bad });
+        assert.deepEqual([r.ok, r.err], [false, "bad settings"], JSON.stringify(bad));
+    }
+    assert.deepEqual(await lt(), { lqi: 70, rssi: -85, route_changes: 12, fail_pct: 20, rejoins: 3 }, "a refusal changes nothing");
+    assert.equal((await call("settings.set", { link_thresholds: { rssi: 0, rejoins: 0 } })).ok, true, "0 turns a flag off");
+    assert.deepEqual(await lt(), { lqi: 70, rssi: 0, route_changes: 12, fail_pct: 20, rejoins: 0 });
+    await call("settings.set", { link_thresholds: { lqi: 80, rssi: -85, rejoins: 3 } });
+});

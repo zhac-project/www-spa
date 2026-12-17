@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pure helpers for the Map tab (spec 2026-10-12 §5): link merging, the
 // by-parent tree, the force layout. No DOM, no WS: tested with node --test.
+import { ageText } from "./linkFlags.js";
 
 export const LQI_GOOD = 150;
 export const LQI_FAIR = 80;
@@ -13,8 +14,20 @@ export function lqiBand(lqi) {
     return "poor";
 }
 
+// "LQI 82 · -78 dBm · heard 14 s ago" for one link row. The scan sends only lqi; the passive map (Live) adds rssi (dBm, from the
+// hub's neighbour table) and age_s (seconds since the device was last heard) where it has them.
+export function linkTitle(l) {
+    return [l.lqi != null && `LQI ${l.lqi}`, l.rssi != null && `${l.rssi} dBm`, l.age_s != null && `heard ${ageText(l.age_s)}`]
+        .filter(Boolean).join(" · ");
+}
+
 export function displayName(n) {
     return n.name || n.model || "…" + String(n.ieee).slice(-8);
+}
+
+// `via` (the passive map): the node id of the next hop the hub routes to a device through, shown as a name. Never an edge.
+export function viaName(n, byId) {
+    return n.via ? displayName(byId.get(n.via) || { ieee: n.via }) : null;
 }
 
 const RANK = { coordinator: 0, router: 1, unknown: 2, end_device: 3 };
@@ -31,8 +44,8 @@ export function mergeLinks(map) {
         const [x, y] = l.src < l.dst ? [l.src, l.dst] : [l.dst, l.src];
         const key = x + "|" + y;
         let p = pairs.get(key);
-        if (!p) { p = { x, y, xy: null, yx: null, parent: null }; pairs.set(key, p); }
-        if (l.src === x) p.xy = l.lqi; else p.yx = l.lqi;
+        if (!p) { p = { x, y, xy: null, yx: null, xyl: null, yxl: null, parent: null }; pairs.set(key, p); }
+        if (l.src === x) { p.xy = l.lqi; p.xyl = l; } else { p.yx = l.lqi; p.yxl = l; }
         if (l.rel === "child") p.parent = l.src;
         else if (l.rel === "parent") p.parent = l.dst;
     }
@@ -44,7 +57,9 @@ export function mergeLinks(map) {
         const ba = a === p.x ? p.yx : p.xy;
         const both = ab != null && ba != null;
         const worst = both ? Math.min(ab, ba) : (ab ?? ba);
-        return { a, b, ab, ba, tree: p.parent != null, band: lqiBand(worst), label: both ? `${ab} / ${ba}` : worst == null ? "—" : String(worst) };
+        const [la, lb] = a === p.x ? [p.xyl, p.yxl] : [p.yxl, p.xyl];
+        const title = [la, lb].filter(Boolean).map(linkTitle).filter(Boolean).join(" / ");
+        return { a, b, ab, ba, tree: p.parent != null, band: lqiBand(worst), label: both ? `${ab} / ${ba}` : worst == null ? "—" : String(worst), title };
     });
 }
 
@@ -56,9 +71,10 @@ export function buildTree(map) {
     const coord = nodes.find((n) => n.type === "coordinator");
     if (!coord) return null;
     const edges = mergeLinks(map);
+    const byId = new Map(nodes.map((n) => [n.ieee, n]));
     const item = new Map(nodes.map((n) => [n.ieee, {
         ieee: n.ieee, name: n.name, model: n.model, type: n.type, failed: n.failed, known: n.known,
-        lqi: null, children: [],
+        via: viaName(n, byId), lqi: null, children: [],
     }]));
     const parentOf = new Map();
     for (const e of edges) if (e.tree && !parentOf.has(e.b)) parentOf.set(e.b, { p: e.a, lqi: e.ab ?? e.ba });
@@ -169,4 +185,9 @@ const SCAN_ERRORS = {
 
 export function scanErrorText(code) {
     return SCAN_ERRORS[code] || `Scan failed: ${code}`;
+}
+
+// net.map.passive answers not_ready and oom as the scan does.
+export function liveErrorText(code) {
+    return SCAN_ERRORS[code] || `Live view failed: ${code}`;
 }

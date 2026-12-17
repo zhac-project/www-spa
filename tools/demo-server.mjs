@@ -137,7 +137,7 @@ const DEVICES = [
     // No definition, only the generic support, and two gaps (device.get: support "generic_partial"): the badge, the gap lines
     // and "Copy device report" on its Info tab.
     { ieee: "0xA4C138C7E1A25B3D", nwk: 0x2D6E, name: "garage_sensor", vendor: "", model: "",
-      manufacturer: "_TZ3000_demopart", model_id: "TS0201", power_source: "Battery", lqi: 102, battery: 80, seen: 420,
+      manufacturer: "_TZ3000_demopart", model_id: "TS0201", power_source: "Battery", lqi: 61, battery: 80, seen: 420,
       exposes: [num("temperature", "°C"), diag("battery", "%")], attrs: { temperature: 1850, battery: 80 },
       support: "generic_partial", app_version: 70, clusters: [[0, 1, 6, 1794]], clusters_out: [[10, 25]],
       gaps: [{ reason: "unmapped_cluster", ep: 1, cluster: 0x0702 },
@@ -179,6 +179,53 @@ const ALARM_IEEE = "0x025A484143414C00";
 DEVICES.push({ ieee: ALARM_IEEE, nwk: 0xFFFE, name: "Alarm", vendor: "ZHAC", model: "ZHAC-ALARM", manufacturer: "ZHAC",
     model_id: "ZHAC-ALARM", power_source: "Mains (single phase)", lqi: 0, battery: 0, seen: 30, local: true,
     exposes: [], attrs: {} });
+// ── R8: link statistics (device.get `link`, the list's `weak`) and the passive map (net.map.passive) ──
+// Per device: the router it is reached through (`via`, a name; none = in the hub's own neighbour table), the counters of the
+// last 24 h and the flags the hub would raise at its default limits. The hub computes all this; the demo only plays it back.
+const LINK = {
+    garage_sensor:  { via: "living_room_strip", deliveries: 38, failed: 9, route_changes: 3, rejoins: 0, weak: ["lqi", "failures"] },
+    study_radiator: { via: "living_room_lamp", deliveries: 52, failed: 2, route_changes: 15, rejoins: 1, weak: ["routes"] },
+    bath_floor:     { deliveries: 60, failed: 0, route_changes: 0, rejoins: 4, weak: ["rejoins"] },
+    radiator_valve: { via: "bath_floor", deliveries: 31, failed: 1, route_changes: 1, rejoins: 0 },
+};
+const rssiOf = (lqi) => Math.round(lqi * 64 / 255 - 100);   // the hub derives LQI from RSSI (esp_zb_lqi.h)
+const viaOf = (d) => (LINK[d.name]?.via ? DEVICES.find((x) => x.name === LINK[d.name].via) : null);
+function linkOf(d) {
+    const f = LINK[d.name] || {}, via = viaOf(d), rssi = rssiOf(d.lqi);
+    return { rssi, rssi_avg: rssi - 1, lqi: d.lqi, heard_s: d.seen, direct: !via, last_hop: via ? via.nwk : 0,
+             route_changes: f.route_changes ?? 0, deliveries: f.deliveries ?? 24, failed: f.failed ?? 0, rejoins: f.rejoins ?? 0,
+             weak: f.weak ?? [] };
+}
+// The passive map (live) has no routing-table edges: a routed device carries `via`, the node id of its next hop. The scan
+// (live = false) asks the routers, so it has a link from the router and no rssi or age. A device unheard for ~an hour is not_seen.
+const COORD = { ieee: "0x00124B0023C0FFEE", nwk: 0, type: "coordinator", name: "Hub", model: "", known: true, failed: false };
+function mapOf(live) {
+    const zb = DEVICES.filter((d) => !d.local), heard = zb.filter((d) => d.seen < 3000);
+    const nodes = heard.map((d) => ({ ieee: d.ieee, nwk: d.nwk, type: d.power_source === "Battery" ? "end_device" : "router",
+        name: d.name, model: d.model, known: true, failed: false, ...(live && viaOf(d) ? { via: viaOf(d).ieee } : {}) }));
+    const links = heard.filter((d) => !live || !viaOf(d)).map((d) => {
+        const via = !live && viaOf(d);
+        return { src: via ? via.ieee : COORD.ieee, dst: d.ieee, lqi: d.lqi, ...(live ? { rssi: rssiOf(d.lqi), age_s: d.seen } : {}),
+                 rel: d.power_source === "Battery" ? "child" : "none", depth: via ? 2 : 1 };
+    });
+    return { ts: now(), duration_ms: live ? 0 : 6400, truncated: false, nodes: [COORD, ...nodes], links,
+             not_seen: zb.filter((d) => d.seen >= 3000).map((d) => ({ ieee: d.ieee, name: d.name, last_seen: now() - d.seen })) };
+}
+let scanMap = null;
+// settings.set link_thresholds (link_settings.h, zb_link_stats.h set_field): integers in range, all or nothing.
+let demoLink = { lqi: 80, rssi: -85, route_changes: 12, fail_pct: 20, rejoins: 3 };
+const LINK_RANGE = { lqi: [0, 255], rssi: [-110, -30], route_changes: [0, 99], fail_pct: [0, 100], rejoins: [0, 99] };
+function linkThresholds(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+    const next = { ...demoLink };
+    for (const [k, n] of Object.entries(v)) {
+        const r = LINK_RANGE[k];
+        if (!r || !Number.isInteger(n) || !((k === "rssi" && n === 0) || (n >= r[0] && n <= r[1]))) return null;
+        next[k] = n;
+    }
+    return next;
+}
+
 const GROUPS = { groups: [{ id: 1, name: "living_room", members: DEVICES.slice(1, 3).map((d) => d.ieee) }] };
 let permitUntil = 0;
 
@@ -216,7 +263,7 @@ function status() {
         ...(demoClockSet ? { local_time: new Date().toLocaleString("sv-SE").slice(0, 16) } : {}),
         metrics_mqtt_enabled: demoMetricsMqtt, metrics_mqtt_interval_s: demoMetricsSecs,
         ...(process.env.DEMO_NTP_DHCP && demoNtpServer === "pool.ntp.org" ? { ntp_dhcp_server: "192.168.1.1" } : {}),
-        ota: true, fw: "v2026091801", identify: true,
+        ota: true, fw: "v2026091801", identify: true, link_thresholds: demoLink,
         ...(process.env.DEMO_STORAGE_ERROR ? { storage_error: true } : {}),
         ota_state: process.env.DEMO_OTA_PENDING ? "pending" : "verified",
         ...(process.env.DEMO_OTA_ROLLBACK ? { ota_rollback_reason: "Zigbee radio not ready (it was before the update)" } : {}),
@@ -227,7 +274,8 @@ function status() {
 }
 const row = (d) => ({ ieee: d.ieee, nwk: d.nwk, friendly: d.name, name: d.name, model: d.model, model_id: d.model_id, known: !!d.model,
     manufacturer: d.manufacturer, vendor: d.vendor, last_seen: now() - d.seen, lqi: d.lqi,
-    battery: d.battery, ep_count: 1, ...(d.local ? { local: true } : {}) });
+    battery: d.battery, ep_count: 1, ...(d.local ? { local: true } : {}),
+    ...(LINK[d.name]?.weak?.length ? { weak: LINK[d.name].weak } : {}) });   // R8: only on a row with something weak
 // The hub sends power_source as the ZCL number (ws_bridge.cpp): 3 battery, 1 mains; the fixtures keep the words.
 const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: d.power_source === "Battery" ? 3 : 1,
     type: d.power_source === "Battery" ? "EndDevice" : "Router", bat_pct: d.battery,
@@ -235,6 +283,7 @@ const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: 
     // How well the hub supports the device (device.get): none for the hub's own devices; "definition" unless a device says otherwise
     ...(d.local ? {} : { support: d.support ?? "definition", support_gaps: d.gaps ?? [], interview: "identity_ready" }),
     ...(d.app_version != null ? { app_version: d.app_version } : {}),
+    ...(d.local ? {} : { link: linkOf(d) }),
     attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null });
 function logs() {
     const t0 = (now() - BOOT) * 1000;
@@ -363,6 +412,11 @@ const COMMANDS = {
         return { set: ok };
     },
     "settings.set": (a) => {
+        if (a.link_thresholds !== undefined) {   // checked before anything else changes
+            const next = linkThresholds(a.link_thresholds);
+            if (!next) throw new Error("bad settings");
+            demoLink = next;
+        }
         if (a.ntp_server !== undefined) demoNtpServer = String(a.ntp_server) || "pool.ntp.org";
         if (typeof a.timezone === "string") demoTz = a.timezone;
         if (typeof a.metrics_enabled === "boolean") demoMetrics = a.metrics_enabled;
@@ -370,6 +424,10 @@ const COMMANDS = {
         if (Number.isInteger(a.metrics_mqtt_interval_s)) demoMetricsSecs = Math.min(60, Math.max(1, a.metrics_mqtt_interval_s));
         return {};
     },
+    // The map tab: the scan (not run yet until asked), and the passive map, answered at once with nothing sent (R8).
+    "net.map.get": () => ({ scanning: false, progress: null, map: scanMap }),
+    "net.map.scan": (a, push) => { setTimeout(() => { scanMap = mapOf(false); push("net.map.done", { ok: true }); }, 400); return {}; },
+    "net.map.passive": () => mapOf(true),
     "device.list": () => DEVICES.map(row),
     "device.get": (a) => { const d = find(a.ieee); if (!d) throw new Error("device not found"); return detail(d); },
     "device.rename": (a) => { const d = find(a.ieee); if (d) d.name = a.name; return {}; },

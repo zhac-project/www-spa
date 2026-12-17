@@ -14,6 +14,8 @@ import { viewPref, setViewPref } from "../utils/deviceTiles.js";
 import { DeviceTile } from "../components/DeviceTile.jsx";
 import { InstallCodePanel } from "./InstallCode.jsx";
 import { LINKS } from "../links.js";
+import { Badge } from "../components/Badge.jsx";
+import { flagsText } from "../linkFlags.js";
 import { status } from "../stores/status.js";
 
 async function confirmRemove(ieee) {
@@ -425,7 +427,7 @@ export function DevicesPage() {
                                 <td>{hex16(d.nwk)}</td>
                                 <td class="col-manuf">{d.vendor || "—"}</td>
                                 <td class="col-model">{d.model || "—"}</td>
-                                <td class="col-lqi">{d.lqi != null ? d.lqi : "—"}</td>
+                                <td class="col-lqi">{d.lqi != null ? d.lqi : "—"}{d.weak?.length > 0 && <> <Badge kind="warn" title={flagsText(d.weak)}>weak link</Badge></>}</td>
                                 <td class="col-seen">{fmtSince(d.last_seen)}{d.offline && <> <span class="badge badge-err" title="Not heard from for too long: an hour for a mains device, 48 hours for a battery one">Offline</span></>}</td>
                                 <td class="col-act">
                                     <div class="act-group">

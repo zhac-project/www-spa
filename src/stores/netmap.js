@@ -3,13 +3,27 @@
 import { signal } from "@preact/signals";
 import { call, on } from "../ws/client.js";
 import { showToast } from "./ui.js";
-import { scanErrorText } from "../netmap.js";
+import { scanErrorText, liveErrorText } from "../netmap.js";
 
 // Network map (spec 2026-10-12 §4, §5). null = not asked yet; false = this hub
 // has no map ops (dual-chip, mono), so the Map tab stays hidden; true = it has.
 export const netmapSupported = signal(null);
 // receivedAt: when this page got the current map (ms), for a hub whose clock is not set.
 export const netmap = signal({ scanning: false, progress: null, map: null, receivedAt: 0 });
+
+// The Live view (R8): the hub's passive map, drawn from what it already holds. Nothing is sent, so there is no progress and
+// no done event: one call, one answer, asked again with Refresh.
+export const livemap = signal({ map: null, receivedAt: 0, loading: false });
+
+export async function loadLive() {
+    livemap.value = { ...livemap.value, loading: true };
+    try {
+        livemap.value = { map: await call("net.map.passive"), receivedAt: Date.now(), loading: false };
+    } catch (e) {
+        livemap.value = { ...livemap.value, loading: false };
+        showToast(liveErrorText(e.message), "err");
+    }
+}
 
 function apply(data) {
     const prev = netmap.value;

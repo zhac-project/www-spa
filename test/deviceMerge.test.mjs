@@ -51,3 +51,16 @@ test("carryAttrs: a fresh list keeps what the old rows had reported", () => {
     assert.deepEqual(carryAttrs([], fresh), fresh);
     assert.deepEqual(carryAttrs(null, fresh), fresh);
 });
+
+// R8: the weak-link flags ride on the list row like lqi
+test("weak survives a push merge, and an entry that carries it replaces it", () => {
+    const weakRow = { ...plug, weak: ["lqi", "rejoins"] };
+    let list = mergeAttrBulk([weakRow], [{ ieee: plug.ieee, attrs: { power: 3 } }]);
+    assert.deepEqual(list[0].weak, ["lqi", "rejoins"]);
+    list = mergeAttrBulk(list, [{ ieee: plug.ieee, weak: ["routes"], attrs: {} }]);
+    assert.deepEqual(list[0].weak, ["routes"]);
+    list = mergeAttrBulk(list, [{ ieee: plug.ieee, weak: [], attrs: {} }]);
+    assert.deepEqual(list[0].weak, [], "an empty list clears the badge");
+    // a fresh device.list row has no `weak` when nothing is weak, and carryAttrs does not bring the old one back
+    assert.equal(carryAttrs([weakRow], [{ ieee: plug.ieee, name: "plug" }])[0].weak, undefined);
+});

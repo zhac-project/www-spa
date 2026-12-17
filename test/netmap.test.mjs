@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lqiBand, displayName, mergeLinks, buildTree, layout, scanAge, scanErrorText } from "../src/netmap.js";
+import { lqiBand, displayName, mergeLinks, buildTree, layout, scanAge, scanErrorText, linkTitle, liveErrorText } from "../src/netmap.js";
 
 const C = "0x00124B0000000001", RA = "0xA1", RB = "0xB2", E1 = "0x11", E2 = "0x22", X = "0x99";
 const map = {
@@ -109,4 +109,54 @@ test("lqi null: no number at all reads as a dash, one number stands alone", () =
     assert.deepEqual([none.label, none.band], ["—", "none"]);
     const one = edges.find((e) => e.b === "0x3");
     assert.deepEqual([one.label, one.band], ["200", "good"]);
+});
+
+// ── the Live view (the hub's passive map): same shape, links may carry rssi and age_s, a node may carry `via` ──
+test("linkTitle with rssi and age", () => {
+    assert.equal(linkTitle({ lqi: 82, rssi: -78, age_s: 14 }), "LQI 82 · -78 dBm · heard 14 s ago");
+    assert.equal(linkTitle({ lqi: 82, rssi: -78, age_s: 125 }), "LQI 82 · -78 dBm · heard 2 min ago");
+    assert.equal(linkTitle({ lqi: null, rssi: -78, age_s: 0 }), "-78 dBm · heard 0 s ago", "no LQI: the rest stands alone");
+});
+
+test("linkTitle without them", () => {
+    assert.equal(linkTitle({ lqi: 82 }), "LQI 82");   // a scan row
+    assert.equal(linkTitle({ lqi: null }), "");
+});
+
+test("an edge carries the title of what each end's table says", () => {
+    const nodes = [{ ieee: "0x1", type: "coordinator" }, { ieee: "0x2", type: "router" }];
+    const live = { nodes, links: [{ src: "0x1", dst: "0x2", lqi: 82, rssi: -78, age_s: 14, rel: "child" }] };
+    assert.equal(mergeLinks(live)[0].title, "LQI 82 · -78 dBm · heard 14 s ago");
+    const scan = { nodes, links: [{ src: "0x1", dst: "0x2", lqi: 212, rel: "child" }, { src: "0x2", dst: "0x1", lqi: 198, rel: "parent" }] };
+    assert.equal(mergeLinks(scan)[0].title, "LQI 212 / LQI 198");
+});
+
+test("live map without links still builds a tree", () => {
+    const only = { ts: 1760300000, duration_ms: 0, truncated: false, nodes: [map.nodes[0], map.nodes[3]], not_seen: [{ ieee: "0x77", name: "Sleepy", last_seen: 0 }] };
+    assert.equal(mergeLinks(only).length, 0, "no links key at all");
+    const root = buildTree(only);
+    assert.equal(root.ieee, C);
+    assert.deepEqual(root.children.map((c) => c.ieee), [E1], "a device with no link hangs off the coordinator");
+    const none = buildTree({ ...only, links: [], nodes: [map.nodes[0]] });
+    assert.equal(none.children.length, 0);
+});
+
+test("a node's via is a name for its details, never an edge", () => {
+    const m = {
+        nodes: [{ ieee: C, type: "coordinator", name: "Hub" }, { ieee: RA, type: "router", name: "Kitchen plug" },
+                { ieee: E1, type: "end_device", name: "Door", via: RA }, { ieee: E2, type: "end_device", name: "Far", via: "0x00124B002A1CA3F1" }],
+        links: [{ src: C, dst: RA, lqi: 180, rssi: -70, age_s: 3, rel: "none" }],
+    };
+    assert.equal(mergeLinks(m).length, 1, "via adds no edge");
+    const root = buildTree(m);
+    const door = root.children.find((c) => c.ieee === E1);
+    assert.equal(door.via, "Kitchen plug", "the next hop by name");
+    assert.equal(root.children.find((c) => c.ieee === E2).via, "…2A1CA3F1", "a next hop the map does not list: its IEEE tail");
+    assert.equal(root.children.find((c) => c.ieee === RA).via, null);
+});
+
+test("live errors read as sentences", () => {
+    assert.equal(liveErrorText("not_ready"), "The Zigbee network is not up yet");
+    assert.equal(liveErrorText("oom"), "The hub ran out of memory for the map");
+    assert.equal(liveErrorText("demo hub: net.map.passive not simulated"), "Live view failed: demo hub: net.map.passive not simulated");
 });

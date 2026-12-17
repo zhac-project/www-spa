@@ -23,6 +23,7 @@ import { createBackup, restoreBackup, describeBackup, downloadJson, NOT_IN_BACKU
          downloadFullBackup, restoreFullBackup, hubUptime } from "../stores/backup.js";
 import { passwordBytes, waitForRestart, restoreNote } from "../full_backup.js";
 import { NetworkImportCard } from "./NetworkImportCard.jsx";
+import { THRESHOLD_FIELDS, thresholdPatch } from "../linkFlags.js";
 import { Modal } from "../components/Modal.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 
@@ -420,6 +421,8 @@ export function SettingsPage() {
                         </>
                     )}
                 </Card>
+
+                {d.link_thresholds && <WeakLinkCard limits={d.link_thresholds} />}
 
                 {d.auth_enabled && <ChangePasswordCard />}
 
@@ -1379,6 +1382,45 @@ function MetricsMqttRows({ d, write }) {
                 Save interval
             </button>
         </>
+    );
+}
+
+// Weak-link flags (R8): the limits behind the "weak link" badge. The hub holds and checks them (status.link_thresholds,
+// settings.set link_thresholds): this sends the numbers that changed and shows the hub's refusal as it is.
+function WeakLinkCard({ limits }) {
+    const [edits, setEdits] = useState({});   // only what was typed: the rest shows what the hub holds
+    const [err, setErr] = useState("");
+    const [busy, setBusy] = useState(false);
+    const shown = (key) => edits[key] ?? String(limits[key]);
+    async function save() {
+        setErr("");
+        let patch;
+        try { patch = thresholdPatch(limits, Object.fromEntries(THRESHOLD_FIELDS.map((f) => [f.key, shown(f.key)]))); }
+        catch (e) { setErr(e.message); return; }
+        if (!patch) { showToast("Nothing changed", "ok"); return; }
+        setBusy(true);
+        try {
+            await call("settings.set", patch);
+            showToast("Saved", "ok");
+            await bootstrapStatus().catch(() => {});
+            setEdits({});
+        } catch (e) { setErr(e.message); }   // the hub's own words; what was typed stays, to be corrected
+        finally { setBusy(false); }
+    }
+    return (
+        <Card title="Weak-link flags">
+            <p class="field-hint" style="margin:0 0 8px">
+                A device gets a "weak link" badge when it passes one of these limits. 0 turns a flag off.
+            </p>
+            {THRESHOLD_FIELDS.map((f) => (
+                <label key={f.key}>{f.label}
+                    <input type="number" step="1" value={shown(f.key)}
+                           onInput={(e) => setEdits((v) => ({ ...v, [f.key]: e.currentTarget.value }))} />
+                </label>
+            ))}
+            {err && <p class="error-text" role="alert">{err}</p>}
+            <button class="primary small" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+        </Card>
     );
 }
 

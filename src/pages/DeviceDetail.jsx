@@ -26,6 +26,7 @@ import { timerGangs, isTimerReadKey } from "../timer.js";
 import { status } from "../stores/status.js";
 import { otaState, otaUpload, otaCancel } from "../stores/deviceOta.js";
 import { otaStateText, otaPct } from "../device_ota.js";
+import { linkRows, flagText } from "../linkFlags.js";
 
 import { isLocal, reportsKey } from "../utils.js";
 
@@ -248,7 +249,25 @@ function InfoTab({ d, snapshot, renameVal, setRenameVal, doRename }) {
                     ))}
                 </tbody>
             </table>
+            {d.link && <LinkCard link={d.link} />}
             {status.value.device_ota && <FirmwareCard ieee={d.ieee} />}
+        </div>
+    );
+}
+
+// How the hub hears this device (device.get `link`, R8): signal, who relayed the last frame, 24 h counters and one badge for
+// each weak-link flag the hub raised. The hub decides what is weak; a relay is named from the device list.
+function LinkCard({ link }) {
+    const nameOfNwk = (nwk) => devicesStore.value.find((x) => x.nwk === nwk)?.name || null;
+    return (
+        <div class="link-card" style="margin-top:18px">
+            <h4 style="margin:0 0 4px">Link</h4>
+            <table class="kv-table">
+                <tbody>
+                    {linkRows(link, nameOfNwk).map((r) => <tr key={r.key}><th>{r.label}</th><td>{r.value}</td></tr>)}
+                </tbody>
+            </table>
+            {link.weak?.length > 0 && <p class="link-flags">{link.weak.map((w) => <Badge key={w} kind="warn">{flagText(w)}</Badge>)}</p>}
         </div>
     );
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pure merge behind the attr.bulk push (stores/devices.js). attr.bulk carries
-// an ARRAY of per-device entries `{ieee, lqi, last_seen, offline, attrs}`
+// an ARRAY of per-device entries `{ieee, lqi, last_seen, offline, weak, attrs}`
 // (offline: the device was silent too long, see the hub's availability); several
 // entries for one IEEE may come in one batch and fold in order. Returns the
 // list unchanged when there is nothing to apply, else a new list in which only
@@ -20,6 +20,7 @@ export function mergeAttrBulk(list, entries) {
             lqi:       a.lqi       != null ? a.lqi       : prev?.lqi,
             last_seen: a.last_seen != null ? a.last_seen : prev?.last_seen,
             offline:   a.offline   != null ? a.offline   : prev?.offline,
+            weak:      a.weak      != null ? a.weak      : prev?.weak,   // R8: weak-link flag names
         });
     }
     if (updates.size === 0) return list;
@@ -35,6 +36,7 @@ export function mergeAttrBulk(list, entries) {
             last_seen: u.last_seen != null ? u.last_seen : x.last_seen,
         };
         if (u.offline != null) row.offline = u.offline;
+        if (u.weak != null) row.weak = u.weak;
         return row;
     });
 }

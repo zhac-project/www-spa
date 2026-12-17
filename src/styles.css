@@ -1235,6 +1235,10 @@ details.card > summary + * { margin-top: 12px; }
 
 /* ── Map tab (network map, spec 2026-10-12 §5) ─────────────────────────── */
 .netmap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.link-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.netmap-source { display: inline-flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--surface-soft); }
+.netmap-source button { padding: 0 14px; border: none; border-radius: var(--radius-control); background: transparent; color: var(--muted); font-weight: 600; }
+.netmap-source button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
 .netmap-summary, .netmap-progress { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .netmap-progress { flex: 1 1 280px; }
 .netmap-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px;

@@ -4,10 +4,10 @@
 // canvas 9zLNwYtN1mGWrJ8xZ7BJ1k). Data: stores/netmap.js. Geometry and the
 // tree: netmap.js (pure, tested).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { netmap, startScan } from "../stores/netmap.js";
+import { netmap, startScan, livemap, loadLive } from "../stores/netmap.js";
 import { navigate, hrefFor } from "../stores/ui.js";
 import { fmtAgo, hex16 } from "../utils.js";
-import { mergeLinks, buildTree, layout, scanAge, displayName, lqiBand } from "../netmap.js";
+import { mergeLinks, buildTree, layout, scanAge, displayName, lqiBand, viaName } from "../netmap.js";
 
 const WIDE = { w: 880, h: 580 }, NARROW = { w: 360, h: 460 };   // graph box: landscape, portrait on phones
 
@@ -32,17 +32,38 @@ function openDevice(e, ieee) {
 }
 
 export function MapPage() {
-    const { scanning, progress, map, receivedAt } = netmap.value;
+    const [src, setSrc] = useState("scan");   // "scan" = the hub asks every router; "live" = what it already hears (R8)
+    const live = src === "live";
+    useEffect(() => { if (live) loadLive(); }, [live]);
+    const { scanning, progress, map: scanned, receivedAt } = netmap.value;
+    const lv = livemap.value;
+    const map = live ? lv.map : scanned;
     return (
         <div class="page netmap">
-            <ScanBar scanning={scanning} progress={progress} map={map} receivedAt={receivedAt} />
-            {!map && !scanning && <EmptyCard />}
+            <section class="card netmap-bar" aria-label={live ? "Live view" : "Scan"}>
+                <div class="netmap-source" role="group" aria-label="Map source">
+                    <button aria-pressed={!live} onClick={() => setSrc("scan")}>Scan</button>
+                    <button aria-pressed={live} onClick={() => setSrc("live")}>Live</button>
+                </div>
+                {live
+                    ? <LiveControls map={lv.map} receivedAt={lv.receivedAt} loading={lv.loading} />
+                    : <ScanControls scanning={scanning} progress={progress} map={scanned} receivedAt={receivedAt} />}
+                <span class="toolbar-spacer" />
+                <ul class="netmap-legend" aria-label="Link quality">
+                    <li><span class="lq good" />Good ≥ 150</li>
+                    <li><span class="lq fair" />Fair 80–149</li>
+                    <li><span class="lq poor" />Poor &lt; 80</li>
+                    <li><span class="lq other" />Not parent/child</li>
+                </ul>
+            </section>
+            {!live && !map && !scanning && <EmptyCard />}
+            {live && !map && <p class="muted">Asking the hub…</p>}
             {map && (
                 <div class="netmap-cols">
-                    <GraphCard map={map} faded={scanning} />
+                    <GraphCard map={map} faded={live ? lv.loading : scanning} />
                     <div class="netmap-side">
                         <TreeCard map={map} />
-                        <NotSeenCard map={map} />
+                        <NotSeenCard map={map} live={live} />
                     </div>
                 </div>
             )}
@@ -50,26 +71,44 @@ export function MapPage() {
     );
 }
 
-function ScanBar({ scanning, progress, map, receivedAt }) {
+// Keeps "N min ago" fresh.
+function useTick() {
     const [, tick] = useState(0);
     useEffect(() => {
-        const t = setInterval(() => tick((x) => x + 1), 30000);   // keeps "N min ago" fresh
+        const t = setInterval(() => tick((x) => x + 1), 30000);
         return () => clearInterval(t);
     }, []);
+}
+
+function ScanControls({ scanning, progress, map, receivedAt }) {
+    useTick();
     return (
-        <section class="card netmap-bar" aria-label="Scan">
+        <>
             <button class="primary" disabled={scanning} onClick={startScan}>
                 {scanning ? "Scanning…" : "Scan network"}
             </button>
             {scanning ? <Progress p={progress} /> : map && <Summary map={map} receivedAt={receivedAt} />}
-            <span class="toolbar-spacer" />
-            <ul class="netmap-legend" aria-label="Link quality">
-                <li><span class="lq good" />Good ≥ 150</li>
-                <li><span class="lq fair" />Fair 80–149</li>
-                <li><span class="lq poor" />Poor &lt; 80</li>
-                <li><span class="lq other" />Not parent/child</li>
-            </ul>
-        </section>
+        </>
+    );
+}
+
+function LiveControls({ map, receivedAt, loading }) {
+    useTick();
+    const age = map && scanAge(map.ts, receivedAt);
+    const unseen = map ? (map.not_seen || []).length : 0;
+    return (
+        <>
+            <button class="primary" disabled={loading} onClick={loadLive}>{loading ? "Refreshing…" : "Refresh"}</button>
+            <div class="netmap-summary">
+                <strong>Live view: what the hub already hears, nothing is sent</strong>
+                {map && (
+                    <span class="muted">
+                        Updated {fmtAgo(age.sec)}{age.clockSet ? "" : " (hub clock not set)"} · {Math.max(0, map.nodes.length - 1)} devices on the map
+                        {unseen ? `, ${unseen} not heard` : ""}{map.truncated ? " · map cut short: too many devices" : ""}
+                    </span>
+                )}
+            </div>
+        </>
     );
 }
 
@@ -213,6 +252,7 @@ function GraphCard({ map, faded }) {
                         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
                         return (
                             <g key={e.a + "|" + e.b} class={`nm-edge ${e.band}${e.tree ? "" : " other"}${dim ? " dim" : ""}`}>
+                                {e.title && <title>{e.title}</title>}
                                 <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
                                 {pill(e) && <rect class="pill" x={mx - (e.label.length * 7 + 12) / 2} y={my - 10}
                                                   width={e.label.length * 7 + 12} height="20" rx="10" />}
@@ -226,6 +266,7 @@ function GraphCard({ map, faded }) {
                                     `${n.ieee === sel ? " sel" : ""}${lit && !lit.has(n.ieee) ? " dim" : ""}`;
                         return (
                             <g key={n.ieee} class={cls} data-ieee={n.ieee} transform={`translate(${p.x} ${p.y})`}>
+                                <title>{nodeTip(n, byId)}</title>
                                 {n.failed && <circle class="ring" r={r + 6} />}
                                 <circle r={r} />
                                 <text y={r + 15}>{displayName(n)}{n.failed ? " · no reply" : ""}</text>
@@ -248,6 +289,12 @@ function GraphCard({ map, faded }) {
     );
 }
 
+// The tooltip of a node: "garage_sensor · End device · via living_room_strip" (via: the passive map's next hop, never an edge).
+function nodeTip(n, byId) {
+    const via = viaName(n, byId);
+    return [displayName(n), TYPE_LABEL[n.type] || n.type, n.failed && "no reply", via && `via ${via}`].filter(Boolean).join(" · ");
+}
+
 function NodeInfo({ node, edges, byId, onClose }) {
     const mine = edges.filter((e) => e.a === node.ieee || e.b === node.ieee);
     return (
@@ -259,12 +306,13 @@ function NodeInfo({ node, edges, byId, onClose }) {
             <span class="muted">
                 {TYPE_LABEL[node.type] || node.type}{node.model ? " · " + node.model : ""}{node.failed ? " · no reply" : ""}
             </span>
+            {node.via && <span class="muted">via {viaName(node, byId)}</span>}
             <span class="muted mono">nwk {hex16(node.nwk)} · {node.ieee}</span>
             <ul>
                 {mine.map((e) => {
                     const other = byId.get(e.a === node.ieee ? e.b : e.a);
                     return (
-                        <li key={other.ieee}>
+                        <li key={other.ieee} title={e.title || undefined}>
                             <span>{displayName(other)}</span>
                             <span class={"lqv " + e.band}>{e.label}</span>
                         </li>
@@ -302,6 +350,7 @@ function TreeRow({ n, depth }) {
                     ? <a href={hrefFor("device", { ieee: n.ieee })} onClick={(e) => openDevice(e, n.ieee)}>{displayName(n)}</a>
                     : <span class="nm-name muted">Not known to this hub · <span class="mono">{n.ieee}</span></span>}
                 {n.failed && <span class="badge badge-err">No reply</span>}
+                {n.via && <span class="muted">via {n.via}</span>}
                 <LqiBar lqi={n.lqi} />
             </li>
             {n.children.map((c) => <TreeRow key={c.ieee} n={c} depth={depth + 1} />)}
@@ -320,14 +369,18 @@ function LqiBar({ lqi }) {
     );
 }
 
-function NotSeenCard({ map }) {
+function NotSeenCard({ map, live }) {
     const list = map.not_seen || [];
     if (!list.length) return null;
     const now = Date.now() / 1000;
     return (
         <section class="card netmap-notseen" aria-labelledby="nm-n">
-            <h3 id="nm-n">Not seen in scan · {list.length}</h3>
-            <p class="muted">No router listed these. Usually a sleeping device whose parent forgot it, or a device that is off.</p>
+            <h3 id="nm-n">{live ? "Not heard" : "Not seen in scan"} · {list.length}</h3>
+            <p class="muted">
+                {live
+                    ? "Nothing in the hub's tables points to these. Usually a device that is off, asleep or out of range."
+                    : "No router listed these. Usually a sleeping device whose parent forgot it, or a device that is off."}
+            </p>
             <ul>
                 {list.map((d) => (
                     <li key={d.ieee}>

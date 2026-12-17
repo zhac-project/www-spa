@@ -11,21 +11,28 @@ across the ZHAC platform.
 ### Added
 
 - **Settings: a "Move a network to this hub" card, under Backup** (wired hubs; needs zhac-wired-core with the network import):
-  move the Zigbee network of a Zigbee2MQTT, ZHA or zigpy install onto this hub, so its devices stay paired. Pick where
-  it comes from, then the files: for Zigbee2MQTT `coordinator_backup.json` (required), `database.db` (optional: the hub
-  then knows each device's model and endpoints at once; without it a battery device needs a button press) and
-  `configuration.yaml` or `devices.yaml` (optional: device names); for ZHA or zigpy the open coordinator backup.
+  move the Zigbee network of a Zigbee2MQTT, ZHA or zigpy install onto this hub, so its devices stay paired. Not tested
+  on hardware yet. Pick where it comes from, then the files: for Zigbee2MQTT `coordinator_backup.json` (required),
+  `database.db` and `configuration.yaml` or `devices.yaml` (optional: device names); for ZHA or zigpy the open
+  coordinator backup. Zigbee2MQTT with an ember, ezsp or deCONZ adapter needs `database.db`: their backup carries no
+  device addresses (deCONZ's no devices at all), and an ember or ezsp backup writes its addresses the other way round,
+  which only `database.db` settles, so such a backup is refused without it. With a Z-Stack adapter it is optional: with
+  it the hub knows each device's model and endpoints at once, and devices only `database.db` knows come along too;
+  without it the hub identifies each device when it next sends something (a battery device may need a button press).
   "Check" reads the files in the browser and asks the hub for a preview: channel, PAN, extended PAN, the coordinator,
   how many routers and end devices (and how many with endpoints), what the hub replaces, the hub's warnings in plain
-  words, and which devices are left out and why (a backup row without an address, a device only `database.db` knows).
-  The network key is read and sent, never shown. Importing asks for a full backup first (a link to the Full backup
-  section) and for the old coordinator to be switched off, then for the word IMPORT typed; "Import and restart" sends
-  it and waits for the hub to come back, as after a restore. A hub that refuses (no recent full backup, a firmware
-  update still in its trial) says so in its own words.
+  words, and how many devices are left out and why (no known network address, or one another device has). A
+  `database.db` from another network is refused. The network key is read and sent, never shown. Importing asks for a
+  full backup first (a link to the Full backup section) and for the old coordinator to be switched off, then for the
+  word IMPORT typed; "Import and restart" sends it and waits for the hub to come back, as after a restore. The hub's
+  refusals read as sentences: no recent full backup, a firmware update still in its trial, Zigbee not running, an
+  import already restarting the hub, a network whose key was changed (not supported yet). A file over the hub's
+  256 KiB is refused in the browser, with the way out for a Z-Stack backup: check it again without `database.db`.
 - **Same card: "Download network backup (open format)"**: this hub's network (key, PAN, channel, frame counter,
-  device addresses) as the open coordinator backup file that Zigbee2MQTT and zigpy read. The file holds the network key;
-  the button says to keep it private. Parsing and shaping are in `src/network_import.js` (node tests,
-  `test/network_import.test.mjs`); the page decides nothing, the hub checks every value again.
+  device addresses) in the open coordinator backup format that zigpy (ZHA) and Zigbee2MQTT use; not tested with them
+  yet. The file holds the network key; the button says to keep it private. Parsing and shaping are in
+  `src/network_import.js` (node tests, `test/network_import.test.mjs`); the page decides nothing, the hub checks every
+  value again.
 
 ### Changed
 

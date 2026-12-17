@@ -44,6 +44,16 @@ across the ZHAC platform.
   yet. The file holds the network key; the button says to keep it private. Parsing and shaping are in
   `src/network_import.js` (node tests, `test/network_import.test.mjs`); the page decides nothing, the hub checks every
   value again.
+- **Devices: a Table | Tiles switch in the page header** (the choice is remembered in the browser). Tiles show
+  each device as a card: name, online or offline, and a status line (battery, link quality, last seen, mains or
+  battery power). Below it come up to four live values you can use right there: an on/off toggle per gang, a light's
+  switch with a brightness slider, sensor readings, yes/no states such as leak or smoke (open or closed for a contact sensor), and the last
+  action the device sent. "+N more" and a click on the card open the device page. Which values a tile picks lives in
+  `src/utils/deviceTiles.js` (node tests, `test/deviceTiles.test.mjs`); the page decides nothing, the hub checks
+  every command. Device details now load three at a time and appear as they arrive, on Devices, Rules and Safety
+  alike: a hub with many devices no longer gets one request per device at once, and a tile no longer waits for the
+  slowest reply. A device that does not answer is asked again next time, instead of showing nothing until the page
+  is reloaded.
 
 ### Changed
 

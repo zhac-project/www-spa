@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { signal } from "@preact/signals";
 import { call, on } from "../ws/client.js";
-import { mergeAttrBulk } from "../utils/deviceMerge.js";
+import { mergeAttrBulk, carryAttrs } from "../utils/deviceMerge.js";
 
 // Device shape (loose): { ieee, name, nwk, vendor, model, eps, clusters,
 //   exposes, attrs, lqi, last_seen, proto, power_source, ... }
@@ -57,7 +57,7 @@ export async function bootstrapDevices() {
     try {
         const data = await call("device.list");
         // Tolerate either { devices: [...] } or a bare array.
-        devices.value = Array.isArray(data) ? data : (data?.devices || []);
+        devices.value = carryAttrs(devices.value, Array.isArray(data) ? data : (data?.devices || []));
     } catch (err) {
         if (import.meta.env.DEV) {
             console.warn("[mock] device.list failed; seeding 4 dev fixtures.", err);
@@ -73,24 +73,44 @@ export async function getDevice(ieee) {
     return call("device.get", { ieee });
 }
 
-// device.list rows carry no exposes; the pickers (Rules recipes, Safety) need them to know which
-// device is a motion sensor and which a light. Fetched once per device and kept, so reopening a
-// picker is instant.
+// device.list rows carry no exposes; the pickers (Rules recipes, Safety) and the Devices tiles need them to know which
+// device is a motion sensor and which a light. Fetched once per device and kept, so reopening a picker is instant.
+// Three device.get at a time (a hub with a hundred devices must not get a hundred at once, nor leave the page waiting for the
+// slowest), each published as it arrives. A device that does not answer (error or timeout) is left out, not cached; so is one
+// still being interviewed: the hub answers it with no model_id and no exposes, and a kept empty answer would hide it for good.
+// The next call asks for such a device again, one call asks only once (a call made while a run goes on lets that run ask once
+// more). One run at a time: a caller during a run waits for it, and a device that joins while it goes on is fetched by that same run.
 export const deviceDetails = signal({});   // ieee -> detail (with exposes)
-let detailsLoading = null;
+const DETAILS_PARALLEL = 3;
+let detailsRun = null;
+let asked = new Set();        // ieees this run has asked for
+const inflight = new Set();   // ieees being asked right now
 
-export async function loadDetails() {
-    if (detailsLoading) return detailsLoading;
-    detailsLoading = (async () => {
-        try { if (devices.value.length === 0) await bootstrapDevices(); } catch { /* shown as "no devices" */ }
-        const out = { ...deviceDetails.value };
-        await Promise.all(devices.value.map(async d => {
-            if (out[d.ieee]) return;
-            try { out[d.ieee] = await getDevice(d.ieee); } catch { out[d.ieee] = { ieee: d.ieee, exposes: [] }; }
-        }));
-        deviceDetails.value = out;
-    })();
-    try { await detailsLoading; } finally { detailsLoading = null; }
+export function loadDetails() {
+    if (detailsRun) { asked.clear(); return detailsRun; }
+    asked = new Set();
+    detailsRun = runDetails().finally(() => { detailsRun = null; });
+    return detailsRun;
+}
+
+async function runDetails() {
+    try { if (devices.value.length === 0) await bootstrapDevices(); } catch { /* shown as "no devices" */ }
+    const next = () => devices.value.find(d => !deviceDetails.value[d.ieee] && !asked.has(d.ieee) && !inflight.has(d.ieee));
+    async function worker() {
+        for (let d; (d = next());) {
+            asked.add(d.ieee);   // before the await: no other worker takes it
+            inflight.add(d.ieee);
+            try {
+                const detail = await getDevice(d.ieee);
+                // Only while the row exists: a device removed while its answer was on the way must not get its detail back.
+                if (detail && detail.model_id && devices.value.some(x => sameIeee(x.ieee, d.ieee))) deviceDetails.value = { ...deviceDetails.value, [d.ieee]: detail };
+            } catch { /* left missing */ }
+            finally { inflight.delete(d.ieee); }
+        }
+    }
+    do {
+        await Promise.all(Array.from({ length: DETAILS_PARALLEL }, worker));
+    } while (next());
 }
 
 // No firmware today broadcasts `device.updated` after a rename, so the
@@ -170,6 +190,8 @@ on("device.updated", (d) => {
 on("device.removed", (d) => {
     if (!d || !d.ieee) return;
     devices.value = devices.value.filter(x => !sameIeee(x.ieee, d.ieee));
+    // A re-paired device must not keep its old exposes and snapshot.
+    deviceDetails.value = Object.fromEntries(Object.entries(deviceDetails.value).filter(([k]) => !sameIeee(k, d.ieee)));
 });
 
 // attr.changed delivers one key/value pair; patch in place to keep

@@ -10,6 +10,13 @@ across the ZHAC platform.
 
 ### Added
 
+- **Devices: an Install code panel** (needs the matching zhac-wired-core; not tested on hardware yet): the **Install
+  code** button on the toolbar opens a panel for a device that joins only with the install code printed on it. Paste
+  the code (hex with its CRC) or the text of its QR code; the IEEE address field is needed only when the text has none.
+  Tick "The label's CRC is wrong: let the hub recompute it" when the hub refuses a code for its CRC and the label
+  really prints that code. **Add code** gives the code to the hub; **Add and open join** then opens pairing for two
+  minutes as **+ Add a device** does. The hub checks the code and its error shows in the panel; the page sends the
+  text as typed and judges nothing. Add the code shortly before pairing: the hub may not keep it across a restart.
 - **Device page: how well the hub supports the device, and a "Copy device report" button** (needs zhac-wired-core with the
   support status; not tested on hardware yet): next to Converter on the Info tab a badge says **Supported**, **Generic
   support**, **Partly supported**, **Not supported yet** or **Interview incomplete**, and below it one plain line for each

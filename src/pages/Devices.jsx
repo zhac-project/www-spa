@@ -12,6 +12,7 @@ import { deviceMatchesFilter } from "../utils/deviceFilter.js";
 import { sortDevices, nextSort, parseSort } from "../utils/deviceSort.js";
 import { viewPref, setViewPref } from "../utils/deviceTiles.js";
 import { DeviceTile } from "../components/DeviceTile.jsx";
+import { InstallCodePanel } from "./InstallCode.jsx";
 import { LINKS } from "../links.js";
 import { status } from "../stores/status.js";
 
@@ -292,6 +293,7 @@ function SortTh({ col, sort, onSort, class: cls, children }) {
 
 export function DevicesPage() {
     const [adding, setAdding] = useState(false);
+    const [codePanel, setCodePanel] = useState(false);
     const [filterText, setFilterText] = useState("");
     const [sort, setSort] = useState(loadSort);   // null = the hub's own order
     const [view, setView] = useState(() => viewPref(viewStorage()));
@@ -340,6 +342,7 @@ export function DevicesPage() {
                     Refresh
                 </button>
                 <button class="primary" onClick={() => setAdding(true)} disabled={adding}>+ Add a device</button>
+                <button onClick={() => setCodePanel(true)} disabled={codePanel}>Install code</button>
                 {!adding && <PermitJoinStatus />}
                 <input class="field-input" type="text" style="max-width:240px"
                        placeholder="Filter by name, IEEE, model, vendor"
@@ -360,6 +363,7 @@ export function DevicesPage() {
                 </span>
             </div>
 
+            {codePanel && <InstallCodePanel onClose={() => setCodePanel(false)} onOpenJoin={() => setAdding(true)} />}
             {adding && <AddDevicePanel onClose={() => setAdding(false)} />}
             {!adding && <RadioDownBanner />}
 

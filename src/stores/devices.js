@@ -102,7 +102,8 @@ async function runDetails() {
             inflight.add(d.ieee);
             try {
                 const detail = await getDevice(d.ieee);
-                if (detail && detail.model_id) deviceDetails.value = { ...deviceDetails.value, [d.ieee]: detail };
+                // Only while the row exists: a device removed while its answer was on the way must not get its detail back.
+                if (detail && detail.model_id && devices.value.some(x => sameIeee(x.ieee, d.ieee))) deviceDetails.value = { ...deviceDetails.value, [d.ieee]: detail };
             } catch { /* left missing */ }
             finally { inflight.delete(d.ieee); }
         }

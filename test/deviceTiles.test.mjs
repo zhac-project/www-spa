@@ -606,6 +606,20 @@ test("removed_device_drops_cached_details", { skip, timeout: 60000 }, async () =
     assert.equal(after.length, before.length - 1, "the others stay");
 });
 
+// After the reconnect the details are being fetched again (3 at a time): the tiles without them say "loading…", not look as if the
+// device did not answer.
+test("tiles_show_loading_until_details_return_after_reconnect", { skip, timeout: 60000 }, async () => {
+    await open("tiles");
+    await loaded();
+    const shown = await ev(`document.querySelectorAll(".dev-tile").length`);
+    assert.ok(shown >= 10, "a hub with ten or more devices");
+    await ev(`localStorage.setItem("test.hold", "1"); window.__ws.close()`);
+    await until(`window.__held.length >= 1`, "the first device.get after the reconnect");
+    assert.equal(await ev(`document.querySelectorAll(".dev-tile-loading").length`), shown, "every tile is still waiting for its details");
+    await ev(`localStorage.removeItem("test.hold"); window.__held.splice(0).forEach((f) => f())`);
+    await loaded();
+});
+
 // I-2: a device that is still being interviewed answers device.get with no model and no exposes: not kept.
 test("device_identified_after_the_first_load_gets_its_controls", { skip, timeout: 60000 }, async () => {
     await open("tiles");
@@ -633,6 +647,18 @@ test("load_details_keeps_no_detail_without_a_model", { skip, timeout: 60000 }, a
     await ev(`window.__run`);
     assert.equal((await have()).includes(NEW), false, "an unidentified device is missing, not an empty entry");
     assert.equal((await have()).length, (await total()) - 1, "the rest are in");
+});
+
+// A device.get in flight when the device is removed must not bring its detail back.
+test("detail_in_flight_for_a_removed_device_is_not_stored", { skip, timeout: 60000 }, async () => {
+    await bare({ hold: true });
+    await start();
+    await until(`window.__held.length >= 3`, "the first calls");
+    const first = (await gets())[0];
+    await push("device.removed", { ieee: first });
+    await drain();
+    assert.equal((await have()).includes(first), false, "the late answer is dropped");
+    assert.equal((await have()).length, await total(), "the others are in");
 });
 
 // I-3: the hub sends power_source as a number (the demo hub does too).

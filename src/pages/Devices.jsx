@@ -324,6 +324,7 @@ export function DevicesPage() {
             // device again (the tiles say "loading…" meanwhile). Only here: Rules and Safety read the same cache and load once.
             deviceDetails.value = {};
             devices.value = devices.value.map(({ attrs, ...d }) => d);
+            setRan(null);   // the state string is the same after the reconnect: without this the tiles would not say "loading…"
             return undefined;
         }
         let live = true;

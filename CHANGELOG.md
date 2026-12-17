@@ -10,6 +10,15 @@ across the ZHAC platform.
 
 ### Added
 
+- **Device page: how well the hub supports the device, and a "Copy device report" button** (needs zhac-wired-core with the
+  support status; not tested on hardware yet): next to Converter on the Info tab a badge says **Supported**, **Generic
+  support**, **Partly supported**, **Not supported yet** or **Interview incomplete**, and below it one plain line for each
+  thing the hub misses: a cluster it has no generic support for, a manufacturer-specific one, commands it ignores, Tuya
+  datapoints it does not know, and frames it could not decode (with how often). **Copy device report** puts Markdown for a
+  device request on the clipboard: model, manufacturer, application version, power source, support and gaps, endpoints
+  with their clusters, and the attributes seen (at most 100). The report holds no IEEE, network address, name, IP or MAC
+  address, and no secret value (a keypad PIN reads `<hidden>`). The page shows none of this for the hub's own devices or
+  on a hub without the support status.
 - **Settings: a "Move a network to this hub" card, under Backup** (wired hubs; needs zhac-wired-core with the network import):
   move the Zigbee network of a Zigbee2MQTT, ZHA or zigpy install onto this hub, so its devices stay paired. Not tested
   on hardware yet. Pick where it comes from, then the files: for Zigbee2MQTT `coordinator_backup.json` (required),

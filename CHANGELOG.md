@@ -8,6 +8,25 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings: a "Move a network to this hub" card, under Backup** (wired hubs; needs zhac-wired-core with the network import):
+  move the Zigbee network of a Zigbee2MQTT, ZHA or zigpy install onto this hub, so its devices stay paired. Pick where
+  it comes from, then the files: for Zigbee2MQTT `coordinator_backup.json` (required), `database.db` (optional: the hub
+  then knows each device's model and endpoints at once; without it a battery device needs a button press) and
+  `configuration.yaml` or `devices.yaml` (optional: device names); for ZHA or zigpy the open coordinator backup.
+  "Check" reads the files in the browser and asks the hub for a preview: channel, PAN, extended PAN, the coordinator,
+  how many routers and end devices (and how many with endpoints), what the hub replaces, the hub's warnings in plain
+  words, and which devices are left out and why (a backup row without an address, a device only `database.db` knows).
+  The network key is read and sent, never shown. Importing asks for a full backup first (a link to the Full backup
+  section) and for the old coordinator to be switched off, then for the word IMPORT typed; "Import and restart" sends
+  it and waits for the hub to come back, as after a restore. A hub that refuses (no recent full backup, a firmware
+  update still in its trial) says so in its own words.
+- **Same card: "Download network backup (open format)"**: this hub's network (key, PAN, channel, frame counter,
+  device addresses) as the open coordinator backup file that Zigbee2MQTT and zigpy read. The file holds the network key;
+  the button says to keep it private. Parsing and shaping are in `src/network_import.js` (node tests,
+  `test/network_import.test.mjs`); the page decides nothing, the hub checks every value again.
+
 ### Changed
 
 - **CI runs the tests** (review 2026-12-16 R20): `ci.yml` built the UI and ran none; it now runs `npm test` too

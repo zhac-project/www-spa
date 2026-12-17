@@ -170,7 +170,7 @@ export async function downloadNetworkBackup(hostname) {
 export async function downloadCoredump(id) {
     const r = await fetch("/api/system/coredump", { headers: hubHeaders("application/octet-stream"), cache: "no-store" });
     if (!r.ok) throw new Error(r.status === 404 ? "no crash dump is stored on the hub" : fullBackupError(await r.json().catch(() => null), r.status));
-    saveBlob(await r.blob(), `zhac-coredump-${id}.elf`);
+    saveBlob(await r.blob(), `zhac-coredump-${id}.bin`);
 }
 
 // The hub's uptime in seconds from the public /api/status; null while it does not answer.

@@ -12,11 +12,11 @@ across the ZHAC platform.
 
 - **Info: a Last crash card** (needs the matching zhac-wired-core; not tested on hardware yet). While the hub holds a core
   dump from a crash, the Info page shows a **Last crash** card with the cause, the task, the program counter (PC) and the
-  firmware's ELF id, and says whether the crash was "From this boot" or "Older". **Download core dump** saves the dump as
-  `zhac-coredump-<id>.elf`; decode it with the .elf of the same firmware (`esp-coredump info_corefile -c <file>
-  zhac-wired-core.elf`) to read the backtrace. **Clear** erases the dump from the hub after a confirmation, because it cannot
-  be undone. Nothing leaves the hub except through that download. The card is hidden when no dump
-  is stored. The demo hub (`npm run demo`) holds a fake crash and dump (`DEMO_CRASH=older` or `none` for the other states).
+  firmware's ELF id, and says whether the crash was "From this boot" or "Older". **Download core dump** saves the dump (a raw
+  partition image, not a plain ELF) as `zhac-coredump-<id>.bin`; attach it to a bug report, with the firmware version shown on
+  the page. With the .elf of the same build: `esp-coredump info_corefile -t raw -c <file> zhac-wired-core.elf`. **Clear**
+  erases the dump from the hub after a confirmation, because it cannot be undone, and the chip card's Crash row goes with it.
+  The dump leaves the hub only through that download. The card is hidden when no dump is stored. The demo hub (`npm run demo`) holds a fake crash and dump (`DEMO_CRASH=older` or `none` for the other states).
 - **Map: a Live view, a weak-link badge, a Link card and Weak-link flags** (needs the matching zhac-wired-core; not tested on
   hardware yet). On the Map tab, **Scan | Live** picks the source: **Live** draws what the hub already hears from its own tables
   and the frames it received, sends nothing on the air and needs no scan; **Refresh** asks again. A link's tooltip reads

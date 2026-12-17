@@ -74,7 +74,8 @@ function KV({ rows }) {
 const identify = () => withToast(() => call("hub.identify"), "Identify sent", "Identify failed");
 
 // The core dump the hub keeps after a crash (WS `system.crash.get` / `.clear`, REST download): shown while one is stored.
-// The hub cannot decode a RISC-V dump itself, so the card sends the owner to the .elf of the same firmware.
+// The hub cannot decode a RISC-V dump itself, and releases publish no .elf: the card asks for the dump in a bug report
+// (the Firmware row above says which build) and shows the decode command for someone who has the .elf of that build.
 function CrashCard() {
     const [crash, setCrash] = useState(null);
     const load = () => call("system.crash.get").then((r) => setCrash(r && r.present ? r : null), () => {});   // an older hub has no such command
@@ -82,13 +83,14 @@ function CrashCard() {
     if (!crash) return null;
     const clear = async () => {
         if (!confirm("Clear the crash dump from the hub?\n\nThis cannot be undone. Download it first if you want to decode it.")) return;
-        if (await withToast(() => call("system.crash.clear"), "Crash dump cleared", "Clear failed") === SUCCESS) load();
+        if (await withToast(() => call("system.crash.clear"), "Crash dump cleared", "Clear failed") === SUCCESS) { load(); bootstrapStatus().catch(() => {}); }   // and the chip card's Crash row (status.last_crash) goes
     };
     return (
         <Card title="Last crash">
             <KV rows={crashRows(crash).map(([k, v]) => [k, k === "When" && crash.fresh ? <Badge kind="err">{v}</Badge> : v])} />
-            <p class="field-hint">Decode it with the .elf of the same firmware:{" "}
-                <code class="mono">esp-coredump info_corefile -c &lt;file&gt; zhac-wired-core.elf</code></p>
+            <p class="field-hint">Attach this file to a bug report, with the firmware version shown on this page. If you have the
+                .elf of the same build:{" "}
+                <code class="mono">esp-coredump info_corefile -t raw -c &lt;file&gt; zhac-wired-core.elf</code></p>
             <div class="btn-strip">
                 <button type="button" class="secondary small"
                         onClick={() => withToast(() => downloadCoredump(crash.id), null, "Download failed")}>Download core dump</button>

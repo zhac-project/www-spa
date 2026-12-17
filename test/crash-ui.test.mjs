@@ -60,13 +60,13 @@ async function open() {
     }
 }
 
-test("the card shows the crash the hub holds, what to decode it with, and the two buttons", { skip, timeout: 40000 }, async () => {
+test("the card shows the crash the hub holds, what to do with the dump, and the two buttons", { skip, timeout: 40000 }, async () => {
     await open();
     await until(CARD, "the Last crash card");
     assert.deepEqual(await rows(), [["Cause", "Load access fault"], ["Task", "TaskZigbee"], ["PC", "0x4200a1b6"],
                                     ["Firmware (ELF id)", "5e3a9b07c1"], ["When", "From this boot"]]);
     assert.equal(await ev(`${CARD}.querySelector(".field-hint").textContent.trim()`),
-                 "Decode it with the .elf of the same firmware: esp-coredump info_corefile -c <file> zhac-wired-core.elf");
+                 "Attach this file to a bug report, with the firmware version shown on this page. If you have the .elf of the same build: esp-coredump info_corefile -t raw -c <file> zhac-wired-core.elf");
     assert.deepEqual(await buttons(), ["Download core dump", "Clear"]);
     assert.ok((await ev(`window.__log.cmds`)).includes("system.crash.get"), "asked the hub on page open");
 });
@@ -77,14 +77,16 @@ test("Download fetches /api/system/coredump with the token and saves the bytes a
     await press("Download core dump");
     await until(`window.__log.saved.length === 1`, "the saved file");
     assert.deepEqual(await ev(`window.__log.fetches`), [{ key: TOKEN }]);
-    assert.equal(await ev(`window.__log.saved[0].name`), "zhac-coredump-3fa9c1d2.elf");
+    assert.equal(await ev(`window.__log.saved[0].name`), "zhac-coredump-3fa9c1d2.bin");
     assert.equal(await ev(`window.__log.saved[0].blob.size`), CRASH.size, "all the bytes the hub reports");
     assert.match(await ev(`window.__log.saved[0].blob.text()`), /^ZHAC demo core dump/);
 });
 
-test("Clear asks first: a no sends nothing; a yes sends system.crash.clear, asks the hub again and the card goes", { skip, timeout: 40000 }, async () => {
+test("Clear asks first: a no sends nothing; a yes sends system.crash.clear, asks the hub again; the card and the chip card's Crash row go", { skip, timeout: 40000 }, async () => {
     await open();
     await until(CARD, "the Last crash card");
+    const CRASH_ROW = `[...document.querySelectorAll("th")].some((th) => th.textContent.trim() === "Crash")`;   // the chip card's row (status.last_crash)
+    await until(CRASH_ROW, "the chip card's Crash row");
     await ev(`window.__log.answer = false`);
     await press("Clear");
     assert.equal(await ev(`window.__log.confirms.length`), 1);
@@ -94,6 +96,7 @@ test("Clear asks first: a no sends nothing; a yes sends system.crash.clear, asks
     await ev(`window.__log.answer = true`);
     await press("Clear");
     await until(`!(${CARD})`, "the card to go");
+    await until(`!(${CRASH_ROW})`, "the chip card's Crash row to go (status asked again)");
     const cmds = await ev(`window.__log.cmds`);
     assert.deepEqual(cmds.slice(cmds.indexOf("system.crash.clear")), ["system.crash.clear", "system.crash.get"], "the hub is asked again after the clear");
     assert.equal(await ev(`fetch("/api/system/coredump").then((r) => r.status)`), 404, "no dump: the download answers 404");

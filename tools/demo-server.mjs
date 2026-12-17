@@ -269,6 +269,7 @@ function status() {
         ws_clients: 1, device_count: DEVICES.length,
         zigbee_present: true, zigbee_ok: !process.env.DEMO_RADIO_DOWN,
         ...(process.env.DEMO_RADIO_DOWN ? { radio_error: "radio_crashed" } : {}),
+        ...(crash && crash.fresh ? { reset_reason: "panic", last_crash: { task: crash.task, pc: crash.pc, cause: crash.cause, elf: crash.elf } } : {}),   // the boot the crash caused
         clock_set: demoClockSet,
         ntp_server: demoNtpServer,
         timezone: demoTz,   // the firmware formats local_time in it; the demo just uses this machine's clock
@@ -539,7 +540,7 @@ const COMMANDS = {
     "diagnostics.unhandled.get": () => ({ entries: [] }),
     "system.storage_reset": () => ({}),
     "system.crash.get": () => crash ? { present: true, ...crash, size: CRASH_DUMP.length } : { present: false },
-    "system.crash.clear": () => { crash = null; return { ok: true }; },
+    "system.crash.clear": () => { crash = null; return {}; },   // like system.storage_reset: the hub sends no data
     // The hub's answer: the beeps (a muted speaker plays none) and the LED blink; the demo board has both.
     "hub.identify": () => ({ sound: !SOUND.muted, led: true }),
     // Judges nothing: the hub does that. An empty code gets its error text, any other the IEEE it was given (or one).
@@ -665,7 +666,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/system/coredump") {
         if (!crash) return json(404, { error: "no_dump" });
         res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store",
-                             "Content-Disposition": `attachment; filename="zhac-coredump-${crash.id}.elf"` });
+                             "Content-Disposition": `attachment; filename="zhac-coredump-${crash.id}.bin"` });
         return res.end(CRASH_DUMP);
     }
     if (url.pathname.startsWith("/api/scripts/") && req.method === "POST") {

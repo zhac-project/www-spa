@@ -44,7 +44,7 @@ across the ZHAC platform.
   yet. The file holds the network key; the button says to keep it private. Parsing and shaping are in
   `src/network_import.js` (node tests, `test/network_import.test.mjs`); the page decides nothing, the hub checks every
   value again.
-- **Devices: a Table | Tiles switch in the page header** (R14; the choice is remembered in the browser). Tiles show
+- **Devices: a Table | Tiles switch in the page header** (the choice is remembered in the browser). Tiles show
   each device as a card: name, online or offline, and a status line (battery, link quality, last seen, mains or
   battery power). Below it come up to four live values you can use right there: an on/off toggle per gang, a light's
   switch with a brightness slider, sensor readings, yes/no states such as contact, leak or smoke, and the last

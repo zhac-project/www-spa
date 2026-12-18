@@ -25,7 +25,7 @@ import { lightChannels, cardKeys } from "../light.js";
 import { timerGangs, isTimerReadKey } from "../timer.js";
 import { status } from "../stores/status.js";
 import { otaGet, otaCheck, otaStart, otaPolicySet, otaUpload, otaCancel } from "../stores/deviceOta.js";
-import { otaStateText, otaPct, otaCheckText, otaAgo, otaHex } from "../device_ota.js";
+import { otaStateText, otaPct, otaCheckText, otaAgo, otaHex, otaStartText, otaForm, otaInputTime } from "../device_ota.js";
 import { linkRows, flagText } from "../linkFlags.js";
 
 import { isLocal, reportsKey } from "../utils.js";
@@ -250,7 +250,7 @@ function InfoTab({ d, snapshot, renameVal, setRenameVal, doRename }) {
                 </tbody>
             </table>
             {d.link && <LinkCard link={d.link} />}
-            {status.value.device_ota && <FirmwareCard key={d.ieee} ieee={d.ieee} />}
+            {status.value.device_ota && !isLocal(d) && <FirmwareCard key={d.ieee} ieee={d.ieee} />}   {/* the hub refuses a device of its own */}
         </div>
     );
 }
@@ -276,28 +276,32 @@ function LinkCard({ link }) {
 // Zigbee device firmware update, on hubs that report device_ota (research 2026-11-18 C2, R10). The hub runs one update at a
 // time and decides everything: what the device runs and what its maker's list offers (device.ota.get), "Check for updates",
 // "Update to", the update policy, and the file upload. Words for its codes and states: device_ota.js.
-const OTA_WINDOW = { start: "02:00", end: "05:00" };   // what Automatic starts from: a night window
 const TIME_INPUT = "padding:3px 6px;border:1px solid var(--border);border-radius:var(--radius-control);";
-// A time input cannot hold 24:00; a window that ends at the end of the day ends at 00:00 as far as the clock is concerned.
-const inputTime = (t) => (t === "24:00" ? "00:00" : t);
+const POLL_MS = 2000;
+const QUEUED_POLL_MAX_MS = 3 * 60 * 1000;   // a start the hub still holds is looked at this long, no longer
 
 function FirmwareCard({ ieee }) {
     const [o, setO] = useState(null);   // device.ota.get
     const [busy, setBusy] = useState(false);
     const [draft, setDraft] = useState(null);   // the policy form once edited and not yet saved; null: as the hub holds it
     const fileRef = useRef(null);
-    const refresh = () => otaGet(ieee).then(setO, () => {});
+    const [err, setErr] = useState("");   // why the hub's answer could not be read; the last good answer stays shown
+    const refresh = () => otaGet(ieee).then((j) => { setErr(""); setO(j); }, (e) => setErr(e.message));
     const s = o && o.session;
     const running = !!s && (s.state === "fetching" || s.state === "waiting" || s.state === "sending");
     const mine = !!s && normIeee(s.ieee) === normIeee(ieee);
     const other = running && !mine;
     const checking = !!o && o.check.state === "checking";
+    // "Update to" is answered ok once the hub has queued it; the update worker may still refuse it (update_start.reason), so
+    // the card looks until the hub no longer holds it, for at most QUEUED_POLL_MAX_MS.
+    const queued = !!o && !!o.update_start && o.update_start.queued;
     useEffect(() => { refresh(); }, [ieee]);
     useEffect(() => {
-        if (!running && !checking) return undefined;
-        const t = setInterval(refresh, 2000);
+        if (!running && !checking && !queued) return undefined;
+        const t0 = Date.now();
+        const t = setInterval(() => { if (running || checking || Date.now() - t0 < QUEUED_POLL_MAX_MS) refresh(); }, POLL_MS);
         return () => clearInterval(t);
-    }, [running, checking, ieee]);
+    }, [running, checking, queued, ieee]);
 
     // Runs one call; its refusal is shown in words, and the card is read again either way. True when the hub took it.
     async function act(fn, failed, ok) {
@@ -336,14 +340,26 @@ function FirmwareCard({ ieee }) {
         finally { setBusy(false); refresh(); }
     }
 
-    if (!o) return <div style="margin-top:18px"><h4 style="margin:0 0 4px">Firmware update</h4><Spinner /></div>;
-    const form = draft || { policy: o.policy, start: inputTime(o.start || OTA_WINDOW.start), end: inputTime(o.end || OTA_WINDOW.end) };
+    if (!o) {
+        return (
+            <div style="margin-top:18px">
+                <h4 style="margin:0 0 4px">Firmware update</h4>
+                {err ? <p class="error-text">Could not read the firmware status: {err}</p> : <Spinner />}
+            </div>
+        );
+    }
+    const form = draft || otaForm(o);
     const minutes = running && s.elapsed_s >= 60 ? ` (${Math.floor(s.elapsed_s / 60)} min)` : "";
     const checkText = otaCheckText(o.check);
+    // Why the last "Update to" did not begin, unless the session shown says it already.
+    const startText = otaStartText(o.update_start);
+    const startShown = startText && !(mine && s.reason && s.reason === o.update_start.reason);
     return (
         <div style="margin-top:18px">
             <h4 style="margin:0 0 4px">Firmware update</h4>
+            {err && <p class="error-text">Could not refresh the firmware status: {err}</p>}
             {mine && <p class="tab-hint">{otaStateText(s)}{minutes}</p>}
+            {startShown && !(mine && running) && <p class="tab-hint">{startText}</p>}
             {mine && s.state === "sending" && (
                 <div class="ota-progress" role="progressbar" aria-label="Firmware update progress"
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow={otaPct(s)}>
@@ -387,8 +403,8 @@ function FirmwareCard({ ieee }) {
                 </select></label>
                 {form.policy === "auto" && (
                     <>
-                        <label>from <input type="time" style={TIME_INPUT} value={form.start} onInput={(e) => setDraft({ ...form, start: e.currentTarget.value })} /></label>
-                        <label>to <input type="time" style={TIME_INPUT} value={form.end} onInput={(e) => setDraft({ ...form, end: e.currentTarget.value })} /></label>
+                        <label>from <input type="time" style={TIME_INPUT} value={otaInputTime(form.start)} onInput={(e) => setDraft({ ...form, start: e.currentTarget.value })} /></label>
+                        <label>to <input type="time" style={TIME_INPUT} value={otaInputTime(form.end)} onInput={(e) => setDraft({ ...form, end: e.currentTarget.value })} /></label>
                     </>
                 )}
                 <button class="small" disabled={busy} onClick={savePolicy}>Save</button>

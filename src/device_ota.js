@@ -14,7 +14,7 @@ const ERRORS = {
     radio_down: "The Zigbee radio is not running.",
     radio_busy: "The Zigbee radio is busy. Try again in a moment.",
     busy: "The hub is busy with another update or check. Wait for it to end, then try again.",
-    no_memory: "The hub has no room for the file right now.",
+    no_memory: "The hub has no memory to spare for this right now. Try again in a moment.",
     // the update check and policy (WebSocket commands, R10), and why a check ends failed
     no_source: "The hub has no update list for this device: none for its maker, or it is one of the two that Settings keeps off (IKEA, LEDVANCE).",
     no_update: "No newer version is known for this device. Check for updates first.",
@@ -29,6 +29,11 @@ const ERRORS = {
     bad_policy: "The policy must be Manual or Automatic.",
     bad_window: "The window needs a start and an end, as hours and minutes, and they must differ.",
     local_only: "This can only be changed from the hub's own page.",
+    // the other words of a WebSocket answer
+    "bad ieee": "The hub could not read this device's address.",
+    oom: "The hub ran out of memory for this answer. Try again in a moment.",
+    "options apply failed": "The hub could not save the setting: it does not know the device, or its storage refused the write.",
+    "a device on the hub itself: not a Zigbee device": "This device is part of the hub itself, not a Zigbee device: it has no firmware to update.",
 };
 
 export function otaError(j, status) {
@@ -59,6 +64,7 @@ const FAILED = {
     bad_sum: "The file the hub downloaded does not match its checksum, so it was not sent. The device keeps its firmware.",
     download_failed: "The download from the maker's server failed. The device keeps its firmware; try again later.",
     image_too_large: "The maker's file is larger than the hub takes (1 MB). The device keeps its firmware.",
+    cancelled: "It was cancelled while it downloaded. The device keeps its firmware.",
 };
 
 // One line for the hub's update state (GET /api/device/ota).
@@ -115,6 +121,20 @@ export function otaCheckText(c) {
     if (c.state === "failed") return ERRORS[c.reason] || `The check failed (${c.reason || "no reason given"}).`;
     return c.age_s != null ? `Checked ${otaAgo(c.age_s)}.` : "Checked.";
 }
+
+// One line for why the last "Update to" did not begin (device.ota.get `update_start`: {queued, reason}): the update worker
+// refused it after the hub had said ok, or the download failed. Empty while it is queued or when there is nothing to say.
+export function otaStartText(u) {
+    const code = u && !u.queued && u.reason;
+    if (!code) return "";
+    return `The update did not start. ${FAILED[code] || ERRORS[code] || code}`;
+}
+
+// The policy form as the hub holds it (what Save sends while nothing is edited). A window that ends at the end of the day
+// stays "24:00" here: a time input cannot show it (otaInputTime), and a re-save must not turn it into 00:00.
+export const OTA_WINDOW = { start: "02:00", end: "05:00" };   // what Automatic starts from: a night window
+export const otaForm = (o) => ({ policy: o.policy, start: o.start || OTA_WINDOW.start, end: o.end || OTA_WINDOW.end });
+export const otaInputTime = (t) => (t === "24:00" ? "00:00" : t);
 
 // A 32-bit OTA file version as the card shows it.
 export const otaHex = (n) => hex(n, 8);

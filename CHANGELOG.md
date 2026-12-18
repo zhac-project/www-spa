@@ -21,7 +21,12 @@ across the ZHAC platform.
   only inside the window, when the device is online and no other update runs. The hub runs one update at a time, and a device
   page says so when another device's update is under way. **Settings > Misc > More update sources** switches on IKEA's (plain
   http) and LEDVANCE's lists, which are off by default. The demo hub (`npm run demo`) answers all of it with a lamp that has an
-  update on offer (`DEMO_OTA_EXTRA=1` starts the extra lists on).
+  update on offer (`DEMO_OTA_EXTRA=1` starts the extra lists on). The card shows only for Zigbee devices (a device of the hub
+  itself, such as Hub I/O, Alarm or Hub Sound, has no firmware to update) and says in a line when the hub cannot answer, instead
+  of spinning. After **Update to**, the card keeps asking the hub for up to 3 minutes while the hub still holds the start, and says
+  in words why it did not begin (no newer version, another update running, the radio down, a failed download). A window that
+  ends at 24:00 is saved as 24:00 again, not 00:00. The hub's other answers (bad address, out of memory, a setting the hub could
+  not save) have words too. `DEMO_OTA_START_RACE=1` makes the demo hub refuse an update a moment after it said ok.
 - **Info: a Last crash card** (needs the matching zhac-wired-core; not tested on hardware yet). While the hub holds a core
   dump from a crash, the Info page shows a **Last crash** card with the cause, the task, the program counter (PC) and the
   firmware's ELF id, and says whether the crash was "From this boot" or "Older". **Download core dump** saves the dump (a raw

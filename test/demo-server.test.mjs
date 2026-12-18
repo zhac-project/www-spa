@@ -163,6 +163,8 @@ test("the demo hub answers the update check and policy commands as the hub does"
     assert.deepEqual(o.available, { file_version: 0x24070011, size: 297322, source: "IKEA" });
     assert.deepEqual([o.policy, o.check.state, o.start], ["manual", "idle", undefined]);
     assert.equal((await call("device.get", { ieee: "0x025A484143414C00" })).data.ota, undefined, "the hub's own device has none");
+    assert.equal(await fail("device.ota.get", { ieee: "0x025A484143414C00" }), "a device on the hub itself: not a Zigbee device", "and device.ota.get refuses it, as the hub does");
+    assert.deepEqual(o.update_start, { queued: false, reason: null }, "nothing was started");
     const plug = (await call("device.get", { ieee: PLUG })).data.ota;
     assert.deepEqual([plug.current, plug.available], [null, null], "no list for a Tuya plug: nothing known");
 

@@ -425,8 +425,10 @@ syncAlarmDevice(alarmStatus());
 // One update at a time, as the hub: downloading 3 s, waiting for the device 3 s, sending 20 s, then done; Cancel ends it.
 const OTA_LAMP = "living_room_lamp";
 const OTA_IKEA = { manuf: 0x117C, type: 0x1001, avail: 0x24070011, size: 297322 };
+// DEMO_OTA_START_RACE: the update worker refuses "Update to" 1.5 s after the hub said ok (no_update, as when another start won
+// the race), so `update_start` shows queued, then the reason; the hub's own words for it are in ota_json.h.
 const ota = { extra: !!process.env.DEMO_OTA_EXTRA, cur: 0x24040011, seenAt: now() - 840, checkAt: 0, checkUntil: 0, session: null,
-              policy: new Map() };   // policy: lowercase ieee -> { auto, start, end } (minutes)
+              startUntil: 0, startReason: "", policy: new Map() };   // policy: lowercase ieee -> { auto, start, end } (minutes)
 const OTA_BUSY = ["fetching", "waiting", "sending"];
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const toMinutes = (t) => {   // "HH:MM", 00:00 to 24:00; null for anything else
@@ -462,12 +464,14 @@ function otaObject(d, withSession) {
     const lamp = d.name === OTA_LAMP;
     otaSession();   // first: a finished update moves ota.cur
     const pol = ota.policy.get(d.ieee.toLowerCase());
+    const queued = Date.now() < ota.startUntil;
     const o = {
         current: lamp ? { manuf: OTA_IKEA.manuf, image_type: OTA_IKEA.type, file_version: ota.cur, seen_s: now() - ota.seenAt } : null,
         available: lamp && ota.cur < OTA_IKEA.avail ? { file_version: OTA_IKEA.avail, size: OTA_IKEA.size, source: "IKEA" } : null,
         check: lamp ? otaCheck() : { state: "idle" },
         policy: pol?.auto ? "auto" : "manual",
         ...(pol?.auto ? { start: hhmm(pol.start), end: hhmm(pol.end) } : {}),
+        update_start: { queued: lamp && queued, reason: lamp && !queued && ota.startReason ? ota.startReason : null },
     };
     if (withSession) o.session = otaSession();
     return o;
@@ -481,6 +485,8 @@ function otaJob(a, start) {
     if (start) {
         if (!(ota.cur < OTA_IKEA.avail)) throw new Error("no_update");
         if (OTA_BUSY.includes(otaSession()?.state)) throw new Error("too_many");
+        ota.startReason = "";
+        if (process.env.DEMO_OTA_START_RACE) { ota.startUntil = Date.now() + 1500; ota.startReason = "no_update"; return {}; }
         ota.session = { ieee: d.ieee, t0: Date.now() };
     } else {
         if (otaCheck().state === "checking") throw new Error("busy");
@@ -529,11 +535,16 @@ const COMMANDS = {
         return {};
     },
     // R10: the update check and policy (LAN only on the hub; the cloud link relays none of them)
-    "device.ota.get": (a) => { const d = find(a.ieee); return otaObject(d ?? { name: "", ieee: String(a.ieee) }, true); },
+    "device.ota.get": (a) => {
+        const d = find(a.ieee);
+        if (d?.local) throw new Error("a device on the hub itself: not a Zigbee device");   // kZigbeeOnly in ws_bridge.cpp
+        return otaObject(d ?? { name: "", ieee: String(a.ieee) }, true);
+    },
     "device.ota.check": (a) => otaJob(a, false),
     "device.ota.start": (a) => otaJob(a, true),
     "device.ota.policy.set": (a) => {
         const d = find(a.ieee); if (!d) throw new Error("options apply failed");
+        if (d.local) throw new Error("a device on the hub itself: not a Zigbee device");
         if (a.policy !== "manual" && a.policy !== "auto") throw new Error("bad_policy");
         if (a.policy === "manual") { ota.policy.delete(d.ieee.toLowerCase()); return {}; }
         const start = toMinutes(a.start), end = toMinutes(a.end);

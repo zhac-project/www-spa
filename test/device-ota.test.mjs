@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { otaError, otaStateText, otaPct, otaCheckText, otaAgo } from "../src/device_ota.js";
+import { otaError, otaStateText, otaPct, otaCheckText, otaAgo, otaStartText, otaForm, otaInputTime } from "../src/device_ota.js";
 
 test("every error code the hub sends has words", () => {
     for (const code of ["no_device", "octet_stream_required", "not_an_ota_file", "incomplete", "too_large", "unknown_device",
@@ -111,4 +111,42 @@ test("how long ago", () => {
     assert.equal(otaAgo(2 * 86400 + 5), "2 days ago");
     assert.equal(otaAgo(-5), "just now");
     assert.equal(otaAgo(undefined), "just now");
+});
+
+// ── the hub's other words: the codes a command can answer besides the engine's, and a check that ran out of memory ──
+
+test("every other code the hub answers has words: a bad address, no memory, an options store that refused, a hub-local device", () => {
+    for (const code of ["bad ieee", "oom", "options apply failed", "a device on the hub itself: not a Zigbee device", "no_memory"]) {
+        const t = otaError({ error: code }, 400);
+        assert.ok(t && t !== code && !t.startsWith("HTTP"), code);
+    }
+    assert.match(otaError({ error: "a device on the hub itself: not a Zigbee device" }, 400), /hub itself/);
+    // a check that ran out of memory is not "too large": it has its own words
+    assert.notEqual(otaCheckText({ state: "failed", reason: "no_memory" }), otaCheckText({ state: "failed", reason: "index_too_large" }));
+    assert.doesNotMatch(otaCheckText({ state: "failed", reason: "no_memory" }), /no_memory/);
+});
+
+// ── "Update to": what became of it (device.ota.get `update_start`: {queued, reason}) ──
+
+test("update_start: nothing to say until the worker refused it; the reason in words", () => {
+    assert.equal(otaStartText(null), "");
+    assert.equal(otaStartText({ queued: false, reason: null }), "");
+    assert.equal(otaStartText({ queued: true, reason: null }), "");
+    for (const code of ["no_update", "too_many", "busy", "unknown_device", "radio_down", "radio_busy", "download_failed", "window_closed",
+                        "image_too_large", "no_memory", "not_an_ota_file", "mismatch", "bad_sum", "cancelled"]) {
+        const t = otaStartText({ queued: false, reason: code });
+        assert.match(t, /^The update did not start/, code);
+        assert.notEqual(t, `The update did not start. ${code}`, `${code} is in words`);
+    }
+    assert.match(otaStartText({ queued: false, reason: "odd_code" }), /odd_code/, "an unknown code is shown as it is");
+});
+
+// ── the policy form: 24:00 survives a re-save ──
+
+test("a window to 24:00 stays 24:00 in the form; only the clock input shows 00:00", () => {
+    const f = otaForm({ policy: "auto", start: "00:00", end: "24:00" });
+    assert.deepEqual(f, { policy: "auto", start: "00:00", end: "24:00" });
+    assert.equal(otaInputTime(f.end), "00:00", "a time input cannot hold 24:00");
+    assert.equal(otaInputTime("05:00"), "05:00");
+    assert.deepEqual(otaForm({ policy: "manual" }), { policy: "manual", start: "02:00", end: "05:00" }, "manual: a night window to start from");
 });

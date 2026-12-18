@@ -13,8 +13,22 @@ const ERRORS = {
     unknown_device: "The hub does not know this device.",
     radio_down: "The Zigbee radio is not running.",
     radio_busy: "The Zigbee radio is busy. Try again in a moment.",
-    busy: "Another device is updating. Wait for it to end, or cancel it on its page.",
+    busy: "The hub is busy with another update or check. Wait for it to end, then try again.",
     no_memory: "The hub has no room for the file right now.",
+    // the update check and policy (WebSocket commands, R10), and why a check ends failed
+    no_source: "The hub has no update list for this device: none for its maker, or it is one of the two that Settings keeps off (IKEA, LEDVANCE).",
+    no_update: "No newer version is known for this device. Check for updates first.",
+    too_many: "The hub runs one update at a time. Wait for the other to end, or cancel it on its page.",
+    clock_not_set: "The hub's clock is not set yet, so it cannot ask the maker's server. Try again in a moment.",
+    hub_busy: "The hub is updating itself or restoring a backup. Try again when it is done.",
+    no_identity: "The hub does not know yet which firmware this device runs: the device tells it when it asks for an update. " +
+                 "A device that sleeps asks when it wakes: press one of its buttons, then check again.",
+    index_too_large: "The maker's update list is too large for the hub.",
+    index_bad: "The maker's update list could not be read.",
+    unreachable: "The hub could not reach the maker's server.",
+    bad_policy: "The policy must be Manual or Automatic.",
+    bad_window: "The window needs a start and an end, as hours and minutes, and they must differ.",
+    local_only: "This can only be changed from the hub's own page.",
 };
 
 export function otaError(j, status) {
@@ -38,6 +52,13 @@ const FAILED = {
     device_left: "The device left the hub. It keeps its firmware.",
     device_aborted: "The download stopped before the end. The device keeps its firmware; try again.",
     device_silent: "The device stopped asking for the image for 10 minutes. It keeps its firmware; try again.",
+    // an update from the maker's list (R10)
+    window_closed: "The update window closed before the device took the image. It keeps its firmware.",
+    not_asked: "The device did not ask for the image within 30 minutes (a sleeping device asks when it wakes). It keeps its firmware.",
+    mismatch: "The file the hub downloaded is not the one the maker's list named, so it was not sent. The device keeps its firmware.",
+    bad_sum: "The file the hub downloaded does not match its checksum, so it was not sent. The device keeps its firmware.",
+    download_failed: "The download from the maker's server failed. The device keeps its firmware; try again later.",
+    image_too_large: "The maker's file is larger than the hub takes (1 MB). The device keeps its firmware.",
 };
 
 // One line for the hub's update state (GET /api/device/ota).
@@ -52,6 +73,8 @@ export function otaStateText(s) {
         if (s.device_version != null) return `Waiting for the device. It runs ${hex(s.device_version, 8)}.`;
         return "Waiting for the device to ask for the image. A device that sleeps asks when it wakes: " +
                "press one of its buttons.";
+    case "fetching":
+        return "Downloading the image from the maker's server. Keep the hub powered.";
     case "sending":
         return `Sending the image: ${otaPct(s)} %. Keep the device powered.`;
     case "done":
@@ -67,10 +90,31 @@ export function otaStateText(s) {
             return `The device runs ${hex(s.device_version, 8)}, newer than this file (${hex(s.file_version, 8)}). ` +
                    "It keeps its firmware: the hub does not install older versions.";
         }
-        return FAILED[s.reason] || `The update failed (${s.reason || "no reason given"}).`;
+        if (FAILED[s.reason]) return FAILED[s.reason];
+        return ERRORS[s.reason] ? `${ERRORS[s.reason]} The device keeps its firmware.` : `The update failed (${s.reason || "no reason given"}).`;
     case "cancelled":
         return "Cancelled. The device keeps its firmware.";
     default:
         return "";
     }
 }
+
+// How long ago, from seconds.
+export function otaAgo(s) {
+    const n = Math.max(0, Math.floor(Number(s) || 0));
+    if (n < 60) return "just now";
+    if (n < 3600) return `${Math.floor(n / 60)} min ago`;
+    if (n < 86400) return `${Math.floor(n / 3600)} h ago`;
+    return `${Math.floor(n / 86400)} days ago`;
+}
+
+// One line for the last look at the maker's list (device.ota.get `check`: {state, reason?, age_s?}).
+export function otaCheckText(c) {
+    if (!c || c.state === "idle" || !c.state) return "";
+    if (c.state === "checking") return "Checking the maker's list…";
+    if (c.state === "failed") return ERRORS[c.reason] || `The check failed (${c.reason || "no reason given"}).`;
+    return c.age_s != null ? `Checked ${otaAgo(c.age_s)}.` : "Checked.";
+}
+
+// A 32-bit OTA file version as the card shows it.
+export const otaHex = (n) => hex(n, 8);

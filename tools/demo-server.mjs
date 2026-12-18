@@ -24,6 +24,7 @@
 //   DEMO_ALARM_TRIP=1 npm run demo     # Safety: 5 s after an arm a sensor of that profile goes off (trigger delay, alarm)
 //   DEMO_CRASH=older npm run demo      # Info: the stored crash is from an earlier boot (default: from this boot)
 //   DEMO_CRASH=none npm run demo       # Info: no crash dump stored, so no Last crash card
+//   DEMO_OTA_EXTRA=1 npm run demo      # Firmware update: IKEA's and LEDVANCE's update lists start on (Settings keeps them off)
 //
 // Payload shapes mirror zhac-wired-core's real replies (ws_bridge.cpp,
 // api_status.cpp): same keys, same units, floats already divided by 100.
@@ -271,6 +272,7 @@ function status() {
         ...(process.env.DEMO_RADIO_DOWN ? { radio_error: "radio_crashed" } : {}),
         ...(crash && crash.fresh ? { reset_reason: "panic", last_crash: { task: crash.task, pc: crash.pc, cause: crash.cause, elf: crash.elf } } : {}),   // the boot the crash caused
         clock_set: demoClockSet,
+        device_ota: true, ota_extra_feeds: ota.extra,   // Firmware update card (R10), and Settings' switch for IKEA's and LEDVANCE's lists
         ntp_server: demoNtpServer,
         timezone: demoTz,   // the firmware formats local_time in it; the demo just uses this machine's clock
         ...(demoClockSet ? { local_time: new Date().toLocaleString("sv-SE").slice(0, 16) } : {}),
@@ -297,6 +299,7 @@ const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: 
     ...(d.local ? {} : { support: d.support ?? "definition", support_gaps: d.gaps ?? [], interview: "identity_ready" }),
     ...(d.app_version != null ? { app_version: d.app_version } : {}),
     ...(d.local ? {} : { link: linkOf(d) }),
+    ...(d.local ? {} : { ota: otaObject(d, false) }),
     attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null });
 function logs() {
     const t0 = (now() - BOOT) * 1000;
@@ -415,6 +418,77 @@ function alarmArm(id, force) {
 pstate("flood").state = "armed";   // the hazard profile guards; Fire shows "Not guarding"
 syncAlarmDevice(alarmStatus());
 
+// ── R10: update check and policy (device.get `ota`, device.ota.*, the firmware's ota_json.h and ota_feed.cpp) ──
+// The hub knows what a device runs only once the device has asked for an update. Here the IKEA lamp asked 14 minutes before the
+// demo started and its maker's list offers a newer version; the other devices have no list (Aqara and Tuya publish none). IKEA's
+// list is one of the two the hub keeps off until Settings turns on "More update sources", so with it off a check answers no_source.
+// One update at a time, as the hub: downloading 3 s, waiting for the device 3 s, sending 20 s, then done; Cancel ends it.
+const OTA_LAMP = "living_room_lamp";
+const OTA_IKEA = { manuf: 0x117C, type: 0x1001, avail: 0x24070011, size: 297322 };
+const ota = { extra: !!process.env.DEMO_OTA_EXTRA, cur: 0x24040011, seenAt: now() - 840, checkAt: 0, checkUntil: 0, session: null,
+              policy: new Map() };   // policy: lowercase ieee -> { auto, start, end } (minutes)
+const OTA_BUSY = ["fetching", "waiting", "sending"];
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const toMinutes = (t) => {   // "HH:MM", 00:00 to 24:00; null for anything else
+    const m = /^(\d\d):(\d\d)$/.exec(String(t));
+    return m && +m[2] < 60 && (+m[1] < 24 || (+m[1] === 24 && +m[2] === 0)) ? +m[1] * 60 + +m[2] : null;
+};
+function otaSession() {   // as GET /api/device/ota, or null while idle
+    const s = ota.session;
+    if (!s) return null;
+    if (s.ended) return s.ended;
+    const t = (Date.now() - s.t0) / 1000;
+    const base = { ieee: s.ieee, manuf: OTA_IKEA.manuf, image_type: OTA_IKEA.type, file_version: OTA_IKEA.avail, size: OTA_IKEA.size,
+                   fits: true, reason: "", device_status: 0, elapsed_s: Math.floor(t) };
+    if (t < 3) return { ...base, state: "fetching", offset: 0, pct: 0 };
+    const asked = { device_manuf: OTA_IKEA.manuf, device_image_type: OTA_IKEA.type };
+    if (t < 6) return { ...base, state: "waiting", offset: 0, pct: 0 };
+    const done = Math.min(1, (t - 6) / 20);
+    if (done < 1) return { ...base, ...asked, device_version: ota.cur, state: "sending", offset: Math.floor(OTA_IKEA.size * done), pct: Math.floor(done * 100) };
+    ota.cur = OTA_IKEA.avail;   // the device runs it after the restart
+    return { ...base, ...asked, device_version: OTA_IKEA.avail, state: "done", offset: OTA_IKEA.size, pct: 100 };
+}
+const otaCancel = () => {
+    const s = otaSession();
+    if (s && OTA_BUSY.includes(s.state)) ota.session.ended = { ...s, state: "cancelled" };
+};
+function otaCheck() {   // the lamp's last look at its list
+    if (Date.now() < ota.checkUntil) return { state: "checking" };
+    if (ota.checkUntil) { ota.checkAt = Math.floor(ota.checkUntil / 1000); ota.checkUntil = 0; }
+    return ota.checkAt ? { state: "ok", age_s: now() - ota.checkAt } : { state: "idle" };
+}
+// device.get's `ota`; with `session` also device.ota.get's answer
+function otaObject(d, withSession) {
+    const lamp = d.name === OTA_LAMP;
+    otaSession();   // first: a finished update moves ota.cur
+    const pol = ota.policy.get(d.ieee.toLowerCase());
+    const o = {
+        current: lamp ? { manuf: OTA_IKEA.manuf, image_type: OTA_IKEA.type, file_version: ota.cur, seen_s: now() - ota.seenAt } : null,
+        available: lamp && ota.cur < OTA_IKEA.avail ? { file_version: OTA_IKEA.avail, size: OTA_IKEA.size, source: "IKEA" } : null,
+        check: lamp ? otaCheck() : { state: "idle" },
+        policy: pol?.auto ? "auto" : "manual",
+        ...(pol?.auto ? { start: hhmm(pol.start), end: hhmm(pol.end) } : {}),
+    };
+    if (withSession) o.session = otaSession();
+    return o;
+}
+// device.ota.check / device.ota.start: the hub's refusals as codes
+function otaJob(a, start) {
+    const d = find(a.ieee);
+    if (!d) throw new Error("no_source");
+    if (d.local) throw new Error("a device on the hub itself: not a Zigbee device");
+    if (d.name !== OTA_LAMP || !ota.extra) throw new Error("no_source");
+    if (start) {
+        if (!(ota.cur < OTA_IKEA.avail)) throw new Error("no_update");
+        if (OTA_BUSY.includes(otaSession()?.state)) throw new Error("too_many");
+        ota.session = { ieee: d.ieee, t0: Date.now() };
+    } else {
+        if (otaCheck().state === "checking") throw new Error("busy");
+        ota.checkUntil = Date.now() + 1500;
+    }
+    return {};
+}
+
 const COMMANDS = {
     "status.get": status,
     // Same rule as the firmware (zap_clock.h): fills an unset clock only.
@@ -433,6 +507,7 @@ const COMMANDS = {
         if (a.ntp_server !== undefined) demoNtpServer = String(a.ntp_server) || "pool.ntp.org";
         if (typeof a.timezone === "string") demoTz = a.timezone;
         if (typeof a.metrics_enabled === "boolean") demoMetrics = a.metrics_enabled;
+        if (typeof a.ota_extra_feeds === "boolean") ota.extra = a.ota_extra_feeds;
         if (typeof a.metrics_mqtt_enabled === "boolean") demoMetricsMqtt = a.metrics_mqtt_enabled;
         if (Number.isInteger(a.metrics_mqtt_interval_s)) demoMetricsSecs = Math.min(60, Math.max(1, a.metrics_mqtt_interval_s));
         return {};
@@ -451,6 +526,19 @@ const COMMANDS = {
         const t = a.transition;
         if (t !== null && !(typeof t === "number" && t >= 0 && t < 6553.45)) throw new Error("transition: seconds 0 to 6553.4, or null");
         d.transition = t === null ? null : Math.round(t * 10) / 10;
+        return {};
+    },
+    // R10: the update check and policy (LAN only on the hub; the cloud link relays none of them)
+    "device.ota.get": (a) => { const d = find(a.ieee); return otaObject(d ?? { name: "", ieee: String(a.ieee) }, true); },
+    "device.ota.check": (a) => otaJob(a, false),
+    "device.ota.start": (a) => otaJob(a, true),
+    "device.ota.policy.set": (a) => {
+        const d = find(a.ieee); if (!d) throw new Error("options apply failed");
+        if (a.policy !== "manual" && a.policy !== "auto") throw new Error("bad_policy");
+        if (a.policy === "manual") { ota.policy.delete(d.ieee.toLowerCase()); return {}; }
+        const start = toMinutes(a.start), end = toMinutes(a.end);
+        if (start === null || end === null || start >= 1440 || start === end) throw new Error("bad_window");
+        ota.policy.set(d.ieee.toLowerCase(), { auto: true, start, end });
         return {};
     },
     "device.attr.set": (a, push) => {
@@ -669,6 +757,8 @@ const server = createServer(async (req, res) => {
                              "Content-Disposition": `attachment; filename="zhac-coredump-${crash.id}.bin"` });
         return res.end(CRASH_DUMP);
     }
+    if (url.pathname === "/api/device/ota" && req.method === "GET") return json(200, otaSession() ?? { state: "idle" });
+    if (url.pathname === "/api/device/ota/cancel" && req.method === "POST") { otaCancel(); return json(200, otaSession() ?? { state: "idle" }); }
     if (url.pathname.startsWith("/api/scripts/") && req.method === "POST") {
         let body = ""; for await (const c of req) body += c;
         SCRIPTS[decodeURIComponent(url.pathname.slice(13))] = body;

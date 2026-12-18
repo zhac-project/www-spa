@@ -406,6 +406,14 @@ export function SettingsPage() {
                     <ToggleRow label="Stream logs to MQTT"
                                checked={!!d.log_mqtt_enabled}
                                onChange={(v) => writeSettings({ log_mqtt_enabled: v })} />
+                    {d.ota_extra_feeds !== undefined && (
+                        <>
+                            <ToggleRow label="More update sources" style=";margin-bottom:2px"
+                                       checked={!!d.ota_extra_feeds}
+                                       onChange={(v) => writeSettings({ ota_extra_feeds: v })} />
+                            <p class="field-hint" style="margin:0 0 8px">IKEA (plain http) and LEDVANCE; off by default.</p>
+                        </>
+                    )}
                     {d.metrics_mqtt_enabled !== undefined && <MetricsMqttRows d={d} write={writeSettings} />}
                     {d.auth_enabled && d.api_token && (
                         <ApiTokenRow token={d.api_token} />

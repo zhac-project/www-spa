@@ -10,6 +10,18 @@ across the ZHAC platform.
 
 ### Added
 
+- **Device page: Firmware update shows what the device runs and what its maker offers, with an update check and a policy**
+  (needs the matching zhac-wired-core; not tested on hardware yet). The card now says which firmware version the device runs
+  (as it told the hub, and how long ago) and, when the maker's update list has a newer one, which version and from which list.
+  **Check for updates** asks the maker's list now and says what came of it, or in words why not: no list for this maker, the
+  device has not told the hub what it runs yet (a sleeping device does when it wakes: press a button), the hub's clock is not
+  set, the maker's server cannot be reached. **Update to 0x...** asks first (10 to 60 minutes, keep the device powered), then
+  starts the download and the update; **Update from a file...** still works as before. **Policy** is **Manual** or
+  **Automatic** with a window of two times (02:00 to 05:00 to start from, in the hub's time zone); an automatic update starts
+  only inside the window, when the device is online and no other update runs. The hub runs one update at a time, and a device
+  page says so when another device's update is under way. **Settings > Misc > More update sources** switches on IKEA's (plain
+  http) and LEDVANCE's lists, which are off by default. The demo hub (`npm run demo`) answers all of it with a lamp that has an
+  update on offer (`DEMO_OTA_EXTRA=1` starts the extra lists on).
 - **Info: a Last crash card** (needs the matching zhac-wired-core; not tested on hardware yet). While the hub holds a core
   dump from a crash, the Info page shows a **Last crash** card with the cause, the task, the program counter (PC) and the
   firmware's ELF id, and says whether the crash was "From this boot" or "Older". **Download core dump** saves the dump (a raw

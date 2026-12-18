@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { otaError, otaStateText, otaPct } from "../src/device_ota.js";
+import { otaError, otaStateText, otaPct, otaCheckText, otaAgo } from "../src/device_ota.js";
 
 test("every error code the hub sends has words", () => {
     for (const code of ["no_device", "octet_stream_required", "not_an_ota_file", "incomplete", "too_large", "unknown_device",
@@ -67,4 +67,48 @@ test("failed: the device runs a newer version; the download stopped", () => {
 test("cancelled, idle", () => {
     assert.match(otaStateText({ ...base, state: "cancelled" }), /keeps its firmware/);
     assert.equal(otaStateText({ state: "idle" }), "");
+});
+
+// ── the update check and policy (R10): the codes the WebSocket commands send ──
+
+test("every code the update-check and policy commands send has words", () => {
+    for (const code of ["too_many", "no_source", "no_update", "no_identity", "clock_not_set", "hub_busy", "bad_window",
+                        "bad_policy", "index_too_large", "index_bad", "unreachable", "local_only"]) {
+        const t = otaError({ error: code }, 400);
+        assert.ok(t && t !== code && !t.startsWith("HTTP"), code);
+    }
+});
+
+test("fetching, and the reasons an automatic or started update ends", () => {
+    assert.match(otaStateText({ ...base, state: "fetching" }), /Downloading/);
+    for (const [reason, re] of [["window_closed", /window closed/], ["not_asked", /did not ask/], ["mismatch", /not the one/],
+                                ["bad_sum", /checksum/], ["download_failed", /download/], ["image_too_large", /larger/]]) {
+        const t = otaStateText({ ...base, state: "failed", reason });
+        assert.match(t, re, reason);
+        assert.match(t, /keeps its firmware/, reason);
+    }
+    assert.match(otaStateText({ ...base, state: "failed", reason: "radio_down" }), /radio/, "a refusal code the engine gives shows its words");
+});
+
+test("the last check in words", () => {
+    assert.equal(otaCheckText(null), "");
+    assert.equal(otaCheckText({ state: "idle" }), "");
+    assert.match(otaCheckText({ state: "checking" }), /Checking/);
+    assert.equal(otaCheckText({ state: "ok", age_s: 125 }), "Checked 2 min ago.");
+    assert.equal(otaCheckText({ state: "ok" }), "Checked.");
+    assert.match(otaCheckText({ state: "failed", reason: "no_identity" }), /press one of its buttons/);
+    assert.match(otaCheckText({ state: "failed", reason: "unreachable" }), /reach/);
+    assert.match(otaCheckText({ state: "failed", reason: "odd" }), /odd/);
+});
+
+test("how long ago", () => {
+    assert.equal(otaAgo(0), "just now");
+    assert.equal(otaAgo(59), "just now");
+    assert.equal(otaAgo(60), "1 min ago");
+    assert.equal(otaAgo(3599), "59 min ago");
+    assert.equal(otaAgo(3600), "1 h ago");
+    assert.equal(otaAgo(86399), "23 h ago");
+    assert.equal(otaAgo(2 * 86400 + 5), "2 days ago");
+    assert.equal(otaAgo(-5), "just now");
+    assert.equal(otaAgo(undefined), "just now");
 });

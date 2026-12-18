@@ -24,8 +24,8 @@ import { SCHEDULE_DAYS, WEEKDAYS, PERIODS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
 import { lightChannels, cardKeys } from "../light.js";
 import { timerGangs, isTimerReadKey } from "../timer.js";
 import { status } from "../stores/status.js";
-import { otaState, otaUpload, otaCancel } from "../stores/deviceOta.js";
-import { otaStateText, otaPct } from "../device_ota.js";
+import { otaGet, otaCheck, otaStart, otaPolicySet, otaUpload, otaCancel } from "../stores/deviceOta.js";
+import { otaStateText, otaPct, otaCheckText, otaAgo, otaHex } from "../device_ota.js";
 import { linkRows, flagText } from "../linkFlags.js";
 
 import { isLocal, reportsKey } from "../utils.js";
@@ -250,7 +250,7 @@ function InfoTab({ d, snapshot, renameVal, setRenameVal, doRename }) {
                 </tbody>
             </table>
             {d.link && <LinkCard link={d.link} />}
-            {status.value.device_ota && <FirmwareCard ieee={d.ieee} />}
+            {status.value.device_ota && <FirmwareCard key={d.ieee} ieee={d.ieee} />}
         </div>
     );
 }
@@ -273,23 +273,51 @@ function LinkCard({ link }) {
     );
 }
 
-// Zigbee device firmware update, on hubs that report device_ota (research 2026-11-18 C2). The hub runs one update
-// at a time and decides everything; words for its state: device_ota.js.
+// Zigbee device firmware update, on hubs that report device_ota (research 2026-11-18 C2, R10). The hub runs one update at a
+// time and decides everything: what the device runs and what its maker's list offers (device.ota.get), "Check for updates",
+// "Update to", the update policy, and the file upload. Words for its codes and states: device_ota.js.
+const OTA_WINDOW = { start: "02:00", end: "05:00" };   // what Automatic starts from: a night window
+const TIME_INPUT = "padding:3px 6px;border:1px solid var(--border);border-radius:var(--radius-control);";
+// A time input cannot hold 24:00; a window that ends at the end of the day ends at 00:00 as far as the clock is concerned.
+const inputTime = (t) => (t === "24:00" ? "00:00" : t);
+
 function FirmwareCard({ ieee }) {
-    const [s, setS] = useState(null);   // GET /api/device/ota
+    const [o, setO] = useState(null);   // device.ota.get
     const [busy, setBusy] = useState(false);
+    const [draft, setDraft] = useState(null);   // the policy form once edited and not yet saved; null: as the hub holds it
     const fileRef = useRef(null);
-    const refresh = () => otaState().then(setS, () => {});
-    const running = !!s && (s.state === "waiting" || s.state === "sending");
-    const mine = !!s && s.state !== "idle" && normIeee(s.ieee) === normIeee(ieee);
+    const refresh = () => otaGet(ieee).then(setO, () => {});
+    const s = o && o.session;
+    const running = !!s && (s.state === "fetching" || s.state === "waiting" || s.state === "sending");
+    const mine = !!s && normIeee(s.ieee) === normIeee(ieee);
     const other = running && !mine;
+    const checking = !!o && o.check.state === "checking";
     useEffect(() => { refresh(); }, [ieee]);
     useEffect(() => {
-        if (!running) return undefined;
+        if (!running && !checking) return undefined;
         const t = setInterval(refresh, 2000);
         return () => clearInterval(t);
-    }, [running]);
+    }, [running, checking, ieee]);
 
+    // Runs one call; its refusal is shown in words, and the card is read again either way. True when the hub took it.
+    async function act(fn, failed, ok) {
+        setBusy(true);
+        let done = false;
+        try { await fn(); done = true; if (ok) showToast(ok, "ok"); }
+        catch (err) { showToast(`${failed}: ${err.message}`, "err"); }
+        finally { setBusy(false); await refresh(); }
+        return done;
+    }
+    const check = () => act(() => otaCheck(ieee), "Check failed");
+    const update = () => {
+        if (!confirm(`Update this device to ${otaHex(o.available.file_version)}?\n\nThe hub downloads the file from ${o.available.source}, ` +
+                     "then sends it. It takes 10 to 60 minutes. Keep the device powered and near the hub until it ends. " +
+                     "A device that sleeps starts when it next wakes.")) return;
+        act(() => otaStart(ieee), "Update failed");
+    };
+    const savePolicy = async () => {
+        if (await act(() => otaPolicySet(ieee, form.policy, form.start, form.end), "Policy not saved", "Saved")) setDraft(null);
+    };
     async function pick(e) {
         const file = e.target.files && e.target.files[0];
         e.target.value = "";
@@ -300,16 +328,18 @@ function FirmwareCard({ ieee }) {
         catch (err) { showToast("Firmware update: " + err.message, "err"); }
         finally { setBusy(false); refresh(); }
     }
-
     async function cancel() {
         if (!confirm("Stop the update? The device keeps its firmware.")) return;
         setBusy(true);
-        try { setS(await otaCancel()); }
+        try { await otaCancel(); }
         catch (err) { showToast("Cancel failed: " + err.message, "err"); }
-        finally { setBusy(false); }
+        finally { setBusy(false); refresh(); }
     }
 
+    if (!o) return <div style="margin-top:18px"><h4 style="margin:0 0 4px">Firmware update</h4><Spinner /></div>;
+    const form = draft || { policy: o.policy, start: inputTime(o.start || OTA_WINDOW.start), end: inputTime(o.end || OTA_WINDOW.end) };
     const minutes = running && s.elapsed_s >= 60 ? ` (${Math.floor(s.elapsed_s / 60)} min)` : "";
+    const checkText = otaCheckText(o.check);
     return (
         <div style="margin-top:18px">
             <h4 style="margin:0 0 4px">Firmware update</h4>
@@ -327,19 +357,47 @@ function FirmwareCard({ ieee }) {
                     {s.ieee}</a>). The hub runs one update at a time.
                 </p>
             )}
-            {!mine && !other && (
-                <p class="tab-hint">
-                    Pick this device's Zigbee OTA file from its maker. The hub checks it and sends it to this device only.
-                </p>
-            )}
+            <table class="kv-table">
+                <tbody>
+                    <tr><th>Running</th><td>
+                        {o.current
+                            ? <><code class="mono">{otaHex(o.current.file_version)}</code> <span class="muted">(asked {otaAgo(o.current.seen_s)})</span></>
+                            : <span class="muted">Not known yet</span>}
+                    </td></tr>
+                    <tr><th>Available</th><td>
+                        {o.available
+                            ? <><code class="mono">{otaHex(o.available.file_version)}</code> <span class="muted">from {o.available.source}{o.available.size ? `, ${Math.round(o.available.size / 1024)} KB` : ""}</span></>
+                            : <span class="muted">{o.check.state === "ok" ? "No newer version found" : "—"}</span>}
+                    </td></tr>
+                    {checkText && <tr><th>Last check</th><td>{checkText}</td></tr>}
+                </tbody>
+            </table>
             <div class="btn-strip" style="margin-top:8px">
+                <button class="small" disabled={busy || checking} onClick={check}>Check for updates</button>
+                {o.available && !running && <button class="small primary" disabled={busy} onClick={update}>Update to {otaHex(o.available.file_version)}</button>}
                 {mine && running
                     ? <button class="small" disabled={busy} onClick={cancel}>Cancel update</button>
-                    : <button class="small" disabled={busy || other} onClick={() => fileRef.current && fileRef.current.click()}>
-                          {busy ? "Sending the file…" : "Update firmware…"}
-                      </button>}
+                    : <button class="small" disabled={busy || other} onClick={() => fileRef.current && fileRef.current.click()}>Update from a file…</button>}
                 <input ref={fileRef} type="file" hidden onChange={pick} />
             </div>
+            <div style="margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <label>Policy <select value={form.policy} onChange={(e) => setDraft({ ...form, policy: e.currentTarget.value })}>
+                    <option value="manual">Manual</option>
+                    <option value="auto">Automatic</option>
+                </select></label>
+                {form.policy === "auto" && (
+                    <>
+                        <label>from <input type="time" style={TIME_INPUT} value={form.start} onInput={(e) => setDraft({ ...form, start: e.currentTarget.value })} /></label>
+                        <label>to <input type="time" style={TIME_INPUT} value={form.end} onInput={(e) => setDraft({ ...form, end: e.currentTarget.value })} /></label>
+                    </>
+                )}
+                <button class="small" disabled={busy} onClick={savePolicy}>Save</button>
+            </div>
+            {form.policy === "auto" && (
+                <p class="field-hint">
+                    Starts only inside this window, when the device is online and no other update runs. The window uses the hub's time zone.
+                </p>
+            )}
         </div>
     );
 }

@@ -150,3 +150,46 @@ test("settings.set takes link_thresholds as the hub does: all or nothing, ranges
     assert.deepEqual(await lt(), { lqi: 70, rssi: 0, route_changes: 12, fail_pct: 20, rejoins: 0 });
     await call("settings.set", { link_thresholds: { lqi: 80, rssi: -85, rejoins: 3 } });
 });
+
+// R10: the update check and policy (device.get `ota`, device.ota.*): the demo answers as the hub does, codes included.
+test("the demo hub answers the update check and policy commands as the hub does", async () => {
+    const LAMP = "0x000B57FFFE8C4D21", PLUG = "0xA4C138F3E2D10B77";
+    const fail = async (cmd, args) => { const r = await call(cmd, args); assert.equal(r.ok, false, `${cmd} ${JSON.stringify(args)}`); return r.err; };
+    const st = (await call("status.get")).data;
+    assert.deepEqual([st.device_ota, st.ota_extra_feeds], [true, false], "the card is offered; the lists not confirmed yet start off");
+
+    const o = (await call("device.get", { ieee: LAMP })).data.ota;
+    assert.equal(o.current.file_version, 0x24040011);
+    assert.deepEqual(o.available, { file_version: 0x24070011, size: 297322, source: "IKEA" });
+    assert.deepEqual([o.policy, o.check.state, o.start], ["manual", "idle", undefined]);
+    assert.equal((await call("device.get", { ieee: "0x025A484143414C00" })).data.ota, undefined, "the hub's own device has none");
+    const plug = (await call("device.get", { ieee: PLUG })).data.ota;
+    assert.deepEqual([plug.current, plug.available], [null, null], "no list for a Tuya plug: nothing known");
+
+    assert.equal(await fail("device.ota.check", { ieee: LAMP }), "no_source", "IKEA's list is off");
+    assert.equal(await fail("device.ota.start", { ieee: LAMP }), "no_source");
+    await call("settings.set", { ota_extra_feeds: true });
+    assert.equal((await call("status.get")).data.ota_extra_feeds, true);
+    assert.equal(await fail("device.ota.check", { ieee: PLUG }), "no_source", "no list covers the plug");
+
+    assert.equal((await call("device.ota.check", { ieee: LAMP })).ok, true);
+    assert.equal((await call("device.ota.get", { ieee: LAMP })).data.check.state, "checking");
+    assert.equal(await fail("device.ota.check", { ieee: LAMP }), "busy", "one check at a time");
+    assert.equal((await call("device.ota.start", { ieee: LAMP })).ok, true);
+    const g = (await call("device.ota.get", { ieee: PLUG })).data;
+    assert.deepEqual([g.session.state, g.session.ieee, g.session.pct], ["fetching", LAMP, 0], "the engine's update, whichever device asks");
+    assert.equal(await fail("device.ota.start", { ieee: LAMP }), "too_many", "one update at a time");
+    assert.equal((await fetch(`${base}/api/device/ota`).then((r) => r.json())).state, "fetching", "and as the REST GET says it");
+    assert.equal((await fetch(`${base}/api/device/ota/cancel`, { method: "POST" }).then((r) => r.json())).state, "cancelled");
+
+    for (const bad of [{ policy: "sometimes" }, {}, { policy: null }]) assert.equal(await fail("device.ota.policy.set", { ieee: LAMP, ...bad }), "bad_policy");
+    for (const bad of [{}, { start: "02:00" }, { start: "02:00", end: "02:00" }, { start: "24:00", end: "05:00" }, { start: "2:00", end: "05:00" }, { start: 120, end: 300 }]) {
+        assert.equal(await fail("device.ota.policy.set", { ieee: LAMP, policy: "auto", ...bad }), "bad_window", JSON.stringify(bad));
+    }
+    assert.equal((await call("device.ota.policy.set", { ieee: LAMP, policy: "auto", start: "22:30", end: "24:00" })).ok, true);
+    const p = (await call("device.get", { ieee: LAMP })).data.ota;
+    assert.deepEqual([p.policy, p.start, p.end], ["auto", "22:30", "24:00"]);
+    assert.equal((await call("device.ota.policy.set", { ieee: LAMP, policy: "manual", start: "zz" })).ok, true);
+    assert.deepEqual((await call("device.get", { ieee: LAMP })).data.ota.start, undefined, "manual has no window");
+    await call("settings.set", { ota_extra_feeds: false });
+});

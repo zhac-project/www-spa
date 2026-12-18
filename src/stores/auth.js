@@ -13,6 +13,7 @@
 // token already saved in this browser, and drives <App> to show the <Login>
 // gate instead of an empty page.
 import { signal } from "@preact/signals";
+import { start as startSocket, onAuthRefused, reconnectIn } from "../ws/client.js";
 
 // "checking"  — probe in flight
 // "ok"        — auth off, or auth on and we hold a working token → render app
@@ -34,21 +35,55 @@ function storedToken() {
     try { return localStorage.getItem("zhac_token") || ""; } catch (_) { return ""; }
 }
 
-// Validate a token against a GATED endpoint. `/api/status` is public so it
-// can't test a token; `/api/devices` is a stable gated GET that returns 200
-// with a good token and 401 without one. Success is an explicit 2xx so a wrong
-// URL (404) or a network error fails closed rather than accepting a bad token.
-async function tokenAccepted(token) {
+// Check a token against a GATED endpoint. `/api/status` is public so it
+// can't test a token; `/api/devices` is a stable gated GET: 200 with a good
+// token, 401 with a wrong one, 429 while the hub has locked this IP out (a good
+// token is refused then too). Returns the HTTP status, 0 when the hub is
+// unreachable.
+async function tokenStatus(token) {
     try {
         const r = await fetch("/api/devices", {
             headers: { "X-Api-Key": token },
             cache: "no-store",
         });
-        return r.ok;
+        return r.status;
     } catch (_) {
-        return false;   // unreachable — cannot confirm, treat as not accepted
+        return 0;
     }
 }
+
+// Success is an explicit 2xx so a wrong URL (404) or a network error fails
+// closed rather than accepting a bad token.
+async function tokenAccepted(token) {
+    const st = await tokenStatus(token);
+    return st >= 200 && st < 300;
+}
+
+// The sign-in gate is passed: open the WebSocket (it opens no sooner, so a browser that must sign in does not knock on the hub), and
+// before the app mounts, so that what mounts finds the socket connecting.
+function passGate() { startSocket(); authState.value = "ok"; }
+
+const STALE_TOKEN = "This browser's sign-in is no longer valid. Sign in again.";
+function dropStaleToken() { try { localStorage.removeItem("zhac_token"); } catch (_) {} }
+
+// The hub refused this page's token on the WebSocket (ws/client.js stops there).
+// Its "auth failed" is the same for a wrong token and for a locked-out IP, and
+// every refused token counts against that lockout (5 in 60 s, auth.cpp), so
+// ask REST which it is and never send the token again at once:
+//   401 -> the token is gone: forget it, back to the sign-in card
+//   429 -> locked out, the token may be fine: try once, after the window
+//   200 -> works now (the lockout ended, or a race): try again in 5 s
+//   0   -> the hub is away: the usual 1 s
+onAuthRefused(async () => {
+    const st = await tokenStatus(storedToken());
+    if (st === 401) {
+        dropStaleToken();
+        authError.value = STALE_TOKEN;
+        authState.value = "needsAuth";
+    } else {
+        reconnectIn(st === 429 ? 65000 : st === 0 ? 1000 : 5000);
+    }
+});
 
 // The hub refused a request as not coming from its own page (firmware
 // review 2026-10-24 HS-01): with sign-in off, and for the first password
@@ -82,14 +117,16 @@ export async function probeAuth() {
         return;
     }
     if (!status || status.auth_enabled !== true) {
-        authState.value = "ok";        // auth disabled on the device — no gate
+        passGate();                    // auth disabled on the device — no gate
         return;
     }
     const token = storedToken();
-    if (token && (await tokenAccepted(token))) {
-        authState.value = "ok";        // valid token beats setup — don't re-gate
+    const st = token ? await tokenStatus(token) : 0;
+    if (st >= 200 && st < 300) {
+        passGate();                    // valid token beats setup — don't re-gate
         return;
     }
+    if (st === 401) dropStaleToken();  // the hub does not know it any more
     // No admin password on the device yet (fresh unit, or upgraded from
     // token-only firmware) → force the one-time setup card before login.
     if (status.auth_storage_error === true) {
@@ -100,7 +137,11 @@ export async function probeAuth() {
         authState.value = "needsAuth";
         return;
     }
-    if (status.auth_setup_required !== true) { authState.value = "needsAuth"; return; }
+    if (status.auth_setup_required !== true) {
+        if (st === 401) authError.value = STALE_TOKEN;
+        authState.value = "needsAuth";
+        return;
+    }
     // Older firmware has no window: treat a missing field as open.
     const left = typeof status.auth_setup_secs_left === "number" ? status.auth_setup_secs_left : -1;
     setupSecsLeft.value = left;

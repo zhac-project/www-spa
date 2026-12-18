@@ -121,6 +121,14 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **A sign-in the hub no longer accepts no longer keeps the page asking, and the browser's IP locked out.** When the hub refused the
+  saved token on the WebSocket (the password was changed, the token was replaced from another browser), the page never noticed:
+  it sent the same token again every few seconds, the hub counted each as a failed sign-in, and the sign-in card's own password
+  login from that browser then got "too many attempts". Now the page checks the token once: if the hub does not know it, the token
+  is forgotten and the sign-in card says "This browser's sign-in is no longer valid. Sign in again."; if the hub has locked the
+  address out, the page waits a minute before it tries once more; if the token is fine (a race), it tries again after 5 seconds.
+  The socket also stays closed until the sign-in check has passed, so a browser with no valid token does not retry in the
+  background behind the sign-in card. The demo hub gains `DEMO_AUTH=token` for this (`test/ws-auth-ui.test.mjs`).
 - **"Not everything started" card** (review 2026-12-16 R13): Settings shows the hub's `start_failure` (rules, alarm
   or device timers that did not start); the firmware-trial note names them among what must be healthy.
 - **Full restore without the scripts** (review 2026-12-16 R12): when the hub answers `scripts_skipped` (a backup of

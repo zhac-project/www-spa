@@ -3,7 +3,7 @@
 // node --test -- review 2026-10-24 HS-12: the hub closes a WebSocket session on a frame over
 // 32 KB (8 KB before zhac-components 8583cb5), so the editor's syntax check sends a longer
 // source over REST instead of on the socket.
-// The WebSocket client connects when imported: it gets a socket that is open and records what
+// The WebSocket client connects on start(): it gets a socket that is open and records what
 // it sends; fetch records the REST calls. The theme store reads matchMedia and document.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,6 +20,8 @@ globalThis.fetch = async (url, init) => {
 };
 
 const { frameTooLarge } = await import("../src/ws/frame.js");
+const { start } = await import("../src/ws/client.js");
+start();
 const { checkScript } = await import("../src/stores/scripts.js");
 const { status } = await import("../src/stores/status.js");
 

@@ -17,6 +17,8 @@
 //   DEMO_AUTH=setup npm run demo       # fresh hub: sign-in on, no password, set-up window open
 //   DEMO_AUTH=closed npm run demo      # ... powered on > 10 min ago: set-up refused until a power cycle
 //   DEMO_AUTH=storage npm run demo     # sign-in storage unreadable: locked, serial token only
+//   DEMO_AUTH=token npm run demo       # sign-in on, password set, one valid token: wrong token = 401 / WS "auth failed", a socket that has not
+//                                      # authenticated is dropped after 2 s; POST /api/__test/auth (the auth test, test/ws-auth-ui.test.mjs) sets the state
 //   DEMO_STORAGE_ERROR=1 npm run demo  # NVS unusable at boot: Settings offers "Erase storage and restart"
 //   DEMO_JOIN=unsupported npm run demo # "Add a device": the joining device has no definition
 //   DEMO_JOIN=none npm run demo        # "Add a device": nothing joins (the two-minute timeout path)
@@ -725,8 +727,18 @@ function wsFrames(buf) {           // -> { frames: [{op, data}], rest }
     }
     return { frames, rest: buf };
 }
+// DEMO_AUTH=token: the hub's token and what the test sets (token, locked = this IP is locked out, refuse = refuse the next n auths).
+const DEMO_TOKEN = "0123456789abcdef0123456789abcdef";
+const AUTH = { token: DEMO_TOKEN, locked: false, refuse: 0, attempts: 0 };
+const SOCKETS = new Set();
 function onUpgrade(req, sock) {
     if (req.url !== "/ws") return sock.destroy();
+    const tokenMode = process.env.DEMO_AUTH === "token";
+    let authed = !tokenMode;
+    if (tokenMode) {   // the hub closes a socket that has not authenticated within a few seconds
+        SOCKETS.add(sock);
+        setTimeout(() => { if (!authed) sock.end(Buffer.from([0x88, 0])); }, 2000).unref();
+    }
     const accept = createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
     const push = (event, data) => wsSend(sock, { event, data });
@@ -741,7 +753,15 @@ function onUpgrade(req, sock) {
             let msg; try { msg = JSON.parse(data.toString()); } catch { continue; }
             if (msg.id == null) continue;
             const fn = COMMANDS[msg.cmd];
-            if (msg.cmd === "auth") { wsSend(sock, { id: msg.id, ok: true }); continue; }
+            if (msg.cmd === "auth") {
+                if (!tokenMode) { wsSend(sock, { id: msg.id, ok: true }); continue; }
+                AUTH.attempts++;
+                const refuse = AUTH.refuse > 0 && AUTH.refuse--;
+                authed = !refuse && !AUTH.locked && msg.args?.token === AUTH.token;   // a locked IP is refused even with the right token
+                wsSend(sock, authed ? { id: msg.id, ok: true } : { id: msg.id, ok: false, err: "auth failed" });
+                continue;
+            }
+            if (!authed) { wsSend(sock, { id: msg.id, ok: false, err: "unauthorized" }); continue; }
             if (!fn) { wsSend(sock, { id: msg.id, ok: false, err: `demo hub: ${msg.cmd} not simulated` }); continue; }
             try { wsSend(sock, { id: msg.id, ok: true, data: fn(msg.args || {}, push) }); }
             catch (e) { wsSend(sock, { id: msg.id, ok: false, err: e.message }); }
@@ -750,7 +770,7 @@ function onUpgrade(req, sock) {
     sock.on("error", () => {});
     const tick = setInterval(() => push("status.tick", { uptime: now() - BOOT, cpu_c0: 2 + (now() % 4) }), 5000);
     CLIENTS.add(push);
-    sock.on("close", () => { clearInterval(tick); CLIENTS.delete(push); });
+    sock.on("close", () => { clearInterval(tick); CLIENTS.delete(push); SOCKETS.delete(sock); });
 }
 
 // ── Hub sounds: the 16 built-ins of the firmware's sound_synth.cpp (name, one pass in ms, can loop, urgent) ──
@@ -775,9 +795,21 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/auth/setup" && req.method === "POST") {
         if (!authMode) return json(403, { error: "already_set" });
         if (setupLeft === 0) return json(403, { error: "setup_closed" });
-        return json(200, { ok: true, token: "0123456789abcdef0123456789abcdef" });
+        return json(200, { ok: true, token: DEMO_TOKEN });
     }
-    if (url.pathname === "/api/devices") return json(200, DEVICES.map(row));
+    if (authMode === "token" && url.pathname === "/api/__test/auth") {   // test only: set the hub's auth state (it drops every socket) / read the count
+        if (req.method === "POST") {
+            let body = ""; for await (const c of req) body += c;
+            Object.assign(AUTH, { token: DEMO_TOKEN, locked: false, refuse: 0, attempts: 0 }, JSON.parse(body || "{}"));
+            for (const s of SOCKETS) s.destroy();
+        }
+        return json(200, { attempts: AUTH.attempts });
+    }
+    if (url.pathname === "/api/devices") {
+        if (authMode === "token" && AUTH.locked) return json(429, { error: "too_many_attempts" });   // checked first, as the hub does
+        if (authMode === "token" && req.headers["x-api-key"] !== AUTH.token) return json(401, { error: "unauthorized" });
+        return json(200, DEVICES.map(row));
+    }
     if (url.pathname === "/api/system/coredump") {
         if (!crash) return json(404, { error: "no_dump" });
         res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store",

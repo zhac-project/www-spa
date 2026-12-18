@@ -40,6 +40,17 @@ const PAGES = [
     // The long-named plug's Info tab (its Friendly Name row and the Edit button) and the lamp's Bind tab (the Target picker lists the plug).
     { name: "Device Info", route: `/device/${PLUG}`, open: () => deviceTab("Info", `document.querySelector(".tab-panel .kv-table")`) },
     { name: "Device Bind", route: `/device/${LAMP}`, open: () => deviceTab("Bind", `document.querySelector(".tab-panel select")`) },
+    // The tile view (the long-named plug's tile), the install code panel and the Lua editor came with the master of 2026-12-18.
+    { name: "Devices Tiles", route: "/devices", async open() {
+        await shows(LONG_NAME);
+        await ev(`document.querySelector(".view-switch input[value=tiles]").click()`);
+        await until(`document.querySelector(".dev-tiles .dev-tile")`, "the tile view");
+    } },
+    { name: "Install code", route: "/devices", async open() {
+        await shows(LONG_NAME);
+        await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Install code").click()`);
+        await until(`document.querySelector(".card input")`, "the install code panel");
+    } },
     { name: "Rules", route: "/rules", open: () => shows(LONG_NAME) },
     { name: "New Rule", route: "/rules", async open() {
         await shows("Hallway light on motion");
@@ -47,6 +58,11 @@ const PAGES = [
         await until(`document.querySelector(".modal-box")`, "the New Rule dialog");
     } },
     { name: "Scripts", route: "/scripts", open: () => shows("plug_watchdog") },
+    { name: "Script editor", route: "/scripts", async open() {
+        await shows("plug_watchdog");
+        await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Edit").click()`);
+        await until(`document.querySelector(".lua-editor-area textarea")`, "the Lua editor");
+    } },
     { name: "Safety", route: "/safety", open: () => shows("Intrusion") },
     { name: "Settings", route: "/settings", open: () => shows("Ethernet") },
     { name: "OTA", route: "/ota", open: () => shows("Installed:") },
@@ -57,6 +73,7 @@ async function measure(page, [w, h]) {
     await setViewport(w, h);
     await navigate(page.route);
     await page.open();
+    await ev(`localStorage.removeItem("zhac.devices.view")`);   // the Tiles page picked the tile view: the next page starts on the table
     await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);   // layout settled
     return ev(REACH);
 }

@@ -110,6 +110,14 @@ across the ZHAC platform.
 
 - **CI runs the tests** (review 2026-12-16 R20): `ci.yml` built the UI and ran none; it now runs `npm test` too
   (the browser tests use the runner's Chrome, and skip themselves without one).
+- **Phones and tablets: the main pages now fit a phone** (`src/styles.css`, `src/app.jsx`, `pages/DeviceDetail.jsx`). Needs nothing from the firmware. Desktop at 1024 px and up with a mouse is unchanged.
+  - **The menu is a hamburger up to 1023 px.** On a hub with the network map the header has 12 links and the bar needs about 988 px, so below that width the links would wrap or clip. The menu closes when you open another page (back button, a link on a page, a typed address), scrolls inside a short screen such as a phone on its side, and the button tells a screen reader whether it is open (`aria-expanded`).
+  - **Tables scroll inside their box up to 1023 px** instead of making the whole page scroll sideways.
+  - **The device page's tab strip scrolls up to 1023 px**, with the focus ring kept whole on a tab at the edge, and the open tab scrolls into view.
+  - **The thermostat value row fits 360 px** (the setpoint field shrinks to the screen, the unit wraps under it and a long attribute name breaks; the rule is at max-width 800 px).
+  - **The New Rule dialog fits 360 px**, with a long device name in its pickers and its footer buttons in view.
+  - **Touch sizes under a coarse pointer** (`@media (pointer: coarse)`): buttons, switches and tabs are 44 px tall, inputs are 16 px (a smaller one makes iOS zoom the page when it is focused), and table heads, badges, hints, the rule preview and rule warnings are 12 px at least. The network map's small edge labels stay 11 px. The Table | Tiles switch segments are 44 px tall, and the Lua editor is 16 px as a whole, so its colour layer stays under the text. A mouse keeps today's sizes.
+  - **A viewport guard** (`test/viewport-ui.test.mjs` and `test/viewport-login-ui.test.mjs`) opens Info, Devices (table and tiles), the install code panel, a device's Info, States, Timers, Options and Bind tabs, Rules, the New Rule dialog, Scripts and the Lua editor, Safety, Settings, OTA and the sign-in card at 360×800, 390×844, 820×1180 and 844×390 in headless Chrome, and fails when a page scrolls sideways or a control is off screen. Map, Collections, Groups, Log and Diag are not opened by it. Its allowlist holds only stage-2 entries (`stage 2: <what> — <page> rework`) and is empty today. `test/nav-ui.test.mjs` covers the hamburger and `test/touch-ui.test.mjs` the touch sizes (eleven pages at 390×844). The browser tests skip on a machine without Chrome; with `CI` set they fail instead.
 
 ### Fixed
 
@@ -185,14 +193,6 @@ holds earlier releases since the last version heading below.
 
 ### Changed
 
-- **Phones and tablets: the main pages now fit a phone** (`src/styles.css`, `src/app.jsx`, `pages/DeviceDetail.jsx`). Needs nothing from the firmware. Desktop at 1024 px and up with a mouse is unchanged.
-  - **The menu is a hamburger up to 1023 px.** On a hub with the network map the header has 12 links and the bar needs about 988 px, so below that width the links would wrap or clip. The menu closes when you open another page (back button, a link on a page, a typed address), scrolls inside a short screen such as a phone on its side, and the button tells a screen reader whether it is open (`aria-expanded`).
-  - **Tables scroll inside their box up to 1023 px** instead of making the whole page scroll sideways.
-  - **The device page's tab strip scrolls up to 1023 px**, with the focus ring kept whole on a tab at the edge, and the open tab scrolls into view.
-  - **The thermostat value row fits 360 px** (the setpoint field shrinks to the screen, the unit wraps under it and a long attribute name breaks; the rule is at max-width 800 px).
-  - **The New Rule dialog fits 360 px**, with a long device name in its pickers and its footer buttons in view.
-  - **Touch sizes under a coarse pointer** (`@media (pointer: coarse)`): buttons, switches and tabs are 44 px tall, inputs are 16 px (a smaller one makes iOS zoom the page when it is focused), and table heads, badges, hints, the rule preview and rule warnings are 12 px at least. The network map's small edge labels stay 11 px. A mouse keeps today's sizes.
-  - **A viewport guard** (`test/viewport-ui.test.mjs` and `test/viewport-login-ui.test.mjs`) opens Info, Devices, a device's Info, States, Timers, Options and Bind tabs, Rules, the New Rule dialog, Scripts, Safety, Settings, OTA and the sign-in card at 360×800, 390×844, 820×1180 and 844×390 in headless Chrome, and fails when a page scrolls sideways or a control is off screen. Map, Collections, Groups, Log and Diag are not opened by it. Its allowlist holds only stage-2 entries (`stage 2: <what> — <page> rework`) and is empty today. `test/nav-ui.test.mjs` covers the hamburger and `test/touch-ui.test.mjs` the touch sizes (five pages at 390×844). The browser tests skip on a machine without Chrome; with `CI` set they fail instead.
 - **The Offline badge's tooltip** on Devices and on a device's page now says when a device counts as offline: not heard from for an hour (mains devices, which the hub pings) or 48 hours (battery devices), the firmware's rule from 2026-11-27; the rule help's `Offline#` line says the same.
 - **`LICENSE` is the plain AGPL-3.0 text**, so GitHub shows the license. The copyright, the contribution terms and the third-party note moved to the new `NOTICE`. The test files under `test/` carry SPDX headers.
 - **IEEE addresses blurred** in the README's device list screenshot (`docs/screenshots/devices.png`). They were the demo hub's made-up addresses.

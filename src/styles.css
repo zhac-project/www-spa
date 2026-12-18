@@ -1436,6 +1436,10 @@ details.card > summary + * { margin-top: 12px; }
     /* !important: .field-input and the .card label rules above are more specific than a bare element selector, and a floor
      * that a later class rule can lower is no floor. */
     input, select, textarea { font-size: 1rem !important; }
+    /* The Lua editor lays a highlighted <pre> under a transparent textarea: both need the one size, so the box takes the 16 px they inherit. */
+    .lua-editor { font-size: 1rem; }
+    /* The Table | Tiles switch: each segment is a 44 px tap area (its radio covers the whole label). */
+    .view-switch span { display: flex; align-items: center; min-height: 44px; box-sizing: border-box; }
     /* The taller controls make a dialog (New Rule with a long device name) outgrow its box, which scrolls: the buttons stay in view. */
     .modal-box { padding-bottom: 0; }
     .modal-footer { position: sticky; bottom: 0; margin-top: 8px; padding: 8px 0 16px; background: var(--surface); }

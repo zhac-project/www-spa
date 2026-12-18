@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until, setViewport } from "./browser-harness.mjs";
 
 const VALVE = "0xA4C138B9C4F7E801";   // the demo hub's radiator valve: its States tab has the setpoint row
+const PLUG = "0xA4C138F3E2D10B77";    // the kitchen plug: a Zigbee device with a Link card
 
 // The text a page shows once the hub's data has arrived (the textContent, so CSS capitals do not count).
 const shows = (text) => until(`document.querySelector("main")?.textContent.includes(${JSON.stringify(text)})`, `"${text}" on the page`);
@@ -40,6 +41,24 @@ const PAGES = [
                     "the thermostat's setpoint row");
     } },
     { name: "Settings", route: "/settings", open: () => shows("Ethernet") },
+    // Cards and views that came with the master of 2026-12-18: Identify and the crash card, the Link and firmware cards, the tile view, the install code panel, the Lua editor.
+    { name: "Info", route: "/info", must: [".crash-card, .card"], open: () => shows("Uptime") },
+    { name: "Device Info", route: `/device/${PLUG}`, must: [".link-card"], open: () => until(`document.querySelector(".link-card")`, "the Link card") },
+    { name: "Devices Tiles", route: "/devices", must: [".dev-tile .toggle", ".view-switch span"], async open() {
+        await shows("hallway_motion");
+        await ev(`document.querySelector(".view-switch input[value=tiles]").click()`);
+        await until(`document.querySelector(".dev-tiles .dev-tile .toggle")`, "a tile with a switch");
+    } },
+    { name: "Install code", route: "/devices", must: [".card input"], async open() {
+        await shows("hallway_motion");
+        await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Install code").click()`);
+        await until(`document.querySelector(".card input")`, "the install code panel");
+    } },
+    { name: "Script editor", route: "/scripts", must: [".lua-editor-area textarea"], async open() {
+        await shows("plug_watchdog");
+        await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Edit").click()`);
+        await until(`document.querySelector(".lua-editor-area textarea")`, "the Lua editor");
+    } },
 ];
 
 // In the page: what is too small for a finger, and what is too small to read. Each list holds descriptors ("tag.class text").
@@ -50,7 +69,7 @@ const measure = (must = []) => `(() => {
         return el.tagName.toLowerCase() + (el.classList.length ? "." + [...el.classList].join(".") : "") + (t ? " " + JSON.stringify(t) : "");
     };
     const px = (el) => parseFloat(getComputedStyle(el).fontSize);
-    const short = [...document.querySelectorAll("button, .toggle, [role=tab]")]
+    const short = [...document.querySelectorAll("button, .toggle, [role=tab], .view-switch span")]
         .filter((el) => shown(el) && !el.disabled && el.getBoundingClientRect().height < 43.5)
         .map((el) => name(el) + " " + el.getBoundingClientRect().height.toFixed(1) + " px");
     const input = [...document.querySelectorAll("input, select, textarea")]
@@ -85,6 +104,7 @@ for (const page of PAGES) {
         await setViewport(390, 844);
         await navigate(page.route);
         await page.open();
+        await ev(`localStorage.removeItem("zhac.devices.view")`);   // the Tiles page picked the tile view: the next page starts on the table
         await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);   // layout settled
         const m = await ev(measure(page.must));
         const failures = [m.absent.length && `not shown, so not measured: ${m.absent.join(", ")}`, m.short.length && list("control(s) under 44 px", m.short), m.input.length && list("input(s) under 16 px", m.input),
@@ -92,6 +112,20 @@ for (const page of PAGES) {
         assert.deepEqual(failures, [], `${page.name} @ 390×844`);
     });
 }
+
+// The Lua editor draws the colours in a <pre> under a transparent textarea: they line up only while both have the same font size, and
+// the 16 px floor above (iOS zooms into anything smaller) applies to the textarea alone unless the editor box itself is 16 px.
+test("Lua editor: the textarea and the highlight layer share one font size @ 390×844", { skip, timeout: 40000 }, async () => {
+    await setViewport(390, 844);
+    await navigate("/scripts");
+    await shows("plug_watchdog");
+    await ev(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Edit").click()`);
+    await until(`document.querySelector(".lua-editor-area textarea")`, "the Lua editor");
+    const px = (sel) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).fontSize`);
+    const [area, layer, gutter] = [await px(".lua-editor-area textarea"), await px(".lua-editor-area pre"), await px(".lua-editor-gutter")];
+    assert.deepEqual([layer, gutter], [area, area], "font size of the highlight layer and the line numbers vs the textarea");
+    assert.equal(area, "16px");
+});
 
 // The switch is 44 px tall to tap and still draws as the 38 x 21 pill: the slider sits in the middle of its label.
 test("switch keeps its look in a 44 px hit area @ 390×844", { skip, timeout: 40000 }, async () => {

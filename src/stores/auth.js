@@ -126,6 +126,11 @@ export async function probeAuth() {
         passGate();                    // valid token beats setup — don't re-gate
         return;
     }
+    if (st === 429) {                  // this IP is locked out for a minute: the token may be fine, and a login would be refused too
+        authError.value = "Too many sign-in attempts from this address. Wait a minute, then press Retry.";
+        authState.value = "offline";
+        return;
+    }
     if (st === 401) dropStaleToken();  // the hub does not know it any more
     // No admin password on the device yet (fresh unit, or upgraded from
     // token-only firmware) → force the one-time setup card before login.

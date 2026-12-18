@@ -81,3 +81,14 @@ test("a refusal of a good token (REST says 200) is retried after 5 s", { skip, t
     assert.equal(await login(), false);
     assert.equal(await stored(), TOKEN);
 });
+
+test("a boot while this IP is locked out: the splash says to wait, no sign-in card, the token is kept", { skip, timeout: 40000 }, async () => {
+    await navigate("/devices");
+    await ev(`localStorage.setItem("zhac_token", ${JSON.stringify(TOKEN)})`);
+    await hub({ locked: true });   // REST answers 429 for the good token
+    await navigate("/devices");
+    await until(`document.querySelector(".splash .error-text")?.textContent.includes("Too many")`, "the wait message");
+    assert.equal(await login(), false, "a lockout is not a bad token: no sign-in card (its login would be refused too)");
+    assert.equal(await stored(), TOKEN, "the token is kept");
+    await hub();
+});

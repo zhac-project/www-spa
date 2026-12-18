@@ -853,6 +853,9 @@ textarea {
     nav.open { display: flex; }
     nav a {
         padding: 13px 16px;   /* about 45 px tall: the menu rows are the phone's main targets */
+        /* The padding alone gives 44 px only with a font whose line is 18 px; a narrower fallback font (the CI runner's)
+         * gave 42 px. The floor does not depend on the font. */
+        min-height: 44px; box-sizing: border-box; display: flex; align-items: center;
         border-radius: 0;
     }
     nav a:hover, nav a.active { background: var(--nav-mobile-hover-bg); }

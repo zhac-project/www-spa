@@ -8,9 +8,6 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
-- **Device page: an empty number box no longer sends 0 to the device.** **Set**, **Send**, adding to a group and **Bind** now
-  say what to enter and send nothing when a number is missing or unreadable.
-
 ### Added
 
 - **Device page: a weekly schedule for the Moes BHT-002 thermostat.** Its `program` (Monday to Friday, Saturday and Sunday,
@@ -129,6 +126,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Device page: an empty number box no longer sends 0 to the device.** **Set**, **Send**, adding to a group and **Bind** now
+  say what to enter and send nothing when a number is missing or unreadable.
 - Restoring a backup no longer writes several rules with the same name into one: each rule on the hub gets at most one saved rule.
 - Saving a new script under the name of an existing one asks before it replaces it.
 - A device renamed from somewhere else shows its new name without a reload (needs matching hub firmware).

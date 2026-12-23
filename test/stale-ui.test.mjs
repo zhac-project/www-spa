@@ -6,21 +6,34 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { skip, sleep, startHarness, stopHarness, navigate, ev, until } from "./browser-harness.mjs";
 
-// In the page: keeps the socket for a test to drop or to push on, and answers or records confirm().
+// In the page: keeps the socket for a test to drop or to push on, records what was sent, and answers or records confirm().
+// hold: a command that stays unanswered; refuse: one the hub answers "busy" (from localStorage: already at the first load);
+// mute: frames with this text never reach the page.
 const HOOK = `(() => {
-    const hook = window.__hook = { asked: [], answer: false };
+    const hook = window.__hook = { asked: [], answer: false, sent: [], held: [], hold: "", mute: "",
+                                   refuse: localStorage.getItem("zt_refuse") || "" };
     window.confirm = (q) => { hook.asked.push(q); return hook.answer; };
     const send = WebSocket.prototype.send;
-    WebSocket.prototype.send = function (data) { hook.ws = this; return send.call(this, data); };
+    WebSocket.prototype.send = function (data) {
+        if (!this.url.endsWith("/ws")) return send.call(this, data);   // the dev server's own socket
+        hook.ws = this;
+        const m = JSON.parse(data);
+        hook.sent.push(m.cmd);
+        if (m.cmd === hook.hold) { hook.held.push(m.id); return; }
+        if (m.cmd === hook.refuse) { setTimeout(() => hook.deliver({ id: m.id, ok: false, err: "busy" })); return; }
+        return send.call(this, data);
+    };
     const add = WebSocket.prototype.addEventListener;
     WebSocket.prototype.addEventListener = function (type, fn, opts) {
-        if (type === "message") (this.__fns ||= []).push(fn);
-        return add.call(this, type, fn, opts);
+        if (type !== "message") return add.call(this, type, fn, opts);
+        (this.__fns ||= []).push(fn);
+        return add.call(this, type, (e) => { if (!hook.mute || !e.data.includes(hook.mute)) fn.call(this, e); }, opts);
     };
-    hook.push = (event, data) => {
-        const m = new MessageEvent("message", { data: JSON.stringify({ event, data }) });
+    hook.deliver = (frame) => {
+        const m = new MessageEvent("message", { data: JSON.stringify(frame) });
         hook.ws.__fns.forEach((fn) => fn.call(hook.ws, m));
     };
+    hook.push = (event, data) => hook.deliver({ event, data });
 })();`;
 
 before(() => startHarness({ hook: HOOK }));
@@ -130,7 +143,7 @@ const elsewhere = (change) => ev(`new Promise((done, fail) => {
 })`);
 async function safety() {
     await navigate("/safety");
-    await until(`${card("Flood")} && !document.querySelector(".safety-add").disabled`, "the Safety page");
+    await until(`document.querySelector(".safety-card") && !document.querySelector(".safety-add").disabled`, "the Safety page");   // a test below deletes Flood
     await sleep(500);   // the device exposes the editor waits for
 }
 
@@ -144,8 +157,7 @@ test("the profile editor opens with the hub's current profile", { skip }, async 
 
 test("the profile editor does not open when the hub does not answer", { skip }, async () => {
     await safety();
-    await ev(`(window.__hook.ws.send = (d) => { const m = JSON.parse(d); window.__hook.push; window.__hook.ws.__fns.forEach((fn) =>
-        fn.call(window.__hook.ws, new MessageEvent("message", { data: JSON.stringify({ id: m.id, ok: false, err: "busy" }) }))); }, true)`);
+    await ev(`(window.__hook.refuse = "alarm.get")`);
     await editFlood();
     await until(`document.querySelector(".error-text")?.textContent === "busy"`, "the refusal", 2000);
     assert.ok(!(await ev(`!!document.querySelector(".safety-editor")`)));
@@ -153,10 +165,82 @@ test("the profile editor does not open when the hub does not answer", { skip }, 
 
 test("a profile deleted elsewhere is said to be gone instead of being edited", { skip }, async () => {
     await safety();
+    await ev(`(window.__hook.mute = "alarm.changed")`);   // the card must still be there to press Edit on
     await elsewhere(`cfg.profiles = cfg.profiles.filter((p) => p.name !== "Flood")`);
-    // The demo hub pushes alarm.changed for a removed profile: the card may leave by itself first, so click in one step.
-    const clicked = await ev(`(() => { const b = ${card("Flood")} && ${button("Edit", card("Flood"))}; if (b) b.click(); return !!b; })()`);
-    if (clicked) await until(`document.body.textContent.includes("Flood was deleted")`, "the message", 2000);
+    await editFlood();
+    await until(`document.body.textContent.includes("Flood was deleted")`, "the message", 2000);
     await until(`!${card("Flood")}`, "the card to go");
     assert.ok(!(await ev(`!!document.querySelector(".safety-editor")`)));
+});
+
+const PLUG = "0xA4C138F3E2D10B77";
+const value = (key) => ev(`[...document.querySelectorAll(".dev-states tr")].find((r) => r.querySelector("code")?.textContent === ${JSON.stringify(key)})?.querySelector(".ro-val")?.textContent`);
+const reconnect = async () => {
+    await ev(`(window.__hook.old = window.__hook.ws, window.__hook.old.close())`);
+    await until(`window.__hook.ws !== window.__hook.old && !!document.querySelector(".ws-dot.connected")`, "the reconnect");
+};
+async function states() {
+    await navigate(`/device/${PLUG}`);
+    await until(`document.querySelector(".dev-tabs")`, "the device page");
+    await ev(`[...document.querySelectorAll(".dev-tabs [role=tab]")].find((t) => t.textContent === "States").click()`);
+    await until(`document.querySelector(".dev-states")`, "the values");
+}
+
+test("a push before the fresh answer keeps the other values, and a device that is gone says so", { skip }, async () => {
+    await states();
+    await ev(`window.__hook.push("attr.bulk", [{ ieee: "${PLUG}", attrs: { power: 4321 } }])`);
+    await until(`document.querySelector(".dev-states").textContent.includes("4321")`, "the pushed value");
+    await ev(`(window.__hook.hold = "device.get")`);
+    await reconnect();
+    await until(`window.__hook.held.length === 1`, "the page to ask again");
+    await ev(`window.__hook.push("attr.bulk", [{ ieee: "${PLUG}", attrs: { linkquality: 9 } }])`);
+    await until(`document.querySelector(".dev-states").textContent.includes("linkquality")`, "the push");
+    assert.equal(await value("power"), "4321");
+    await ev(`window.__hook.deliver({ id: window.__hook.held[0], ok: false, err: "device not found" })`);
+    await until(`document.querySelector(".error-text")?.textContent === "Failed to load: device not found"`, "the error", 2000);
+});
+
+test("Enter in a name field that was not typed in does not undo a rename made meanwhile", { skip }, async () => {
+    await navigate(`/device/${PLUG}`);
+    await until(`document.querySelector(".editable-label button") && window.__hook.sent.includes("rule.list")`, "the name and the list");
+    await ev(`document.querySelector(".editable-label button").click()`);
+    await until(`document.querySelector(".editable-label input")`, "the name field");
+    await ev(`window.__hook.push("device.renamed", { ieee: "${PLUG}", name: "Kettle" })`);
+    await sleep(100);
+    await ev(`document.querySelector(".editable-label input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+    await until(`document.querySelector(".editable-label-text")?.textContent === "Kettle"`, "the new name", 2000);
+    assert.ok(!(await ev(`window.__hook.sent.includes("device.rename")`)));
+});
+
+test("after a reconnect the pickers use what they know and ask no device again", { skip }, async () => {
+    await safety();
+    await reconnect();
+    await ev(`(location.hash = "#/info")`);
+    await sleep(300);
+    await ev(`(window.__hook.sent.length = 0, location.hash = "#/safety")`);
+    await until(`document.querySelector(".safety-add") && !document.querySelector(".safety-add").disabled`, "the Safety page again");
+    await sleep(500);
+    assert.equal(await ev(`window.__hook.sent.filter((c) => c === "device.get").length`), 0);
+});
+
+test("a script list that never loaded is read before a new script is saved", { skip }, async () => {
+    const save = async () => {
+        await ev(`${button("+ New Script")}.click()`);
+        await until(`document.querySelector(".modal textarea")`, "the new script");
+        await type(`document.querySelector(".modal input.field-input")`, "heating_schedule");
+        await type(`document.querySelector(".modal textarea")`, "-- another");
+        await ev(`${button("Save")}.click()`);
+        await sleep(300);
+    };
+    await navigate("/info");
+    await ev(`localStorage.setItem("zt_refuse", "script.list")`);
+    await navigate("/scripts");
+    await until(`window.__hook.sent.includes("script.list")`, "the refused list");
+    await ev(`localStorage.removeItem("zt_refuse")`);
+    await save();
+    assert.ok(await ev(`!!document.querySelector(".modal textarea")`), "not saved while the list cannot be read");
+    assert.ok(await ev(`document.body.textContent.includes("Not saved")`));
+    await ev(`(window.__hook.refuse = "", ${button("Cancel")}.click())`);
+    await save();
+    assert.deepEqual(await ev(`window.__hook.asked`), [`Replace the script "heating_schedule"?`]);
 });

@@ -328,7 +328,7 @@ export function DevicesPage() {
             return undefined;
         }
         let live = true;
-        loadDetails().then(() => { if (live) setRan(state); });
+        loadDetails({ values: true }).then(() => { if (live) setRan(state); });
         return () => { live = false; };
     }, [state]);
 

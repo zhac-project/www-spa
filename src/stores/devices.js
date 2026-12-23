@@ -96,19 +96,24 @@ onOpen(() => {
 
 const DETAILS_PARALLEL = 3;
 let detailsRun = null;
+let wantValues = false;       // this run also asks again for the stale ones
 let asked = new Set();        // ieees this run has asked for
 const inflight = new Set();   // ieees being asked right now
 
-export function loadDetails() {
+// `values`: the caller shows values (the Tiles), so details from before a reconnect are asked for again. The pickers need
+// only what a device can do, which a reconnect does not change: with all of it cached they get it at once, without a request.
+export function loadDetails({ values = false } = {}) {
+    if (!values && devices.value.length && devices.value.every(d => deviceDetails.value[d.ieee])) return Promise.resolve();
+    wantValues ||= values;
     if (detailsRun) { asked.clear(); return detailsRun; }
     asked = new Set();
-    detailsRun = runDetails().finally(() => { detailsRun = null; });
+    detailsRun = runDetails().finally(() => { detailsRun = null; wantValues = false; });
     return detailsRun;
 }
 
 async function runDetails() {
     try { if (devices.value.length === 0) await bootstrapDevices(); } catch { /* shown as "no devices" */ }
-    const wanted = (d) => { const have = deviceDetails.value[d.ieee]; return !have || have.stale; };
+    const wanted = (d) => { const have = deviceDetails.value[d.ieee]; return !have || (wantValues && have.stale); };
     const next = () => devices.value.find(d => wanted(d) && !asked.has(d.ieee) && !inflight.has(d.ieee));
     async function worker() {
         for (let d; (d = next());) {

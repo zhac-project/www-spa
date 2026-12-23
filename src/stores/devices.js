@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { signal } from "@preact/signals";
 import { call, on } from "../ws/client.js";
-import { mergeAttrBulk, carryAttrs } from "../utils/deviceMerge.js";
+import { mergeAttrBulk, carryAttrs, withoutAttr } from "../utils/deviceMerge.js";
 
 // Device shape (loose): { ieee, name, nwk, vendor, model, eps, clusters,
 //   exposes, attrs, lqi, last_seen, proto, power_source, ... }
@@ -206,6 +206,14 @@ on("attr.changed", (a) => {
         return { ...x, attrs: { ...prevAttrs, [a.key]: a.value },
                  last_seen: a.ts || x.last_seen };
     });
+});
+
+// The hub dropped a stored value the device no longer has (Re-interview after an update, a renamed Hub I/O pin): so does the page.
+on("attr.removed", (a) => {
+    if (!a || !a.ieee) return;
+    const drop = (d, ieee) => sameIeee(ieee, a.ieee) ? withoutAttr(d, a.key) : d;
+    devices.value = devices.value.map(x => drop(x, x.ieee));
+    deviceDetails.value = Object.fromEntries(Object.entries(deviceDetails.value).map(([k, d]) => [k, drop(d, k)]));
 });
 
 // attr.bulk carries an ARRAY of per-device entries, emitted by the hub's

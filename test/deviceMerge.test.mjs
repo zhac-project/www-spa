@@ -3,7 +3,7 @@
 // node --test -- pure merge behind the attr.bulk push (stores/devices.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergeAttrBulk, carryAttrs } from "../src/utils/deviceMerge.js";
+import { mergeAttrBulk, carryAttrs, withoutAttr } from "../src/utils/deviceMerge.js";
 
 const plug  = { ieee: "0x00158D0007A1B2C3", name: "plug", attrs: { state: 0 }, lqi: 90, last_seen: 100 };
 const other = { ieee: "0x00158D0007A1B2C4", name: "lamp", attrs: { state: 1 }, lqi: 70, last_seen: 100 };
@@ -21,6 +21,14 @@ test("entries for one device fold in order", () => {
     ]);
     assert.deepEqual(out[0].attrs, { state: 1, power: 7 });
     assert.equal(out[0].lqi, 80);
+});
+
+test("withoutAttr takes one value away and nothing else", () => {
+    const d = { ...plug, attrs: { state: 0, old: 5 } };
+    assert.deepEqual(withoutAttr(d, "old"), plug);
+    assert.deepEqual(d.attrs, { state: 0, old: 5 });   // a new object: the signal must see a change
+    for (const key of ["none", "toString", undefined]) assert.equal(withoutAttr(d, key), d);
+    for (const none of [null, undefined, { ieee: "x" }]) assert.equal(withoutAttr(none, "old"), none);
 });
 
 test("nothing to apply leaves the list as it is", () => {

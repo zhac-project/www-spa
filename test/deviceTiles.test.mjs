@@ -606,6 +606,46 @@ test("removed_device_drops_cached_details", { skip, timeout: 60000 }, async () =
     assert.equal(after.length, before.length - 1, "the others stay");
 });
 
+// The hub names each value it drops (Re-interview, a deleted alarm profile, a renamed pin). It leaves every copy the page has: the
+// tile's device.get, the device page's own, and what was pushed since. Nothing is asked again, so a name being typed stays.
+test("a_value_the_hub_dropped_leaves_the_page", { skip, timeout: 60000 }, async () => {
+    const row = (k) => `[...document.querySelectorAll(".dev-states tr")].find((r) => r.querySelector("code")?.textContent === ${JSON.stringify(k)})`;
+    const tab = (name) => click(`[...document.querySelectorAll(".dev-tabs .tab")].find((t) => t.textContent.trim() === ${JSON.stringify(name)})`);
+    await open("tiles");
+    await loaded();
+    await storeModule();
+    await ev(`(() => { const d = window.__m.deviceDetails.value[${JSON.stringify(PLUG_IEEE)}];
+        window.__fake = { [${JSON.stringify(PLUG_IEEE)}]: [{ ...d, attrs: { ...d.attrs, old_read: 5 } }] }; })()`);
+    await bulk(PLUG_IEEE, { old_pushed: 7 });
+    await click(`${tile(PLUG)}.querySelector(".dev-tile-name")`);
+    await until(Q(".editable-label"), "the device page");
+    await tab("States");
+    await until(`${row("old_read")} && ${row("old_pushed")} && ${row("power")}`, "the old values");
+    await tab("Info");
+    await click(`${Q(".editable-label")}.querySelector("button")`);
+    await until(Q(".editable-label input"), "the name's field");
+    await ev(`(() => { const i = ${Q(".editable-label input")}; i.value = "half a na"; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    const asked = (await gets()).length;
+
+    await click(`[...document.querySelectorAll(".dev-bottom-bar button")].find((b) => b.textContent.trim() === "Re-interview")`);
+    await push("attr.removed", { ieee: PLUG_IEEE, key: "old_read" });
+    await push("attr.removed", { ieee: PLUG_IEEE.toLowerCase(), key: "old_pushed" });   // the hub's spelling may differ
+    await push("attr.removed", { ieee: PLUG_IEEE, key: "power" });
+    await push("attr.removed", { ieee: IEEE.lamp, key: "energy" });                     // another device's
+    await push("attr.removed", { ieee: PLUG_IEEE, key: "never_held" });
+    await until(`document.body.textContent.includes("Re-interview started")`, "the hub's answer");
+    assert.equal(await ev(`${Q(".editable-label input")}?.value`), "half a na", "the name being typed stays");
+    await tab("States");
+    await until(row("energy"), "the values again");
+    assert.deepEqual(await ev(`[${["old_read", "old_pushed", "power"].map((k) => `!!${row(k)}`)}]`), [false, false, false], "the dropped ones are gone");
+    assert.equal((await gets()).length, asked, "the hub is not asked again");
+    assert.deepEqual(await ev(`Object.keys(window.__m.deviceDetails.value[${JSON.stringify(PLUG_IEEE)}].attrs)`),
+        ["state", "energy", "voltage", "current", "power_outage_memory"], "the tile's copy too");
+    // The same key may come again (a device that still sends it).
+    await bulk(PLUG_IEEE, { power: 8.5 });
+    await until(`/8\\.5/.test(${row("power")}?.textContent ?? "")`, "the value's return");
+});
+
 // After the reconnect the details are being fetched again (3 at a time): the tiles without them say "loading…", not look as if the
 // device did not answer.
 test("tiles_show_loading_until_details_return_after_reconnect", { skip, timeout: 60000 }, async () => {

@@ -9,7 +9,7 @@ import { ui, navigate, showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { getDevice, renameDevice, reinterviewDevice, configureDevice,
          deleteDevice, setDeviceAttr, bindDevice,
          deviceGroupsList, deviceGroupsAdd, deviceGroupsRemove, deviceGroupsRefresh } from "../stores/devices.js";
-import { devices as devicesStore } from "../stores/devices.js";
+import { devices as devicesStore, sameIeee } from "../stores/devices.js";
 import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemove } from "../stores/rainmaker.js";
 import { fmtSince, hex16, attrSetQueued, attrSetToast } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
@@ -18,7 +18,8 @@ import { copyText } from "../utils/clipboard.js";
 import { supportBadge, gapLine, deviceReport } from "../device_support.js";
 import { LightCard } from "../components/LightCard.jsx";
 import { TimerCard } from "../components/TimerCard.jsx";
-import { call } from "../ws/client.js";
+import { call, on } from "../ws/client.js";
+import { withoutAttr } from "../utils/deviceMerge.js";
 import { SCHEDULE_DAYS, WEEKDAYS, PERIODS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
          parseDay, formatDay, validateDay, isSaswell, dayLength, reportedDay, unitOf } from "../schedule.js";
 import { lightChannels, cardKeys } from "../light.js";
@@ -87,6 +88,11 @@ export function DeviceDetailPage() {
             .catch(e => { if (!cancelled) setError(e.message); });
         return () => { cancelled = true; };
     }, [ieee]);
+
+    // `detail` is this page's own copy: a value the hub drops leaves it too.
+    useEffect(() => on("attr.removed", (a) => {
+        if (sameIeee(a?.ieee, ieee)) setDetail(x => withoutAttr(x, a.key));
+    }), [ieee]);
 
     // Merge live attr updates from the store into the detail view so
     // State tab repaints when attr.changed events arrive.

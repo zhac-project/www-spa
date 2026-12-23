@@ -70,22 +70,40 @@ export async function restoreBackup(b) {
         catch (e) { out.skipped.push(`${d.name}: ${e.message}`); }
     }
 
+    // Recipes give several rules one name and the hub allows it, so each hub rule is used for one saved rule only:
+    // exact copies first, then by name. An unnamed rule has no name to go by and only matches its own text.
     let here = rows(await call("rule.list"), "rules");
-    for (const r of b.rules || []) {
-        const same = here.find((x) => x.name === r.name);
+    const used = new Set();
+    const claim = (list, fits) => {
+        const hit = list.find((x) => !used.has(x.id) && fits(x));
+        if (hit) used.add(hit.id);
+        return hit?.id;
+    };
+    const todo = (b.rules || []).map((r) => ({ r, id: claim(here, (x) => x.name === r.name && x.dsl === r.dsl) }));
+    for (const t of todo) if (t.id == null && t.r.name) t.id = claim(here, (x) => x.name === t.r.name);
+    const before = new Set(here.map((x) => x.id));
+    const done = [];
+    for (const t of todo) {
+        const r = t.r;
         try {
-            if (same) await call("rule.update", { id: same.id, name: r.name, dsl: r.dsl });
+            if (t.id != null) await call("rule.update", { id: t.id, name: r.name, dsl: r.dsl });
             // A hub that takes `enabled` creates an Off rule Off, never live; an older
             // one ignores it and the pass below switches it off (review 2026-10-28 R-08).
-            else      await call("rule.create", { name: r.name, dsl: r.dsl, enabled: r.enabled !== false });
+            else {
+                t.id = (await call("rule.create", { name: r.name, dsl: r.dsl, enabled: r.enabled !== false }))?.id;
+                if (t.id != null) used.add(t.id);
+            }
+            done.push(t);
             out.rules++;
         } catch (e) { out.skipped.push(`rule "${r.name}": ${e.message}`); }
     }
     here = rows(await call("rule.list"), "rules");      // updated rules, and older hubs' new ones: apply the saved state
-    for (const r of b.rules || []) {
-        const now = here.find((x) => x.name === r.name);
-        if (now && (now.enabled !== false) !== r.enabled) {
-            try { await call("rule.enable", { id: now.id, enabled: r.enabled }); } catch (_) { /* reported above */ }
+    for (const t of done) {                             // an older hub does not say which id it created
+        t.id ??= claim(here, (x) => !before.has(x.id) && x.name === t.r.name && x.dsl === t.r.dsl);
+        const now = here.find((x) => x.id === t.id);
+        const want = t.r.enabled !== false;
+        if (now && (now.enabled !== false) !== want) {
+            try { await call("rule.enable", { id: now.id, enabled: want }); } catch (_) { /* reported above */ }
         }
     }
 

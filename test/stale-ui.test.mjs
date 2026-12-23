@@ -56,3 +56,16 @@ test("a new script with the name of an existing one asks before it replaces it",
     await until(`!document.querySelector(".modal textarea")`, "the save");
     assert.equal(await stored(), "-- another");
 });
+
+test("a rename made elsewhere shows on the list and on the open device page", { skip }, async () => {
+    const ieee = "0x00158D0007A1B2C3";
+    const renamed = (name) => ev(`window.__hook.push("device.renamed", ${JSON.stringify({ ieee, name, friendly: name })})`);
+    await navigate("/devices");
+    await until(`document.body.textContent.includes("hallway_motion")`, "the device list");
+    await renamed("Hall");
+    await until(`[...document.querySelectorAll(".devlist a")].some((a) => a.textContent === "Hall")`, "the new name in the list", 2000);
+    await ev(`location.hash = "#/device/${ieee}"`);
+    await until(`document.querySelector(".editable-label-text")?.textContent === "Hall"`, "the device page");
+    await renamed("Porch");
+    await until(`document.querySelector(".editable-label-text")?.textContent === "Porch"`, "the new name on the device page", 2000);
+});

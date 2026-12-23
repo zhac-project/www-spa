@@ -51,6 +51,7 @@ function mergeLiveAttrs(detail, live) {
         attrs:     { ...(detail.attrs || {}), ...(live.attrs || {}) },
         last_seen: live.last_seen ?? detail.last_seen,
         lqi:       live.lqi       ?? detail.lqi,
+        name:      live.name      ?? detail.name,
         offline:   live.offline   ?? detail.offline,
     };
 }

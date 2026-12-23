@@ -113,10 +113,8 @@ async function runDetails() {
     } while (next());
 }
 
-// No firmware today broadcasts `device.updated` after a rename, so the
-// cached `devices` signal would otherwise keep showing the old name until
-// the next full device.list (e.g. a page reload). Patch it here instead --
-// every caller (DeviceDetail, the backup restore merge) goes through this
+// Older firmware pushes nothing after a rename, so the cached `devices` signal
+// is patched here too (newer hubs also send device.renamed): every caller (DeviceDetail, the backup restore merge) goes through this
 // function and benefits.
 export async function renameDevice(ieee, name) {
     const res = await call("device.rename", { ieee, name });
@@ -181,11 +179,13 @@ on("device.added", (d) => {
     devices.value = [...list, d];
 });
 
-on("device.updated", (d) => {
+function patchRow(d) {
     if (!d || !d.ieee) return;
     devices.value = devices.value.map(x =>
         sameIeee(x.ieee, d.ieee) ? { ...x, ...d } : x);
-});
+}
+on("device.updated", patchRow);
+on("device.renamed", patchRow);
 
 on("device.removed", (d) => {
     if (!d || !d.ieee) return;

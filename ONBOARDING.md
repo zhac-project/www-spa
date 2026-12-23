@@ -19,9 +19,8 @@ ESP32-C6 radio (`ot_rcp`), both on Ethernet.
   (`POST /api/scripts/:name`, too big for a WS frame), the full backup
   (`/api/backup/*`) and device firmware files (`/api/device/ota`).
 - The SPA ships inside the firmware, so it always talks to
-  `zhac-wired-core`. `hubKind()` (`stores/status.js`) still tells the
-  archived dual-chip and single-chip builds apart: Settings keeps their
-  branches for now; the OTA and Info pages know only the one-board hub.
+  `zhac-wired-core`, the one-board hub. The archived dual-chip and single-chip
+  builds are not supported.
 
 ### Repo split
 
@@ -65,7 +64,7 @@ www-spa/
 │   │   ├── Logs.jsx             (log ring stream)
 │   │   ├── Diag.jsx             (unhandled frames)
 │   │   ├── Ota.jsx              (firmware update)
-│   │   ├── Settings.jsx         (network, MQTT, Zigbee, auth, uplink)
+│   │   ├── Settings.jsx         (network, MQTT, Zigbee, auth, backup)
 │   │   └── Login.jsx            (sign-in + first-boot password)
 │   ├── components/              (shared UI primitives)
 │   ├── editor/                  (Lua highlighter)

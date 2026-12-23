@@ -8,7 +8,6 @@ import { bootstrapRules }    from "../stores/rules.js";
 import { bootstrapScripts }  from "../stores/scripts.js";
 import { bootstrapGroups }   from "../stores/groups.js";
 import { bootstrapStatus }   from "../stores/status.js";
-import { bootstrapAlerts }   from "../stores/alerts.js";
 import { bootstrapLogs }     from "../stores/logs.js";
 import { bootstrapDiag }     from "../stores/diag.js";
 import { bootstrapNetmap }   from "../stores/netmap.js";
@@ -18,9 +17,9 @@ let bootstrapped = false;
 // On every successful WS open we re-fetch everything — keeps stores
 // accurate after transient disconnects.
 //
-// Serialized on purpose: firing all eight bootstrap calls in
+// Serialized on purpose: firing all the bootstrap calls in
 // parallel flooded the ESP-IDF httpd task, and any backend command
-// that blocks on a HAP round-trip (device.list, rule.list, …) stalls
+// that is slow to answer (device.list, rule.list, …) stalls
 // the httpd task enough that the next WS frame can't be received.
 // One-at-a-time keeps the pipe moving; total bootstrap time is
 // <1 s on a healthy link.
@@ -30,7 +29,7 @@ export function wireBootstrap() {
     onOpen(async () => {
         const steps = [
             bootstrapStatus,  bootstrapDevices, bootstrapRules,
-            bootstrapScripts, bootstrapGroups,  bootstrapAlerts,
+            bootstrapScripts, bootstrapGroups,
             bootstrapLogs,    bootstrapDiag,
             bootstrapNetmap,
         ];

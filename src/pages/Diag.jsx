@@ -9,8 +9,8 @@ import { call } from "../ws/client.js";
 
 // Every task with its CPU share, core, priority and stack headroom. The share
 // is measured between two calls, so the first read after boot shows zeros and
-// the page polls every 5 s while open. Builds without the command (the
-// dual-chip S3) leave the card out.
+// the page polls every 5 s while open. Firmware without the command leaves
+// the card out.
 function TasksCard() {
     const [tasks, setTasks] = useState(null);
     const [cores, setCores] = useState(1);

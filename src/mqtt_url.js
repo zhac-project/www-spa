@@ -27,7 +27,7 @@ export function normalizePin(s) {
 
 // What Save sends. The status reports the broker URL without its user name and password; the hub keeps
 // the stored ones when it gets that address back (zhac-components mqtt_gw_url.h), and a save of the same
-// address reconnects. The pin goes only to a hub that reports one (wired, single-chip), and only when it
+// address reconnects. The pin goes only to a hub that reports one, and only when it
 // changed.
 export function brokerPatch(d, url, root, pinInput) {
     const patch = { broker_url: url, mqtt_root_topic: root };

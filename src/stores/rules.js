@@ -18,7 +18,7 @@ export function runRule(id)           { return call("rule.run", { id }); }
 
 // Run status per rule id: {runs, last_fired, last_skip, ago}. A separate command
 // from rule.list, which the cloud mirrors. null until the hub answers, and for
-// good on firmware without rules.status (older, dual-chip, single-chip).
+// good on older firmware without rules.status.
 export const ruleStatus = signal(null);
 let noRuleStatus = false;
 

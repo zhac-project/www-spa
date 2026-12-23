@@ -6,7 +6,7 @@ import { showToast } from "./ui.js";
 import { scanErrorText, liveErrorText } from "../netmap.js";
 
 // Network map (spec 2026-10-12 §4, §5). null = not asked yet; false = this hub
-// has no map ops (dual-chip, mono), so the Map tab stays hidden; true = it has.
+// has no map ops (older firmware), so the Map tab stays hidden; true = it has.
 export const netmapSupported = signal(null);
 // receivedAt: when this page got the current map (ms), for a hub whose clock is not set.
 export const netmap = signal({ scanning: false, progress: null, map: null, receivedAt: 0 });
@@ -38,7 +38,7 @@ function apply(data) {
 }
 
 // The first answer decides: a failure before any success ("unknown cmd" on hubs
-// without the ops, or whatever the dual-chip S3 says) hides the tab. Once the
+// without the ops) hides the tab. Once the
 // hub has answered, a transport hiccup keeps the tab. Re-runs on every reconnect.
 export async function bootstrapNetmap() {
     try {

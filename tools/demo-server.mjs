@@ -6,7 +6,6 @@
 //
 //   npm run build && npm run demo      # built UI on http://localhost:8080
 //   npm run demo & npm run dev         # hot-reload UI on :5173, proxied here
-//   DEMO_KIND=dual npm run demo        # pretend to be the dual-chip S3 + P4
 //   DEMO_EMPTY=1 npm run demo          # a fresh hub with nothing paired
 //   DEMO_RADIO_DOWN=1 npm run demo     # the radio crashed at start (C6 not flashed)
 //   DEMO_CLOCK_UNSET=1 npm run demo    # no time from the internet yet: schedules wait
@@ -43,7 +42,6 @@ import { fileURLToPath } from "node:url";
 import { RESERVED } from "../src/alarm.js";   // the ids the hub refuses (alarm_core.cpp kReserved)
 
 const PORT = Number(process.env.PORT || 8080);
-const DUAL = process.env.DEMO_KIND === "dual";
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const now = () => Math.floor(Date.now() / 1000);
 const BOOT = now() - 3 * 86400 - 5 * 3600;
@@ -262,20 +260,6 @@ const GROUPS = { groups: [{ id: 1, name: "living_room", members: DEVICES.slice(1
 let permitUntil = 0;
 
 function status() {
-    if (DUAL) return {   // net-core api_system.cpp shape: S3 fields + a p4 object, no sku
-        fw_version: "v2026091801", uptime: now() - BOOT, synced: true, cpu_c0: 9, cpu_c1: 4,
-        heap: 5_900_000, heap_min: 5_700_000, int_free: 61_000, int_min: 45_000, int_blk: 31_000,
-        psram_free: 5_800_000, psram_min: 5_600_000, psram_blk: 5_100_000, psram_total: 8_388_608,
-        stack_hwm: 980, ip: "192.168.1.48", mac: "D8:3B:DA:A3:81:F8", wifi: true,
-        mqtt_connected: true, mqtt_active: true, mqtt_enabled: true, mqtt_broker: "mqtt://192.168.1.10",
-        mqtt_root_topic: "zhac", ws_clients: 1, auth_enabled: false, auth_setup_required: false,
-        metrics_enabled: false, ap_disabled: true, log_mqtt_enabled: false, log_ws_enabled: true,
-        remote_available: false, p4_unresponsive: false,
-        p4: { devices: DEVICES.length, uptime: now() - BOOT, fw: "v2026091801", heap: 30_100_000,
-              heap_min: 29_800_000, int_free: 188_000, int_min: 170_000, int_blk: 90_000,
-              psram_free: 29_900_000, psram_min: 29_700_000, psram_blk: 29_000_000,
-              psram_total: 33_554_432, stack_hwm: 1200, cpu_c0: 2, cpu_c1: 1, proto_mask: 1, synced: true },
-    };
     return {
         sku: "wired", net_transport: "ethernet", target: "esp32p4", cores: 2, revision: 130,
         fw_version: "v2026091801", uptime: now() - BOOT, synced: true,
@@ -302,7 +286,7 @@ function status() {
         ota_state: process.env.DEMO_OTA_PENDING ? "pending" : "verified",
         ...(process.env.DEMO_OTA_ROLLBACK ? { ota_rollback_reason: "Zigbee radio not ready (it was before the update)" } : {}),
         auth_enabled: false,
-        metrics_enabled: demoMetrics, ap_disabled: true, log_mqtt_enabled: false, log_ws_enabled: true,
+        metrics_enabled: demoMetrics, log_mqtt_enabled: false, log_ws_enabled: true,
         mqtt_broker: "mqtt://192.168.1.10", mqtt_client_id: "", ha_discovery: true, ha_prefix: "homeassistant",
     };
 }
@@ -655,7 +639,6 @@ const COMMANDS = {
         return open > shut ? { ok: false, line: src.split("\n").length, err: "'end' expected near <eof>" } : { ok: true };
     },
     "group.list": () => GROUPS,
-    "alerts.get": () => [],
     "logs.get": logs,
     "diagnostics.unhandled.get": () => ({ entries: [] }),
     "system.storage_reset": () => ({}),
@@ -698,11 +681,8 @@ const COMMANDS = {
     "net.status": () => ({ transport: "ethernet", link_up: true, has_ip: true, ip: "192.168.1.47",
         netmask: "255.255.255.0", gateway: "192.168.1.1", mac: "30:ED:A0:F4:3D:D9",
         speed_mbps: 100, duplex: "full", hostname: "zhac" }),
-    "wifi.status": () => DUAL
-        ? { mode: "sta", ssid: "home-2g", ip: "192.168.1.48", rssi: -58 }
-        : { mode: "eth", ssid: "", ip: "192.168.1.47", rssi: 0,
-            sta_configured: true, sta_connected: true, sta_ssid: "", ap_ssid: "" },
-    "uplink.get": () => ({ uplink: "none" }),
+    "wifi.status": () => ({ mode: "eth", ssid: "", ip: "192.168.1.47", rssi: 0,
+        sta_configured: true, sta_connected: true, sta_ssid: "", ap_ssid: "" }),
 };
 
 // ── minimal WebSocket (RFC 6455): text frames, ping, close ─────────────────
@@ -856,4 +836,4 @@ const server = createServer(async (req, res) => {
     res.end("dist/ not found - run `npm run build` first, or use `npm run dev` for the UI\n");
 });
 server.on("upgrade", onUpgrade);
-server.listen(PORT, () => console.log(`demo hub (${DUAL ? "dual-chip" : "wired"}) on http://localhost:${PORT}  (${DEVICES.length} devices, auth off)`));
+server.listen(PORT, () => console.log(`demo hub on http://localhost:${PORT}  (${DEVICES.length} devices, auth off)`));

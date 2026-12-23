@@ -19,7 +19,7 @@
 
 const REPO = "zhac-wired-core";
 
-// "esp32p4" -> "p4", "esp32s31" -> "s31", "esp32s3" -> "s3".
+// "esp32p4" -> "p4", "esp32s31" -> "s31".
 export function chipToken(target) {
     const m = /^esp32(.+)$/.exec(String(target || "").toLowerCase());
     return m ? m[1] : "";

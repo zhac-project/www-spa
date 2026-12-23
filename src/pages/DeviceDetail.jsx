@@ -786,6 +786,11 @@ function ProgramCard({ ieee, attrs }) {
     );
 }
 
+// Number("") is 0, so an empty box must never reach a device as a number. A number input also reads "" for text it cannot read.
+const typedNumber = v => (String(v).trim() === "" ? NaN : Number(v));
+const endpoint = v => { const n = typedNumber(v); return Number.isInteger(n) && n >= 1 && n <= 240 ? n : null; };
+const BAD_ENDPOINT = "Enter an endpoint 1–240";
+
 // Access bitmask from `exposes[n].access` — z2m convention.
 // Server emits these in `hap_json_encode_device_info` via
 // `zhac_adapter_build_exposes_json` (see components/zhc_adapter).
@@ -881,8 +886,9 @@ function AttrTextRow({ ieee, k, v, isNumeric, unit, help }) {
     const [busy, setBusy] = useState(false);
     useEffect(() => setVal(shown), [shown]);
     async function save() {
+        const parsed = isNumeric ? typedNumber(val) : val;
+        if (isNumeric && !Number.isFinite(parsed)) { showToast(`Enter a number for ${k}`, "err"); return; }
         setBusy(true);
-        const parsed = isNumeric ? Number(val) : val;
         try {
             const r = await setDeviceAttr(ieee, k, parsed);
             if (attrSetQueued(r)) setVal(shown);   // queued: the confirmed value until the device confirms
@@ -987,9 +993,10 @@ function CommandRow({ ieee, expose }) {
         type === "numeric" ? 0 : "");
     async function send(override) {
         const raw = override !== undefined ? override : val;
-        const parsed = type === "numeric" ? Number(raw)
+        const parsed = type === "numeric" ? typedNumber(raw)
                      : type === "binary"  ? !!raw
                      : raw;
+        if (type === "numeric" && !Number.isFinite(parsed)) { showToast(`Enter a number for ${name}`, "err"); return; }
         setBusy(true);
         try { await setDeviceAttr(ieee, name, parsed); showToast("Sent " + name, "ok"); }
         catch (e) { showToast("Send failed: " + e.message, "err"); }
@@ -1093,22 +1100,27 @@ function GroupsTab({ ieee }) {
     useEffect(() => { setGroups(null); load(); }, [ieee]);
 
     async function add() {
-        const g = parseInt(gid, 10);
+        const g = typedNumber(gid), e1 = endpoint(ep);
         if (!Number.isInteger(g) || g < 1 || g > 65535) { showToast("Enter a group id 1–65535", "err"); return; }
+        if (e1 === null) { showToast(BAD_ENDPOINT, "err"); return; }
         setBusy(true);
-        try { const r = await deviceGroupsAdd(ieee, Number(ep) || 1, g); setGroups(r?.groups || []); setGid(""); showToast(`Added to group ${g}`, "ok"); }
+        try { const r = await deviceGroupsAdd(ieee, e1, g); setGroups(r?.groups || []); setGid(""); showToast(`Added to group ${g}`, "ok"); }
         catch (e) { showToast("Add failed: " + e.message, "err"); }
         finally { setBusy(false); }
     }
     async function remove(g) {
+        const e1 = endpoint(ep);
+        if (e1 === null) { showToast(BAD_ENDPOINT, "err"); return; }
         setBusy(true);
-        try { const r = await deviceGroupsRemove(ieee, Number(ep) || 1, g); setGroups(r?.groups || []); showToast(`Removed from group ${g}`, "ok"); }
+        try { const r = await deviceGroupsRemove(ieee, e1, g); setGroups(r?.groups || []); showToast(`Removed from group ${g}`, "ok"); }
         catch (e) { showToast("Remove failed: " + e.message, "err"); }
         finally { setBusy(false); }
     }
     async function refreshFromDevice() {
+        const e1 = endpoint(ep);
+        if (e1 === null) { showToast(BAD_ENDPOINT, "err"); return; }
         setBusy(true);
-        try { const r = await deviceGroupsRefresh(ieee, Number(ep) || 1); setGroups(r?.groups || []); showToast("Refreshed from device", "ok"); }
+        try { const r = await deviceGroupsRefresh(ieee, e1); setGroups(r?.groups || []); showToast("Refreshed from device", "ok"); }
         catch (e) { showToast("Refresh failed: " + e.message, "err"); }
         finally { setBusy(false); }
     }
@@ -1152,9 +1164,12 @@ function BindForm({ ieee }) {
     const [dstEp, setDstEp] = useState(1);
     const others = (devicesStore.value || []).filter(dv => dv.ieee !== ieee);
     async function submit() {
+        const src = endpoint(ep), dst = endpoint(dstEp);
+        if (src === null || (target && dst === null)) { showToast(BAD_ENDPOINT, "err"); return; }
+        if (!/^\s*(0x)?[0-9a-f]{1,4}\s*$/i.test(cluster)) { showToast("Enter a cluster id in hex, such as 0x0006", "err"); return; }
         try {
-            const args = { ieee, unbind: false, src_ep: Number(ep), cluster: parseInt(cluster, 16) };
-            if (target) { args.dst_ieee = target; args.dst_ep = Number(dstEp) || 1; }
+            const args = { ieee, unbind: false, src_ep: src, cluster: parseInt(cluster, 16) };
+            if (target) { args.dst_ieee = target; args.dst_ep = dst; }
             await bindDevice(args);
             showToast("Bind requested", "ok");
         } catch (e) { showToast("Bind failed: " + e.message, "err"); }
@@ -1281,11 +1296,12 @@ function NoMotionControl({ d, ieee }) {
 // no_occupancy_since in device.get.
 function NoMotionSinceControl({ d, ieee }) {
     const [val, setVal] = useState(d.no_occupancy_since || "");
+    const box = useRef(null);
     const [busy, setBusy] = useState(false);
     const hasOccupancy = reportsKey(d.exposes, "occupancy");   // or a channel's: occupancy_left (the hub counts any)
     if (d.no_occupancy_since == null || !hasOccupancy) return null;
     const save = async () => {
-        const n = val === "" ? 0 : Number(val);
+        const n = box.current.validity.badInput ? NaN : val === "" ? 0 : Number(val);
         if (!Number.isInteger(n) || n < 0 || n > 65535) {
             showToast("Enter whole seconds, 0 to 65535", "err");
             return;
@@ -1304,7 +1320,7 @@ function NoMotionSinceControl({ d, ieee }) {
         <div class="opt-throttle">
             <label class="form-row">
                 <span>No motion since (s)</span>
-                <input type="number" min="0" max="65535" step="1" value={val}
+                <input ref={box} type="number" min="0" max="65535" step="1" value={val}
                        placeholder="off" disabled={busy}
                        onInput={e => setVal(e.currentTarget.value)} />
             </label>
@@ -1329,10 +1345,12 @@ function NoMotionSinceControl({ d, ieee }) {
 // with brightness once device.get carries `transition` (seconds, or null when unset).
 function TransitionControl({ d, ieee }) {
     const [val, setVal] = useState(d.transition ?? "");
+    const box = useRef(null);
     const [busy, setBusy] = useState(false);
     const hasBrightness = lightChannels(d.exposes).some(c => c.keys.brightness);
     if (d.transition === undefined || !hasBrightness) return null;
     const save = async () => {
+        if (box.current.validity.badInput) { showToast("Enter seconds, or leave the box empty", "err"); return; }
         setBusy(true);
         try {
             await call("device.options.set", { ieee, transition: val === "" ? null : Number(val) });
@@ -1347,7 +1365,7 @@ function TransitionControl({ d, ieee }) {
         <div class="opt-throttle">
             <label class="form-row">
                 <span>Transition (s)</span>
-                <input type="number" min="0" max="6553.4" step="0.1" value={val}
+                <input ref={box} type="number" min="0" max="6553.4" step="0.1" value={val}
                        placeholder="none" disabled={busy}
                        onInput={e => setVal(e.currentTarget.value)} />
             </label>

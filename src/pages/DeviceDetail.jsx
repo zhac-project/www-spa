@@ -9,7 +9,7 @@ import { ui, navigate, showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { getDevice, renameDevice, reinterviewDevice, configureDevice,
          deleteDevice, setDeviceAttr, bindDevice,
          deviceGroupsList, deviceGroupsAdd, deviceGroupsRemove, deviceGroupsRefresh } from "../stores/devices.js";
-import { devices as devicesStore, sameIeee } from "../stores/devices.js";
+import { devices as devicesStore, sameIeee, reconnects } from "../stores/devices.js";
 import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemove } from "../stores/rainmaker.js";
 import { fmtSince, hex16, attrSetQueued, attrSetToast } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
@@ -51,6 +51,7 @@ function mergeLiveAttrs(detail, live) {
         attrs:     { ...(detail.attrs || {}), ...(live.attrs || {}) },
         last_seen: live.last_seen ?? detail.last_seen,
         lqi:       live.lqi       ?? detail.lqi,
+        name:      live.name      ?? detail.name,
         offline:   live.offline   ?? detail.offline,
     };
 }
@@ -72,33 +73,55 @@ export function DeviceDetailPage() {
     // ieee2's response and stomp the newer data. The cleanup sets
     // cancelled=true so the stale .then never calls setDetail. Also
     // clears `detail` synchronously on change so the old IEEE's UI
-    // doesn't flash during the new request.
+    // doesn't flash during the new request. A reconnect asks again for the
+    // same device and keeps the page as it is until the answer comes.
+    const again = reconnects.value;
+    const shownFor = useRef(null);
     useEffect(() => {
         if (!ieee) return;
         let cancelled = false;
-        setDetail(null);
-        setError(null);
-        setRenameVal("");
+        const other = shownFor.current !== ieee;
+        shownFor.current = ieee;
+        if (other) {
+            setDetail(null);
+            setError(null);
+            setRenameVal("");
+        }
         getDevice(ieee)
             .then(d => {
                 if (cancelled) return;
+                setError(null);
                 setDetail(d);
-                setRenameVal(d?.name || "");
+                if (other) setRenameVal(d?.name || "");
             })
-            .catch(e => { if (!cancelled) setError(e.message); });
+            .catch(e => {
+                if (cancelled) return;
+                // A failed refresh keeps the page and what is being typed on it, unless the hub no longer knows the device.
+                if (other || e.message === "device not found") setError(e.message);
+                // A second drop is no answer: the next reconnect asks again.
+                else if (e.message !== "websocket closed" && e.message !== "not connected") showToast("Could not refresh this device: " + e.message, "err");
+            });
         return () => { cancelled = true; };
-    }, [ieee]);
+    }, [ieee, again]);
 
     // `detail` is this page's own copy: a value the hub drops leaves it too.
+    const held = useRef({ attrs: {} });   // the live values seen over this snapshot, see below
     useEffect(() => on("attr.removed", (a) => {
-        if (sameIeee(a?.ieee, ieee)) setDetail(x => withoutAttr(x, a.key));
+        if (!sameIeee(a?.ieee, ieee)) return;
+        delete held.current.attrs?.[a.key];
+        setDetail(x => withoutAttr(x, a.key));
     }), [ieee]);
 
     // Merge live attr updates from the store into the detail view so
     // State tab repaints when attr.changed events arrive.
     const live = devicesStore.value.find(x =>
         x.ieee && ieee && String(x.ieee).toLowerCase() === String(ieee).toLowerCase());
-    const d = detail ? mergeLiveAttrs(detail, live) : null;
+    // A reconnect empties the row's values before the fresh answer is here, and a push meanwhile brings only a few back:
+    // keep every value seen over this snapshot until a new one replaces it.
+    const snap = detail?.attrs;
+    if (held.current.snap !== snap) held.current = { snap, attrs: {} };
+    Object.assign(held.current.attrs, live?.attrs);
+    const d = detail ? mergeLiveAttrs(detail, live && { ...live, attrs: held.current.attrs }) : null;
 
     // On a phone the tab strip scrolls: the tab that was opened (or the page's first, once the device has loaded) is brought into view.
     // Keyed on `tab` and `d`, not on `cur`, because the early returns below come first and a hook must not follow them.
@@ -440,10 +463,11 @@ function EditableLabel({ value, onSave, placeholder = "—" }) {
     const [draft, setDraft]     = useState(value || "");
     const [busy, setBusy]       = useState(false);
     useEffect(() => { if (!editing) setDraft(value || ""); }, [value]);
+    const opened = useRef("");   // the name the field was opened with: unchanged means nothing to save
 
     async function commit() {
         const v = (draft || "").trim();
-        if (!v || v === value) { setEditing(false); return; }
+        if (!v || v === opened.current || v === value) { setDraft(value || ""); setEditing(false); return; }
         setBusy(true);
         try { await onSave(v); setEditing(false); }
         catch (_) { /* toast shown by caller — stay in edit mode */ }
@@ -456,7 +480,7 @@ function EditableLabel({ value, onSave, placeholder = "—" }) {
             <span class="editable-label">
                 <span class="editable-label-text">{value || placeholder}</span>
                 <button class="icon-btn" title="Edit" aria-label="Edit"
-                        onClick={() => setEditing(true)}>✏</button>
+                        onClick={() => { opened.current = value || ""; setDraft(value || ""); setEditing(true); }}>✏</button>
             </span>
         );
     }

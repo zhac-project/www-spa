@@ -324,15 +324,11 @@ export function DevicesPage() {
     useEffect(() => {
         if (view !== "tiles" || list.length === 0) return undefined;
         if (!ui.value.connected) {
-            // The hub sends no snapshot on connect: drop the details and the rows' attrs, so the next connect asks for every shown
-            // device again (the tiles say "loading…" meanwhile). Only here: Rules and Safety read the same cache and load once.
-            deviceDetails.value = {};
-            devices.value = devices.value.map(({ attrs, ...d }) => d);
-            setRan(null);   // the state string is the same after the reconnect: without this the tiles would not say "loading…"
+            setRan(null);   // the state string is the same after the reconnect: without this the stale tiles would not say "loading…"
             return undefined;
         }
         let live = true;
-        loadDetails().then(() => { if (live) setRan(state); });
+        loadDetails({ values: true }).then(() => { if (live) setRan(state); });
         return () => { live = false; };
     }, [state]);
 
@@ -391,7 +387,10 @@ export function DevicesPage() {
                 <p class="empty-text">No devices match "{filterText.trim()}".</p>
             ) : view === "tiles" ? (
                 <div class="dev-tiles">
-                    {rows.map((d) => <DeviceTile key={d.ieee} device={d} detail={deviceDetails.value[d.ieee] ?? (ran === state ? {} : undefined)} />)}
+                    {rows.map((d) => {
+                        const det = deviceDetails.value[d.ieee];   // a stale one (from before a reconnect) waits for this run
+                        return <DeviceTile key={d.ieee} device={d} detail={det && !det.stale ? det : ran === state ? det || {} : undefined} />;
+                    })}
                 </div>
             ) : (
                 <table class="data-table devlist">

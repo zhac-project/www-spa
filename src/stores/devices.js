@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { signal } from "@preact/signals";
-import { call, on } from "../ws/client.js";
+import { call, on, onOpen } from "../ws/client.js";
 import { mergeAttrBulk, carryAttrs, withoutAttr } from "../utils/deviceMerge.js";
 
 // Device shape (loose): { ieee, name, nwk, vendor, model, eps, clusters,
@@ -81,21 +81,40 @@ export async function getDevice(ieee) {
 // The next call asks for such a device again, one call asks only once (a call made while a run goes on lets that run ask once
 // more). One run at a time: a caller during a run waits for it, and a device that joins while it goes on is fetched by that same run.
 export const deviceDetails = signal({});   // ieee -> detail (with exposes)
+// The hub sends no snapshot on connect, and a value may have changed while the socket was down. So on every reconnect the
+// rows lose their values, the details are marked stale (their exposes stay, for the pickers) and `reconnects` tells an open
+// page to ask again. On the reconnect, not the drop: the last known values stay on screen while the hub is away.
+export const reconnects = signal(0);
+let opened = false;
+onOpen(() => {
+    if (!opened) { opened = true; return; }
+    devices.value = devices.value.map(({ attrs, ...d }) => d);
+    deviceDetails.value = Object.fromEntries(Object.entries(deviceDetails.value)
+        .map(([k, { attrs, ...d }]) => [k, { ...d, stale: true }]));
+    reconnects.value++;
+});
+
 const DETAILS_PARALLEL = 3;
 let detailsRun = null;
+let wantValues = false;       // this run also asks again for the stale ones
 let asked = new Set();        // ieees this run has asked for
 const inflight = new Set();   // ieees being asked right now
 
-export function loadDetails() {
+// `values`: the caller shows values (the Tiles), so details from before a reconnect are asked for again. The pickers need
+// only what a device can do, which a reconnect does not change: with all of it cached they get it at once, without a request.
+export function loadDetails({ values = false } = {}) {
+    if (!values && devices.value.length && devices.value.every(d => deviceDetails.value[d.ieee])) return Promise.resolve();
+    wantValues ||= values;
     if (detailsRun) { asked.clear(); return detailsRun; }
     asked = new Set();
-    detailsRun = runDetails().finally(() => { detailsRun = null; });
+    detailsRun = runDetails().finally(() => { detailsRun = null; wantValues = false; });
     return detailsRun;
 }
 
 async function runDetails() {
     try { if (devices.value.length === 0) await bootstrapDevices(); } catch { /* shown as "no devices" */ }
-    const next = () => devices.value.find(d => !deviceDetails.value[d.ieee] && !asked.has(d.ieee) && !inflight.has(d.ieee));
+    const wanted = (d) => { const have = deviceDetails.value[d.ieee]; return !have || (wantValues && have.stale); };
+    const next = () => devices.value.find(d => wanted(d) && !asked.has(d.ieee) && !inflight.has(d.ieee));
     async function worker() {
         for (let d; (d = next());) {
             asked.add(d.ieee);   // before the await: no other worker takes it
@@ -113,10 +132,8 @@ async function runDetails() {
     } while (next());
 }
 
-// No firmware today broadcasts `device.updated` after a rename, so the
-// cached `devices` signal would otherwise keep showing the old name until
-// the next full device.list (e.g. a page reload). Patch it here instead --
-// every caller (DeviceDetail, the backup restore merge) goes through this
+// Older firmware pushes nothing after a rename, so the cached `devices` signal
+// is patched here too (newer hubs also send device.renamed): every caller (DeviceDetail, the backup restore merge) goes through this
 // function and benefits.
 export async function renameDevice(ieee, name) {
     const res = await call("device.rename", { ieee, name });
@@ -181,11 +198,13 @@ on("device.added", (d) => {
     devices.value = [...list, d];
 });
 
-on("device.updated", (d) => {
+function patchRow(d) {
     if (!d || !d.ieee) return;
     devices.value = devices.value.map(x =>
         sameIeee(x.ieee, d.ieee) ? { ...x, ...d } : x);
-});
+}
+on("device.updated", patchRow);
+on("device.renamed", patchRow);
 
 on("device.removed", (d) => {
     if (!d || !d.ieee) return;

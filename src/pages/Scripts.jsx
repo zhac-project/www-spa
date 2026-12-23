@@ -61,6 +61,13 @@ export function ScriptsPage() {
             showToast("Invalid name: lowercase letters, digits, _ or -, max 24, starts with a letter", "err");
             return;
         }
+        // The hub writes over a script of the same name without a word, and a template brings its own name.
+        if (editing.isNew) {
+            // Read now: the list on the page may never have loaded.
+            try { await bootstrapScripts(); }
+            catch (e) { showToast("Not saved, could not read the script list: " + e.message, "err"); return; }
+            if (scripts.value.some(s => s.name === rawName) && !confirm(`Replace the script "${rawName}"?`)) return;
+        }
         try {
             await writeScript(rawName, editing.src || "");
             showToast("Script saved", "ok");

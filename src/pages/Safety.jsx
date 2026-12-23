@@ -62,6 +62,7 @@ export function SafetyPage() {
             setSt((cur) => afterGet(cur, reply, seen, Date.now()));
             setCfg(reply.config);
             setErr("");
+            return reply;
         } catch (e) { setErr(e.message); }
     }
     const cfgNow = useRef(null);   // for the push handler, registered once
@@ -82,7 +83,21 @@ export function SafetyPage() {
     }
     const opener = useRef(null);   // the Edit or Add button that opened the editor: focus goes back to it
     const addButton = useRef(null);
-    const open = (p, isNew, from) => { opener.current = from; setEdit({ p, isNew, key: Date.now() }); };
+    const opening = useRef(0);   // the last Edit or Add pressed wins
+    async function open(p, isNew, from) {
+        opener.current = from;
+        const turn = ++opening.current;
+        if (!isNew) {
+            // Save replaces the whole profile, so the editor starts from the hub's copy of now, not the page's: another
+            // tab or a phone may have changed it since.
+            const reply = await load();
+            if (!reply || turn !== opening.current) return;
+            const fresh = (reply.config.profiles || []).find((x) => x.id === p.id);
+            if (!fresh) { showToast(`${p.name} was deleted elsewhere`, "err"); return; }
+            p = fresh;
+        }
+        setEdit({ p, isNew, key: Date.now() });
+    }
     // After the commit that closes the editor, so the button is enabled again.
     useLayoutEffect(() => { if (!edit && opener.current?.isConnected) opener.current.focus(); }, [!edit]);
 

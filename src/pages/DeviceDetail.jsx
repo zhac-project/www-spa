@@ -9,7 +9,7 @@ import { ui, navigate, showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { getDevice, renameDevice, reinterviewDevice, configureDevice,
          deleteDevice, setDeviceAttr, bindDevice,
          deviceGroupsList, deviceGroupsAdd, deviceGroupsRemove, deviceGroupsRefresh } from "../stores/devices.js";
-import { devices as devicesStore, sameIeee } from "../stores/devices.js";
+import { devices as devicesStore, sameIeee, reconnects } from "../stores/devices.js";
 import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemove } from "../stores/rainmaker.js";
 import { fmtSince, hex16, attrSetQueued, attrSetToast } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
@@ -73,22 +73,30 @@ export function DeviceDetailPage() {
     // ieee2's response and stomp the newer data. The cleanup sets
     // cancelled=true so the stale .then never calls setDetail. Also
     // clears `detail` synchronously on change so the old IEEE's UI
-    // doesn't flash during the new request.
+    // doesn't flash during the new request. A reconnect asks again for the
+    // same device and keeps the page as it is until the answer comes.
+    const again = reconnects.value;
+    const shownFor = useRef(null);
     useEffect(() => {
         if (!ieee) return;
         let cancelled = false;
-        setDetail(null);
-        setError(null);
-        setRenameVal("");
+        const other = shownFor.current !== ieee;
+        shownFor.current = ieee;
+        if (other) {
+            setDetail(null);
+            setError(null);
+            setRenameVal("");
+        }
         getDevice(ieee)
             .then(d => {
                 if (cancelled) return;
+                setError(null);
                 setDetail(d);
-                setRenameVal(d?.name || "");
+                if (other) setRenameVal(d?.name || "");
             })
-            .catch(e => { if (!cancelled) setError(e.message); });
+            .catch(e => { if (!cancelled && other) setError(e.message); });
         return () => { cancelled = true; };
-    }, [ieee]);
+    }, [ieee, again]);
 
     // `detail` is this page's own copy: a value the hub drops leaves it too.
     useEffect(() => on("attr.removed", (a) => {
@@ -99,7 +107,11 @@ export function DeviceDetailPage() {
     // State tab repaints when attr.changed events arrive.
     const live = devicesStore.value.find(x =>
         x.ieee && ieee && String(x.ieee).toLowerCase() === String(ieee).toLowerCase());
-    const d = detail ? mergeLiveAttrs(detail, live) : null;
+    // A reconnect empties the row's values before the fresh answer is here: show the last ones over this snapshot until then.
+    const held = useRef({});
+    if (live?.attrs) held.current = { detail, attrs: live.attrs };
+    const kept = held.current.detail === detail ? held.current.attrs : undefined;
+    const d = detail ? mergeLiveAttrs(detail, live && { ...live, attrs: live.attrs ?? kept }) : null;
 
     // On a phone the tab strip scrolls: the tab that was opened (or the page's first, once the device has loaded) is brought into view.
     // Keyed on `tab` and `d`, not on `cur`, because the early returns below come first and a hook must not follow them.

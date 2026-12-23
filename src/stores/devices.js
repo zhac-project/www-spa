@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { signal } from "@preact/signals";
-import { call, on } from "../ws/client.js";
+import { call, on, onOpen } from "../ws/client.js";
 import { mergeAttrBulk, carryAttrs, withoutAttr } from "../utils/deviceMerge.js";
 
 // Device shape (loose): { ieee, name, nwk, vendor, model, eps, clusters,
@@ -81,6 +81,19 @@ export async function getDevice(ieee) {
 // The next call asks for such a device again, one call asks only once (a call made while a run goes on lets that run ask once
 // more). One run at a time: a caller during a run waits for it, and a device that joins while it goes on is fetched by that same run.
 export const deviceDetails = signal({});   // ieee -> detail (with exposes)
+// The hub sends no snapshot on connect, and a value may have changed while the socket was down. So on every reconnect the
+// rows lose their values, the details are marked stale (their exposes stay, for the pickers) and `reconnects` tells an open
+// page to ask again. On the reconnect, not the drop: the last known values stay on screen while the hub is away.
+export const reconnects = signal(0);
+let opened = false;
+onOpen(() => {
+    if (!opened) { opened = true; return; }
+    devices.value = devices.value.map(({ attrs, ...d }) => d);
+    deviceDetails.value = Object.fromEntries(Object.entries(deviceDetails.value)
+        .map(([k, { attrs, ...d }]) => [k, { ...d, stale: true }]));
+    reconnects.value++;
+});
+
 const DETAILS_PARALLEL = 3;
 let detailsRun = null;
 let asked = new Set();        // ieees this run has asked for
@@ -95,7 +108,8 @@ export function loadDetails() {
 
 async function runDetails() {
     try { if (devices.value.length === 0) await bootstrapDevices(); } catch { /* shown as "no devices" */ }
-    const next = () => devices.value.find(d => !deviceDetails.value[d.ieee] && !asked.has(d.ieee) && !inflight.has(d.ieee));
+    const wanted = (d) => { const have = deviceDetails.value[d.ieee]; return !have || have.stale; };
+    const next = () => devices.value.find(d => wanted(d) && !asked.has(d.ieee) && !inflight.has(d.ieee));
     async function worker() {
         for (let d; (d = next());) {
             asked.add(d.ieee);   // before the await: no other worker takes it

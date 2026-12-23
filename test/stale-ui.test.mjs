@@ -69,3 +69,46 @@ test("a rename made elsewhere shows on the list and on the open device page", { 
     await renamed("Porch");
     await until(`document.querySelector(".editable-label-text")?.textContent === "Porch"`, "the new name on the device page", 2000);
 });
+
+test("after a reconnect the hub's fresh values show, not the ones from before the drop", { skip }, async () => {
+    const ieee = "0xA4C138F3E2D10B77";   // kitchen_plug: a `power` reading and a `state` switch
+    const power = () => ev(`[...document.querySelectorAll(".dev-states tr")].find((r) => r.querySelector("code")?.textContent === "power")?.querySelector(".ro-val")?.textContent`);
+    const push = (v) => ev(`window.__hook.push("attr.bulk", [{ ieee: ${JSON.stringify(ieee)}, attrs: { power: ${v} } }])`);
+    const drop = async () => {
+        await ev(`(window.__hook.old = window.__hook.ws, window.__hook.old.close())`);
+        await until(`!!document.querySelector(".ws-dot.disconnected")`, "the drop", 2000);
+    };
+    const back = () => until(`window.__hook.ws !== window.__hook.old && !!document.querySelector(".ws-dot.connected")`, "the reconnect");
+
+    await navigate(`/device/${ieee}`);
+    await until(`document.querySelector(".dev-tabs")`, "the device page");
+    await ev(`[...document.querySelectorAll(".dev-tabs [role=tab]")].find((t) => t.textContent === "States").click()`);
+    await until(`document.querySelector(".dev-states")`, "the values");
+    const fresh = await power();
+    await push(4321);
+    await until(`document.querySelector(".dev-states").textContent.includes("4321")`, "the pushed value");
+    await drop();
+    assert.equal(await power(), "4321", "the last known value stays while the socket is down");
+    await back();
+    await until(`!document.querySelector(".dev-states").textContent.includes("4321")`, "the hub's own answer", 3000);
+    assert.equal(await power(), fresh);
+    await push(77);
+    await until(`document.querySelector(".dev-states").textContent.includes("77")`, "a push after the answer");
+
+    // The same on the tiles, which were not on the screen when the socket dropped.
+    await push(4321);
+    await drop();
+    await back();
+    await ev(`(localStorage.setItem("zhac_devices_view", "tiles"), location.hash = "#/devices")`);
+    await ev(`[...document.querySelectorAll('input[name="devices-view"]')].find((i) => i.value === "tiles")?.click()`);
+    const tile = `[...document.querySelectorAll(".dev-tile")].find((t) => t.querySelector(".dev-tile-name").textContent === "kitchen_plug")`;
+    await until(`${tile}?.querySelector(".dev-tile-val")`, "the plug's tile");
+    assert.ok(!(await ev(`${tile}.textContent`)).includes("4321"), "no value from before the drop");
+
+    // And with the tiles on the screen: they ask again and get the values back.
+    await push(4321);
+    await until(`${tile}.textContent.includes("4321")`, "the pushed value on the tile");
+    await drop();
+    await back();
+    await until(`${tile}?.textContent.includes(${JSON.stringify(fresh)}) && !${tile}.textContent.includes("4321")`, "the fresh value on the tile", 4000);
+});

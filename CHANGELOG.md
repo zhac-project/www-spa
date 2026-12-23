@@ -8,6 +8,9 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+- **Device page: an empty number box no longer sends 0 to the device.** **Set**, **Send**, adding to a group and **Bind** now
+  say what to enter and send nothing when a number is missing or unreadable.
+
 ### Added
 
 - **Device page: a weekly schedule for the Moes BHT-002 thermostat.** Its `program` (Monday to Friday, Saturday and Sunday,

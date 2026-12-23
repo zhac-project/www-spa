@@ -122,6 +122,7 @@ across the ZHAC platform.
 ### Fixed
 
 - Restoring a backup no longer writes several rules with the same name into one: each rule on the hub gets at most one saved rule.
+- Saving a new script under the name of an existing one asks before it replaces it.
 - **A value the hub dropped leaves the page at once.** Re-interview makes the hub forget the values a device's definition
   gave up, and a renamed Hub I/O pin or a deleted safety profile leaves its device too; the page kept showing its own copy,
   on the device page and on the tile, until the browser was reloaded. The hub now names each value it drops

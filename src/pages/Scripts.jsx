@@ -61,6 +61,8 @@ export function ScriptsPage() {
             showToast("Invalid name: lowercase letters, digits, _ or -, max 24, starts with a letter", "err");
             return;
         }
+        // The hub writes over a script of the same name without a word, and a template brings its own name.
+        if (editing.isNew && scripts.value.some(s => s.name === rawName) && !confirm(`Replace the script "${rawName}"?`)) return;
         try {
             await writeScript(rawName, editing.src || "");
             showToast("Script saved", "ok");

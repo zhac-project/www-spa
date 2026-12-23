@@ -4,7 +4,7 @@ import { signal } from "@preact/signals";
 import { call } from "../ws/client.js";
 
 // Ring buffer of log lines. Hard-cap at LOG_CAP to keep memory bounded.
-// LogEntry: { ts, level, tag, msg, src }
+// LogEntry: { ts, level, tag, msg }
 export const LOG_CAP = 1000;
 export const logs = signal([]);
 
@@ -26,15 +26,14 @@ export async function bootstrapLogs() {
         const parsed = raw.map((x) => {
             if (typeof x === "string") {
                 const m = x.match(LINE_RE);
-                if (m) return { ts: Number(m[1]), level: m[2], tag: m[4].trim(), msg: m[5], src: "s3" };
-                return { ts: Date.now(), level: "I", tag: "", msg: x, src: "s3" };
+                if (m) return { ts: Number(m[1]), level: m[2], tag: m[4].trim(), msg: m[5] };
+                return { ts: Date.now(), level: "I", tag: "", msg: x };
             }
             return {
                 ts:    x.ts ?? Date.now(),
                 level: x.level ?? "I",
                 tag:   x.tag ?? "",
                 msg:   x.msg ?? "",
-                src:   x.src ?? "s3",
             };
         });
         // Replace wholesale on bootstrap so server snapshot wins.

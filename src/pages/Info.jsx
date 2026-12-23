@@ -7,7 +7,7 @@
 // 11/12 flip race observable. Trust the push stream — `wireBootstrap`
 // already re-fetches `status` on every WS reconnect.
 import { useEffect, useState } from "preact/hooks";
-import { status, bootstrapStatus, hubKind, chipName } from "../stores/status.js";
+import { status, bootstrapStatus, chipName } from "../stores/status.js";
 import { call, onOpen } from "../ws/client.js";
 import { withToast, SUCCESS } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
@@ -106,7 +106,7 @@ export function InfoPage() {
     const d = status.value || {};
     const fmtPair = (a, b) => a != null ? fmtBytes(a) + " / " + fmtBytes(b || 0) : "—";
 
-    const kind = hubKind(d);
+    const loaded = d.uptime != null;   // the first status has landed
     const memRows = (x) => [
         ["CPU Core 0",     x.cpu_c0 != null ? x.cpu_c0 + "%" : "—"],
         ["CPU Core 1",     x.cpu_c1 != null ? x.cpu_c1 + "%" : "—"],
@@ -151,7 +151,7 @@ export function InfoPage() {
     return (
         <div class="page">
             <div class="cards">
-                {kind ? (
+                {loaded ? (
                     <>
                         <Card title={chipName(d)}>
                             <KV rows={oneRows} />

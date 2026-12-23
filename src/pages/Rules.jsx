@@ -13,7 +13,7 @@ import { showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { Modal } from "../components/Modal.jsx";
 import { CodeEditor } from "../components/CodeEditor.jsx";
 import { RuleHelp } from "../components/RuleHelp.jsx";
-import { RECIPES, buildRules, choiceValue, describe, fieldKeys, freeTimerIndex, humanize,
+import { RECIPES, buildRules, choiceValue, describe, fieldKeys, humanize,
          missingField, unknownRefs } from "../recipes.js";
 
 function nameOf(ref) {
@@ -38,8 +38,10 @@ function RecipeField({ field, value, onChange }) {
                     {fitting.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
                 {fitting.length === 0 && (
-                    <span class="field-hint">No paired device reports <code>{field.expose}</code>
-                        {field.writable ? " that the hub can set" : ""}. Pair one first (Devices → Add a device).</span>
+                    <span class="field-hint">{field.timer
+                        ? "No paired device takes the hub's timers: it takes a mains plug, relay or light."
+                        : <>No paired device reports <code>{field.expose}</code>{field.writable ? " that the hub can set" : ""}.</>}
+                        {" "}Pair one first (Devices → Add a device).</span>
                 )}
             </label>
         );
@@ -82,9 +84,7 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
     useEffect(() => () => { dirtyRef.current = false; }, []);
 
     const missing = recipe ? missingField(recipe, values) : "";
-    const timer = freeTimerIndex(rules.value.map(r => r.dsl || r.src || ""));
-    const needsTimer = recipe && recipe.id === "motion_light";
-    const built = recipe && !missing ? buildRules(recipe, values, { name: name || recipe.title, timer }) : [];
+    const built = recipe && !missing ? buildRules(recipe, values, { name: name || recipe.title }) : [];
 
     async function testAction() {
         const a = recipe.test(values);
@@ -95,7 +95,6 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
     }
 
     async function save() {
-        if (needsTimer && !timer) { showToast("All eight timers are in use by other rules", "err"); return; }
         for (const r of built) {
             const ok = await withToast(() => createRule({ name: r.name, dsl: r.dsl }), `Saved: ${r.name}`, "Save failed");
             if (ok !== SUCCESS) return;
@@ -122,7 +121,6 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
                         ? <p class="field-hint">Choose: <strong>{missing}</strong>.</p>
                         : <>
                             <p><strong>{describe(recipe, values, nameOf)}</strong></p>
-                            {needsTimer && !timer && <p class="error-text">All eight timers are in use by other rules; free one first.</p>}
                             <pre class="dsl-preview">{built.map(r => humanize(r.dsl, devices.value)).join("\n")}</pre>
                             <div class="btn-strip">
                                 <button onClick={testAction} disabled={testing}>Test the action now</button>
@@ -135,7 +133,7 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
                 </div>
             )}
             <div class="btn-strip">
-                <button class="primary" onClick={save} disabled={!recipe || !!missing || (needsTimer && !timer)}>
+                <button class="primary" onClick={save} disabled={!recipe || !!missing}>
                     {built.length > 1 ? `Save ${built.length} rules` : "Save rule"}
                 </button>
             </div>

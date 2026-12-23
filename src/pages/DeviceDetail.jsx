@@ -1,16 +1,12 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Per-device page, four tabs mirroring the legacy UI: Info · States · Bind · Options.
-// TODO: Bind tab currently lists bindings from d.bindings and wires to
-// `device.bind` + `device.bind (unbind:true)`. Options tab is a
-// placeholder for device-specific UI driven by `exposes`.
+// Per-device page: Info, States, Timers, Commands, Bind, Groups and Options tabs.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ui, navigate, showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { getDevice, renameDevice, reinterviewDevice, configureDevice,
          deleteDevice, setDeviceAttr, bindDevice,
          deviceGroupsList, deviceGroupsAdd, deviceGroupsRemove, deviceGroupsRefresh } from "../stores/devices.js";
 import { devices as devicesStore, sameIeee, reconnects } from "../stores/devices.js";
-import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemove } from "../stores/rainmaker.js";
 import { fmtSince, hex16, attrSetQueued, attrSetToast, attrText } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
 import { Badge } from "../components/Badge.jsx";
@@ -215,7 +211,7 @@ export function DeviceDetailPage() {
                     {cur === "states"   && <StatesTab   d={d} ieee={ieee} />}
                     {cur === "timers"   && <TimersTab   d={d} ieee={ieee} />}
                     {cur === "commands" && <CommandsTab d={d} ieee={ieee} />}
-                    {cur === "bind"     && <BindTab     d={d} ieee={ieee} />}
+                    {cur === "bind"     && <BindTab     ieee={ieee} />}
                     {cur === "groups"   && <GroupsTab   d={d} ieee={ieee} />}
                     {cur === "options"  && <OptionsTab  d={d} ieee={ieee} />}
 
@@ -309,6 +305,9 @@ function LinkCard({ link }) {
         </div>
     );
 }
+
+// An IEEE address with or without "0x", in any case, padded to 16 digits: two spellings of one device compare equal.
+const normIeee = (s) => String(s || "").trim().replace(/^0x/i, "").toUpperCase().padStart(16, "0");
 
 // Zigbee device firmware update, on hubs that report device_ota (research 2026-11-18 C2, R10). The hub runs one update at a
 // time and decides everything: what the device runs and what its maker's list offers (device.ota.get), "Check for updates",
@@ -1051,36 +1050,6 @@ function CommandRow({ ieee, expose }) {
     );
 }
 
-function BindTab({ d, ieee }) {
-    const bindings = d.bindings || [];
-    async function unbind(b) {
-        try { await bindDevice({ ieee, unbind: true, src_ep: b.ep, cluster: b.cluster }); showToast("Unbind requested", "ok"); }
-        catch (e) { showToast("Unbind failed: " + e.message, "err"); }
-    }
-    return (
-        <div class="tab-panel">
-            {bindings.length === 0 ? (
-                <p class="empty-text">No bindings installed.</p>
-            ) : (
-                <table class="data-table">
-                    <thead><tr><th>Cluster</th><th>EP</th><th>Dst</th><th></th></tr></thead>
-                    <tbody>
-                        {bindings.map((b, i) => (
-                            <tr key={i}>
-                                <td>{hex16(b.cluster)}</td>
-                                <td>{b.ep}</td>
-                                <td><code class="mono">{b.dst || "—"}</code></td>
-                                <td><button class="danger small" onClick={() => unbind(b)}>Unbind</button></td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
-            <BindForm ieee={ieee} />
-        </div>
-    );
-}
-
 // Device Groups tab — native ZCL Groups membership. Add/remove this device to a
 // Zigbee group id so it obeys commands sent to that group, including a hardware
 // zone-remote's groupcasts (MiBoxer FUT089Z: zones 1-8 = groups 101-108). This
@@ -1154,46 +1123,29 @@ function GroupsTab({ ieee }) {
     );
 }
 
-function BindForm({ ieee }) {
+// The hub binds a device's cluster to itself only (device.bind takes no target).
+function BindTab({ ieee }) {
     const [ep, setEp] = useState(1);
     const [cluster, setCluster] = useState("0x0006");
-    // Target: "" = coordinator (reporting default — firmware substitutes its
-    // own IEEE + ep 1); anything else = direct device→device binding (e.g. a
-    // remote driving a bulb without a rule), sent as dst_ieee + dst_ep.
-    const [target, setTarget] = useState("");
-    const [dstEp, setDstEp] = useState(1);
-    const others = (devicesStore.value || []).filter(dv => dv.ieee !== ieee);
-    async function submit() {
-        const src = endpoint(ep), dst = endpoint(dstEp);
-        if (src === null || (target && dst === null)) { showToast(BAD_ENDPOINT, "err"); return; }
+    async function submit(unbind) {
+        const src = endpoint(ep);
+        if (src === null) { showToast(BAD_ENDPOINT, "err"); return; }
         if (!/^\s*(0x)?[0-9a-f]{1,4}\s*$/i.test(cluster)) { showToast("Enter a cluster id in hex, such as 0x0006", "err"); return; }
-        try {
-            const args = { ieee, unbind: false, src_ep: src, cluster: parseInt(cluster, 16) };
-            if (target) { args.dst_ieee = target; args.dst_ep = dst; }
-            await bindDevice(args);
-            showToast("Bind requested", "ok");
-        } catch (e) { showToast("Bind failed: " + e.message, "err"); }
+        const what = unbind ? "Unbind" : "Bind";
+        await withToast(() => bindDevice({ ieee, unbind, src_ep: src, cluster: parseInt(cluster, 16) }),
+                        `${what} requested`, `${what} failed`);
     }
     return (
-        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
-            <h4 style="margin-bottom:8px;font-size:var(--text-sm)">Add binding</h4>
+        <div class="tab-panel">
+            <p class="field-hint" style="margin-bottom:12px">
+                Binding tells the device to send this cluster's reports and commands to the hub.
+            </p>
             <label style="margin-right:10px">EP <input type="number" value={ep} min="1" max="240"
                    style="width:60px" onInput={(e) => setEp(e.currentTarget.value)} /></label>
             <label style="margin-right:10px">Cluster <input value={cluster}
                    style="width:80px" onInput={(e) => setCluster(e.currentTarget.value)} /></label>
-            <label style="margin-right:10px">Target{" "}
-                <select value={target} onChange={(e) => setTarget(e.currentTarget.value)}>
-                    <option value="">Coordinator (reporting)</option>
-                    {others.map(dv => (
-                        <option key={dv.ieee} value={dv.ieee}>{dv.name || dv.ieee}</option>
-                    ))}
-                </select></label>
-            {target && (
-                <label style="margin-right:10px">Target EP <input type="number" value={dstEp}
-                       min="1" max="240" style="width:60px"
-                       onInput={(e) => setDstEp(e.currentTarget.value)} /></label>
-            )}
-            <button class="primary small" onClick={submit}>Bind</button>
+            <button class="primary small" onClick={() => submit(false)}>Bind</button>
+            <button class="small" style="margin-left:6px" onClick={() => submit(true)}>Unbind from the hub</button>
         </div>
     );
 }
@@ -1381,158 +1333,6 @@ function TransitionControl({ d, ieee }) {
     );
 }
 
-// Normalise an IEEE-64 address string for case/format-insensitive
-// comparison. Firmware formats device.rainmaker.list entries as
-// `0x%016llX` (upper-case hex, zero-padded to 16 digits); the ieee this
-// page carries (from device.get / the devices store) isn't guaranteed to
-// match that exactly. Strip an optional "0x" prefix, upper-case, and
-// zero-pad both sides before comparing — skip this and every device
-// silently reads as "off".
-function normIeee(s) {
-    if (!s) return "";
-    let h = String(s).trim();
-    if (h.toLowerCase().startsWith("0x")) h = h.slice(2);
-    return h.toUpperCase().padStart(16, "0");
-}
-
-// Per-device "Expose to RainMaker" toggle (Task 20). Only meaningful
-// when the cloud uplink is set to RainMaker (Settings → Uplink); the
-// bridge doesn't run otherwise, so the control renders a hint pointing
-// there instead of a dead toggle. Membership is queried fresh each time
-// the Options tab is opened for this device — there are no push events
-// for this feature (see stores/rainmaker.js), so like Settings'
-// UplinkCard this fetches on mount with an `alive` guard and a visible
-// Retry on failure, but WITHOUT UplinkCard's 5s poll loop: this control
-// only exists while the user is looking at exactly this tab for exactly
-// this device, so there's nothing external worth polling for — closing
-// and reopening the tab already re-fetches.
-function RainMakerExposeControl({ ieee }) {
-    const [uplink, setUplink]   = useState(null);   // null = loading; else "none"|"custom_mqtt"|"rainmaker"
-    const [devices, setDevices] = useState(null);   // null = not loaded; else device.rainmaker.list().devices
-    const [loadErr, setLoadErr] = useState(false);
-    const [busy, setBusy]       = useState(false);
-    // Optimistic local override, same idiom as AttrBoolRow above: null =
-    // follow `devices`, non-null = we just clicked and are waiting on the
-    // add/remove round-trip. Without this the controlled checkbox snaps
-    // back to its old value the instant `busy` triggers a re-render (the
-    // click already flipped the native control), then jumps again once
-    // the response lands.
-    const [localExposed, setLocalExposed] = useState(null);
-
-    useEffect(() => {
-        let alive = true;
-        setUplink(null);
-        setDevices(null);
-        setLoadErr(false);
-        (async () => {
-            try {
-                const up = await uplinkGet();
-                if (!alive) return;
-                const mode = up?.uplink ?? "none";
-                setUplink(mode);
-                if (mode !== "rainmaker") return;
-                const res = await deviceRainmakerList();
-                if (!alive) return;
-                setDevices(res?.devices || []);
-            } catch (_) {
-                if (alive) setLoadErr(true);
-            }
-        })();
-        return () => { alive = false; };
-    }, [ieee]);
-
-    // Manual retry — mirrors UplinkCard's retryLoad(): no `alive` guard
-    // (same trade-off UplinkCard accepts; this is a user-initiated
-    // one-shot, not the mount effect).
-    function retryLoad() {
-        setLoadErr(false);
-        uplinkGet().then(async (up) => {
-            const mode = up?.uplink ?? "none";
-            setUplink(mode);
-            if (mode !== "rainmaker") { setDevices(null); return; }
-            try {
-                const res = await deviceRainmakerList();
-                setDevices(res?.devices || []);
-            } catch (_) { setLoadErr(true); }
-        }, () => setLoadErr(true));
-    }
-
-    if (uplink === null) {
-        return loadErr ? (
-            <div class="tab-hint" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--danger)">
-                <span>Couldn't load RainMaker status.</span>
-                <button type="button" class="small" onClick={retryLoad}>Retry</button>
-            </div>
-        ) : <p class="tab-hint">Loading RainMaker status…</p>;
-    }
-
-    // Uplink isn't RainMaker — nothing to toggle. A one-line hint (rather
-    // than rendering nothing) so a user who doesn't know this feature
-    // exists has somewhere to go; it costs one muted line on a tab that
-    // already shows similar hints for its other read-only sections.
-    if (uplink !== "rainmaker") {
-        return (
-            <p class="tab-hint">
-                RainMaker bridging is off. Enable it under{" "}
-                <a href="javascript:void(0)"
-                   onClick={(e) => { e.preventDefault(); navigate("settings"); }}>
-                    Settings → Uplink
-                </a>{" "}to expose this device.
-            </p>
-        );
-    }
-
-    if (devices === null) {
-        return loadErr ? (
-            <div class="tab-hint" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--danger)">
-                <span>Couldn't load RainMaker device list.</span>
-                <button type="button" class="small" onClick={retryLoad}>Retry</button>
-            </div>
-        ) : <p class="tab-hint">Loading RainMaker device list…</p>;
-    }
-
-    const entry = devices.find(x => normIeee(x.ieee) === normIeee(ieee));
-    const exposed = localExposed !== null ? localExposed : !!entry;
-
-    async function onToggle(e) {
-        const next = e.currentTarget.checked;
-        setLocalExposed(next);      // flip UI immediately
-        setBusy(true);
-        let res;
-        const ok = await withToast(
-            async () => { res = next ? await deviceRainmakerAdd(ieee) : await deviceRainmakerRemove(ieee); },
-            next ? "Exposed to RainMaker" : "Removed from RainMaker",
-            next ? "Expose to RainMaker failed" : "Remove from RainMaker failed");
-        // Use the add/remove response's own list rather than re-fetching —
-        // fewer round-trips and no race with a stale re-fetch.
-        if (ok === SUCCESS) setDevices(res?.devices || []);
-        setLocalExposed(null);      // hand back to derived state either way
-                                     // (success: reflects the fresh list;
-                                     // failure: reverts to the pre-click value)
-        setBusy(false);
-    }
-
-    return (
-        <div class="opt-rainmaker" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">
-            <h4 style="margin-bottom:8px;font-size:var(--text-sm)">RainMaker</h4>
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap">
-                <label class="toggle">
-                    <input type="checkbox" aria-labelledby="rainmaker-exposed" checked={exposed} disabled={busy} onChange={onToggle} />
-                    <span class="toggle-slider"></span>
-                </label>
-                <span id="rainmaker-exposed">{exposed ? "Exposed to RainMaker" : "Not exposed to RainMaker"}</span>
-                {exposed && entry?.type && <span class="ro-tag">{entry.type}</span>}
-            </div>
-            <p class="tab-hint">
-                Bridges this device into your RainMaker account as a virtual node
-                (up to 10 devices per hub). Sent via{" "}
-                <code class="mono">device.rainmaker.add</code> /{" "}
-                <code class="mono">device.rainmaker.remove</code>.
-            </p>
-        </div>
-    );
-}
-
 function OptionsTab({ d, ieee }) {
     // Reference table of exposes explicitly marked `category: "config"` by
     // the device definition (z2m convention). State-level attributes
@@ -1551,7 +1351,6 @@ function OptionsTab({ d, ieee }) {
             <NoMotionSinceControl d={d} ieee={ieee} />
             <TransitionControl d={d} ieee={ieee} />
             <ThrottleControl d={d} ieee={ieee} />
-            <RainMakerExposeControl ieee={ieee} />
             <p class="tab-hint">
                 Reference view of this device's configuration exposes
                 (read-only). To change a value, use the matching row on the

@@ -16,7 +16,7 @@
 
 import { useEffect, useState } from "preact/hooks";
 import { triggerOtaSelf, otaProgress } from "../stores/ota.js";
-import { status, hubKind, chipName } from "../stores/status.js";
+import { status, chipName } from "../stores/status.js";
 import { showToast, withToast } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { fmtBytes } from "../utils.js";
@@ -164,7 +164,7 @@ function UrlForm({ label, placeholder, busy, onFlash }) {
 }
 
 export function OtaPage() {
-    if (!hubKind(status.value)) return <div class="page" />;   // until the first status lands
+    if (status.value?.uptime == null) return <div class="page" />;   // until the first status lands
     return <HubOta />;
 }
 

@@ -105,11 +105,13 @@ test("a cleared endpoint adds, refreshes and binds nothing", { skip, timeout: 60
     await click(BUTTON("Bind"));
     await said("Enter a cluster id in hex");
     await type(LABELLED("Cluster"), "0x0006");
-    await ev(`(() => { const s = document.querySelector(".tab-panel select"); s.value = s.options[1].value; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    await sleep(100);
-    await type(LABELLED("Target EP"), "");
-    await click(BUTTON("Bind"));
     assert.deepEqual(await sent(), []);
+    // The hub binds to itself only: no target goes out, and Unbind is the same command with `unbind`.
+    await click(BUTTON("Bind"));
+    await click(BUTTON("Unbind from the hub"));
+    assert.deepEqual((await sent()).map(([, a]) => a),
+                     [false, true].map((unbind) => ({ ieee: PLUG, unbind, src_ep: 1, cluster: 6 })));
+    assert.equal(await ev(`document.querySelectorAll(".tab-panel select, .tab-panel table").length`), 0);
 });
 
 test("unreadable text does not switch an option off; an empty box still does", { skip, timeout: 60000 }, async () => {

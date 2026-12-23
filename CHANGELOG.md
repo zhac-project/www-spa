@@ -113,6 +113,13 @@ across the ZHAC platform.
 
 ### Changed
 
+- **Rules help: one rule per entry.** Every example is a rule of its own, and the help says the hub refuses text after
+  `ENDON` and words left over after an action's last argument (needs the matching hub firmware).
+- **Device page: the Bind tab keeps only what works:** bind the device's cluster to the hub, or unbind it from the hub. The
+  target picker and the bindings table are gone; the hub never used the chosen target and never listed a binding.
+- **Settings and the Options tab no longer show controls the hub does not have:** the RainMaker hint and the channel /
+  network key form, which always failed (the factory reset button stays). Code for the hubs that are no longer built went
+  with them.
 - **CI runs the tests** (review 2026-12-16 R20): `ci.yml` built the UI and ran none; it now runs `npm test` too
   (the browser tests use the runner's Chrome, and skip themselves without one).
 - **Phones and tablets: the main pages now fit a phone** (`src/styles.css`, `src/app.jsx`, `pages/DeviceDetail.jsx`). Needs nothing from the firmware. Desktop at 1024 px and up with a mouse is unchanged.
@@ -126,6 +133,10 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **The motion light recipe no longer leaves the light on after a hub restart.** It makes two rules with the device's own
+  off timer (`off_in`) instead of three with a rule timer, which a restart loses. It offers lights and plugs that have timers
+  (mains-powered), and whole minutes from 1 to 120. Rules saved earlier stay as they are: delete them and save the recipe
+  again to get the new ones.
 - **Rule and script editors no longer lose your text by accident.** Closing one with unsaved changes (Escape, a click outside,
   Cancel) asks first. A text selection that ends outside a dialog no longer closes it.
 - **Device page: an empty number box no longer sends 0 to the device.** **Set**, **Send**, adding to a group and **Bind** now

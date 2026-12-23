@@ -151,7 +151,7 @@ export async function reinterviewDevice(ieee) {
 // device's (model_id, manufacturer_name) are already cached — e.g. when
 // a definition gained new reports[] / config_steps[] and the user wants
 // an existing paired device to pick them up. Server-side handler in
-// mono-core: `cmd_device_configure` in main/ws_bridge.cpp.
+// zhac-wired-core: `cmd_device_configure` in main/ws_bridge.cpp.
 export async function configureDevice(ieee) {
     return call("device.configure", { ieee });
 }
@@ -169,7 +169,7 @@ export async function bindDevice(args) {
 }
 
 // Native ZCL group membership (dedicated device.groups.* API). Each add/remove
-// sends the ZCL Groups command to the device AND updates the S3-side membership
+// sends the ZCL Groups command to the device AND updates the hub-side membership
 // mirror; all three return the updated tracked list `{groups:[...]}`. Lets a
 // light obey a hardware zone-remote (e.g. MiBoxer FUT089Z groups 101-108).
 export async function deviceGroupsList(ieee)           { return call("device.groups.list",   { ieee }); }

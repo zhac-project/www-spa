@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RECIPES, buildRules, choiceValue, describe, deviceFits, fieldKeys, freeTimerIndex, humanize, missingField,
+import { RECIPES, buildRules, choiceValue, describe, deviceFits, fieldKeys, humanize, missingField,
          referencedRefs, unknownRefs } from "../src/recipes.js";
 import { RULE_TEMPLATES } from "../src/templates.js";
 
@@ -12,7 +12,7 @@ const byId = id => RECIPES.find(r => r.id === id);
 test("every recipe builds well-formed rules", () => {
     const values = { sensor: S, light: L, button: S, door: S, valve: L, minutes: 5, time: "22:30" };
     for (const r of RECIPES) {
-        const rules = buildRules(r, values, { name: "Test", timer: 3 });
+        const rules = buildRules(r, values, { name: "Test" });
         assert.ok(rules.length >= 1, r.id);
         for (const x of rules) {
             assert.match(x.dsl, /^ON .+ DO .+ ENDON$/, `${r.id}: ${x.dsl}`);
@@ -24,21 +24,27 @@ test("every recipe builds well-formed rules", () => {
     }
 });
 
-test("motion light: on with motion, off N minutes after it stops", () => {
-    // Rules fire on a change, so each rule reacts to one edge of occupancy:
-    // motion starts → light on and the off-timer cancelled (timer 4 0);
-    // motion stops → the off-timer starts; the timer ends → light off.
-    const rules = buildRules(byId("motion_light"), { sensor: S, light: L, minutes: "2" }, { name: "Hall", timer: 4 });
-    assert.equal(rules.length, 3);
-    const [on, stop, off] = rules;
-    assert.equal(on.dsl, `ON ${S}#occupancy=1 DO zigbee.set ${L} state 1 ; timer 4 0 ENDON`);
-    assert.equal(stop.dsl, `ON ${S}#occupancy=0 DO timer 4 120000 ENDON`);
-    assert.equal(off.dsl, `ON Rules#Timer=4 DO zigbee.set ${L} state 0 ENDON`);
-    assert.equal(on.name, "Hall");
-    assert.equal(stop.name, "Hall (motion stopped)");
-    assert.equal(off.name, "Hall (off timer)");
+test("motion light: on with motion, the device's off timer after it stops", () => {
+    // Rules fire on a change, so each rule reacts to one edge of occupancy: motion starts → light on and the waiting
+    // off cancelled (off_in 0); motion stops → off_in N minutes. The hub keeps off_in over a restart; a rule timer is lost.
+    const rules = buildRules(byId("motion_light"), { sensor: S, light: L, minutes: "2" }, { name: "Hall" });
+    assert.deepEqual(rules, [
+        { name: "Hall", dsl: `ON ${S}#occupancy=1 DO zigbee.set ${L} state 1 ; zigbee.set ${L} off_in 0 ENDON` },
+        { name: "Hall (motion stopped)", dsl: `ON ${S}#occupancy=0 DO zigbee.set ${L} off_in 2 ENDON` },
+    ]);
     assert.match(describe(byId("motion_light"), { sensor: S, light: L, minutes: "2" }), /2 minutes after .*stops/);
-    assert.equal(freeTimerIndex(rules.map(r => r.dsl)), 1, "all three rules claim timer 4 only");
+    for (const minutes of [0, 2.5, 121, ""])   // off_in takes whole minutes; the field says 1 to 120
+        assert.equal(missingField(byId("motion_light"), { sensor: S, light: L, minutes }),
+                     "Off after no motion for (minutes)", String(minutes));
+});
+
+test("the motion light offers only devices the hub can time", () => {
+    const light = byId("motion_light").fields[1];
+    const lamp = { exposes: [{ name: "state", access: 3 }] };
+    assert.deepEqual(fieldKeys(light, { ...lamp, timers: ["state"] }), ["state"]);
+    assert.deepEqual(fieldKeys(light, lamp), [], "a battery or fan device has no `timers`");
+    assert.deepEqual(fieldKeys(light, { ...lamp, timers: ["state_l1"] }), []);
+    assert.deepEqual(fieldKeys(byId("motion_follow").fields[1], lamp), ["state"], "no timer, no need");
 });
 
 test("scheduled off turns a time into a cron", () => {
@@ -50,7 +56,7 @@ test("scheduled off turns a time into a cron", () => {
 });
 
 test("deviceFits reads exposes and the SET bit", () => {
-    const lamp = { exposes: [{ name: "state", access: 3 }] };
+    const lamp = { exposes: [{ name: "state", access: 3 }], timers: ["state"] };
     const sensor = { exposes: [{ name: "occupancy", access: 1 }, { name: "state", access: 1 }] };
     const light = byId("motion_light").fields[1], motion = byId("motion_light").fields[0];
     assert.equal(deviceFits(light, lamp), true);
@@ -80,17 +86,11 @@ test("a sensor field offers each channel of its key; the rule watches the one pi
                  /^When boiler room \(water_leak_alarm_2\) reports water, switch main valve off/);
     assert.deepEqual(unknownRefs(r.dsl, [{ ieee: S, name: "boiler room" }, { ieee: L, name: "main valve" }]), []);
     for (const id of ["motion_light", "motion_follow"]) {
-        const rules = buildRules(byId(id), { sensor: `${S}#occupancy_left`, light: L, minutes: 1 }, { name: "M", timer: 2 });
+        const rules = buildRules(byId(id), { sensor: `${S}#occupancy_left`, light: L, minutes: 1 }, { name: "M" });
         assert.ok(rules.some(x => x.dsl.startsWith(`ON ${S}#occupancy_left`)) && !rules.some(x => x.dsl.includes("#occupancy_left#")), id);
     }
     const [d] = buildRules(byId("door_light"), { door: `${S}#contact_l1`, light: L }, { name: "D" });
     assert.equal(d.dsl, `ON ${S}#contact_l1=0 DO zigbee.set ${L} state 1 ENDON`);
-});
-
-test("freeTimerIndex skips indexes rules already use", () => {
-    assert.equal(freeTimerIndex([]), 1);
-    assert.equal(freeTimerIndex(["ON a#b DO timer 1 5000 ENDON", "ON Rules#Timer=2 DO log x ENDON"]), 3);
-    assert.equal(freeTimerIndex([1, 2, 3, 4, 5, 6, 7, 8].map(i => `ON x#y DO timer ${i} 1 ENDON`)), 0);
 });
 
 test("referencedRefs / unknownRefs / humanize", () => {

@@ -35,19 +35,9 @@ export async function lendBrowserClock() {
     }
 }
 
-// Which firmware is serving this page — the same bundle runs on all of them.
-// Only the dual-chip S3 sends a `p4` object; the wired build says "wired";
-// anything else is the single-chip S3. null until the first status.get lands.
-export function hubKind(s = status.value) {
-    if (!s || s.uptime == null) return null;
-    if (s.sku === "wired") return "wired";
-    return s.p4 ? "dual" : "single";
-}
-
-// "esp32p4" -> "ESP32-P4". The single-chip S3 build does not report a target.
+// "esp32p4" -> "ESP32-P4".
 export function chipName(s = status.value) {
-    const t = (s && s.target) || "esp32s3";
-    return t.toUpperCase().replace(/^ESP32/, "ESP32-");
+    return String(s?.target || "hub").toUpperCase().replace(/^ESP32/, "ESP32-");
 }
 
 on("status.tick", (s) => {

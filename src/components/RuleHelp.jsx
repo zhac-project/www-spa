@@ -26,7 +26,7 @@ export function RuleHelp() {
             <pre class="dsl-snippet">{`ON <device>#<attr>[<op><value>] DO ... ENDON`}</pre>
             <p class="field-hint">Operators: <code>=</code> <code>!=</code> <code>&lt;</code> <code>&gt;</code> <code>&lt;=</code> <code>&gt;=</code>; omit for "any change".
                 A comparison fires when it becomes true, not again while it stays true; a repeated
-                report of the same value (a sensor's heartbeat, a reboot) fires nothing.
+                report of the same value (a sensor's heartbeat, a reboot) fires nothing.{" "}
                 <code>action</code>, <code>click</code>, <code>event</code> and <code>scene</code> fire on every report.</p>
             <Examples rules={[
                 `ON kitchen switch#action="single" DO zigbee.set kitchen_light state 1 ENDON`,
@@ -46,7 +46,7 @@ export function RuleHelp() {
                 `ON Mqtt#home/alarm DO log alarm message ENDON`,
                 `ON Offline#kitchen_plug DO publish home/alert plug_offline ENDON`,
             ]} />
-            <p class="field-hint">Cron fields are sec, min, hour, day of month, month, weekday. Timer index 1–8.
+            <p class="field-hint">Cron fields are sec, min, hour, day of month, month, weekday. Timer index 1–8.{" "}
                 <code>Offline</code> fires when a device is silent for 1 h and does not answer a ping (battery: 48 h).</p>
 
             <h4>Actions</h4>
@@ -65,7 +65,7 @@ strip.off <pin>                        // every LED of a strip pin off
 sound.play <name> [0-100] [loop]       // a built-in sound (Settings › Sound); capped at 70
 sound.stop [<name>]                    // stop; with a name, only that sound`}</pre>
             <p class="field-hint">A rule <code>timer</code> is lost when the hub restarts. To switch a mains plug,
-                relay or light off after a while, use its own timer, which the hub keeps:
+                relay or light off after a while, use its own timer, which the hub keeps:{" "}
                 <code>zigbee.set Lamp off_in 5</code> (minutes, 1–1440; 0 cancels).</p>
             <p class="field-hint"><code>&lt;pin&gt;</code> is the name from Settings › I/O or the GPIO number.
             Inputs and ADC pins are triggers on the Hub I/O device:

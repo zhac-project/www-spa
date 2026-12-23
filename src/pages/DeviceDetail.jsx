@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Per-device page, four tabs mirroring the legacy UI: Info · States · Bind · Options.
-// TODO: Bind tab currently lists bindings from d.bindings and wires to
-// `device.bind` + `device.bind (unbind:true)`. Options tab is a
-// placeholder for device-specific UI driven by `exposes`.
+// Per-device page: Info, States, Timers, Commands, Bind, Groups and Options tabs.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ui, navigate, showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { getDevice, renameDevice, reinterviewDevice, configureDevice,
@@ -215,7 +212,7 @@ export function DeviceDetailPage() {
                     {cur === "states"   && <StatesTab   d={d} ieee={ieee} />}
                     {cur === "timers"   && <TimersTab   d={d} ieee={ieee} />}
                     {cur === "commands" && <CommandsTab d={d} ieee={ieee} />}
-                    {cur === "bind"     && <BindTab     d={d} ieee={ieee} />}
+                    {cur === "bind"     && <BindTab     ieee={ieee} />}
                     {cur === "groups"   && <GroupsTab   d={d} ieee={ieee} />}
                     {cur === "options"  && <OptionsTab  d={d} ieee={ieee} />}
 
@@ -1051,36 +1048,6 @@ function CommandRow({ ieee, expose }) {
     );
 }
 
-function BindTab({ d, ieee }) {
-    const bindings = d.bindings || [];
-    async function unbind(b) {
-        try { await bindDevice({ ieee, unbind: true, src_ep: b.ep, cluster: b.cluster }); showToast("Unbind requested", "ok"); }
-        catch (e) { showToast("Unbind failed: " + e.message, "err"); }
-    }
-    return (
-        <div class="tab-panel">
-            {bindings.length === 0 ? (
-                <p class="empty-text">No bindings installed.</p>
-            ) : (
-                <table class="data-table">
-                    <thead><tr><th>Cluster</th><th>EP</th><th>Dst</th><th></th></tr></thead>
-                    <tbody>
-                        {bindings.map((b, i) => (
-                            <tr key={i}>
-                                <td>{hex16(b.cluster)}</td>
-                                <td>{b.ep}</td>
-                                <td><code class="mono">{b.dst || "—"}</code></td>
-                                <td><button class="danger small" onClick={() => unbind(b)}>Unbind</button></td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            )}
-            <BindForm ieee={ieee} />
-        </div>
-    );
-}
-
 // Device Groups tab — native ZCL Groups membership. Add/remove this device to a
 // Zigbee group id so it obeys commands sent to that group, including a hardware
 // zone-remote's groupcasts (MiBoxer FUT089Z: zones 1-8 = groups 101-108). This
@@ -1154,46 +1121,29 @@ function GroupsTab({ ieee }) {
     );
 }
 
-function BindForm({ ieee }) {
+// The hub binds a device's cluster to itself only (device.bind takes no target).
+function BindTab({ ieee }) {
     const [ep, setEp] = useState(1);
     const [cluster, setCluster] = useState("0x0006");
-    // Target: "" = coordinator (reporting default — firmware substitutes its
-    // own IEEE + ep 1); anything else = direct device→device binding (e.g. a
-    // remote driving a bulb without a rule), sent as dst_ieee + dst_ep.
-    const [target, setTarget] = useState("");
-    const [dstEp, setDstEp] = useState(1);
-    const others = (devicesStore.value || []).filter(dv => dv.ieee !== ieee);
-    async function submit() {
-        const src = endpoint(ep), dst = endpoint(dstEp);
-        if (src === null || (target && dst === null)) { showToast(BAD_ENDPOINT, "err"); return; }
+    async function submit(unbind) {
+        const src = endpoint(ep);
+        if (src === null) { showToast(BAD_ENDPOINT, "err"); return; }
         if (!/^\s*(0x)?[0-9a-f]{1,4}\s*$/i.test(cluster)) { showToast("Enter a cluster id in hex, such as 0x0006", "err"); return; }
-        try {
-            const args = { ieee, unbind: false, src_ep: src, cluster: parseInt(cluster, 16) };
-            if (target) { args.dst_ieee = target; args.dst_ep = dst; }
-            await bindDevice(args);
-            showToast("Bind requested", "ok");
-        } catch (e) { showToast("Bind failed: " + e.message, "err"); }
+        const what = unbind ? "Unbind" : "Bind";
+        await withToast(() => bindDevice({ ieee, unbind, src_ep: src, cluster: parseInt(cluster, 16) }),
+                        `${what} requested`, `${what} failed`);
     }
     return (
-        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
-            <h4 style="margin-bottom:8px;font-size:var(--text-sm)">Add binding</h4>
+        <div class="tab-panel">
+            <p class="field-hint" style="margin-bottom:12px">
+                Binding tells the device to send this cluster's reports and commands to the hub.
+            </p>
             <label style="margin-right:10px">EP <input type="number" value={ep} min="1" max="240"
                    style="width:60px" onInput={(e) => setEp(e.currentTarget.value)} /></label>
             <label style="margin-right:10px">Cluster <input value={cluster}
                    style="width:80px" onInput={(e) => setCluster(e.currentTarget.value)} /></label>
-            <label style="margin-right:10px">Target{" "}
-                <select value={target} onChange={(e) => setTarget(e.currentTarget.value)}>
-                    <option value="">Coordinator (reporting)</option>
-                    {others.map(dv => (
-                        <option key={dv.ieee} value={dv.ieee}>{dv.name || dv.ieee}</option>
-                    ))}
-                </select></label>
-            {target && (
-                <label style="margin-right:10px">Target EP <input type="number" value={dstEp}
-                       min="1" max="240" style="width:60px"
-                       onInput={(e) => setDstEp(e.currentTarget.value)} /></label>
-            )}
-            <button class="primary small" onClick={submit}>Bind</button>
+            <button class="primary small" onClick={() => submit(false)}>Bind</button>
+            <button class="small" style="margin-left:6px" onClick={() => submit(true)}>Unbind from the hub</button>
         </div>
     );
 }

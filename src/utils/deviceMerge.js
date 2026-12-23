@@ -41,6 +41,13 @@ export function mergeAttrBulk(list, entries) {
     });
 }
 
+// A device (a list row or a detail) without one of its values: the hub dropped it (the attr.removed push).
+export function withoutAttr(d, key) {
+    if (!d?.attrs || !Object.hasOwn(d.attrs, key)) return d;
+    const { [key]: _, ...attrs } = d.attrs;
+    return { ...d, attrs };
+}
+
 // A fresh device.list has rows with no `attrs` (the hub sends them only with device.get and the attr.bulk push): keep what the old
 // rows had been told, IEEE case-insensitive, so a refresh (the Refresh button, a reconnect, the Add a device panel's poll) does
 // not take the values away. Attrs the list itself carries win.

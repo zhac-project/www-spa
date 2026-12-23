@@ -541,6 +541,7 @@ const COMMANDS = {
     "net.map.passive": () => mapOf(true),
     "device.list": () => DEVICES.map(row),
     "device.get": (a) => { const d = find(a.ieee); if (!d) throw new Error("device not found"); return detail(d); },
+    "device.reinterview": (a) => { if (!find(a.ieee)) throw new Error("unknown or sleepy"); return {}; },
     "device.rename": (a) => { const d = find(a.ieee); if (d) d.name = a.name; return {}; },
     // The hub's options door (device_options.cpp), `transition` only: seconds 0..6553.4 (kept to a tenth) or null = none; the rest is refused.
     "device.options.set": (a) => {

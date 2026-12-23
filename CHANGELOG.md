@@ -121,6 +121,10 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **A value the hub dropped leaves the page at once.** Re-interview makes the hub forget the values a device's definition
+  gave up, and a renamed Hub I/O pin or a deleted safety profile leaves its device too; the page kept showing its own copy,
+  on the device page and on the tile, until the browser was reloaded. The hub now names each value it drops
+  (`attr.removed`), and every open page takes it away. `npm run demo` answers the Re-interview button.
 - **A sign-in the hub no longer accepts no longer keeps the page asking, and the browser's IP locked out.** When the hub refused the
   saved token on the WebSocket (the password was changed, the token was replaced from another browser), the page never noticed:
   it sent the same token again every few seconds, the hub counted each as a failed sign-in, and the sign-in card's own password

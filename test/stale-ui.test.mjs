@@ -59,7 +59,8 @@ test("a new script with the name of an existing one asks before it replaces it",
     await sleep(300);
     assert.deepEqual(await ev(`window.__hook.asked`), [`Replace the script "${name}"?`]);
     assert.ok(await ev(`!!document.querySelector(".modal textarea")`), "a refused question keeps the editor open");
-    await ev(`${button("Cancel")}.click()`);
+    await ev(`(window.__hook.answer = true, ${button("Cancel")}.click(), window.__hook.answer = false)`);   // discard the edit
+    await until(`!document.querySelector(".modal textarea")`, "the editor to close");
     assert.equal(await stored(), before);
     await ev(`(window.__hook.answer = true, ${button("+ New Script")}.click())`);
     await until(`document.querySelector(".modal textarea")`, "the new script");
@@ -254,7 +255,9 @@ test("a script list that never loaded is read before a new script is saved", { s
     await save();
     assert.ok(await ev(`!!document.querySelector(".modal textarea")`), "not saved while the list cannot be read");
     assert.ok(await ev(`document.body.textContent.includes("Not saved")`));
-    await ev(`(window.__hook.refuse = "", ${button("Cancel")}.click())`);
+    await ev(`(window.__hook.refuse = "", window.__hook.answer = true, ${button("Cancel")}.click(), window.__hook.answer = false)`);
+    await until(`!document.querySelector(".modal textarea")`, "the editor to close");
+    await ev(`window.__hook.asked.length = 0`);
     await save();
     assert.deepEqual(await ev(`window.__hook.asked`), [`Replace the script "heating_schedule"?`]);
 });

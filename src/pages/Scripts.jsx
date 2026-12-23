@@ -17,7 +17,7 @@ import { ScriptHelp } from "../components/ScriptHelp.jsx";
 const NAME_RE = /^[a-z][a-z0-9_-]{0,23}$/;
 
 export function ScriptsPage() {
-    const [editing, setEditing] = useState(null); // { name, src, isNew }
+    const [editing, setEditing] = useState(null); // { name, src, isNew, was }
     const [loading, setLoading] = useState(false);
     const [tab, setTab] = useState("src");         // "src" | "help"
     const [applying, setApplying] = useState(false);
@@ -42,14 +42,20 @@ export function ScriptsPage() {
         try {
             const rsp = await readScript(name);
             const src = (rsp && typeof rsp.src === "string") ? rsp.src : "";
-            setEditing({ name, src, isNew: false });
+            setEditing({ name, src, isNew: false, was: { name, src } });
         } catch (e) { showToast("Load failed: " + e.message, "err"); }
         finally { setLoading(false); }
     }
 
     function openNew() {
         setTab("src");
-        setEditing({ name: "", src: "", isNew: true });
+        setEditing({ name: "", src: "", isNew: true, was: { name: "", src: "" } });
+    }
+
+    // Escape, the backdrop and Cancel; `was` is what the dialog opened with, or the template chosen since.
+    function dismiss() {
+        const changed = editing.name !== editing.was.name || editing.src !== editing.was.src;
+        if (!changed || confirm("Discard your changes?")) setEditing(null);
     }
 
     async function save() {
@@ -127,9 +133,9 @@ export function ScriptsPage() {
 
             <Modal open={!!editing}
                    title={editing?.isNew ? "New Script" : `Edit — ${editing?.name || ""}`}
-                   onClose={() => setEditing(null)}
+                   onClose={dismiss}
                    footer={<>
-                       <button onClick={() => setEditing(null)}>Cancel</button>
+                       <button onClick={dismiss}>Cancel</button>
                        <button class="primary" onClick={save}>Save</button>
                    </>}>
                 {editing && (
@@ -140,7 +146,7 @@ export function ScriptsPage() {
                                 <select class="field-input" value=""
                                         onChange={(e) => {
                                             const t = SCRIPT_TEMPLATES[Number(e.currentTarget.value)];
-                                            if (t) setEditing({ ...editing, name: t.name, src: t.src });
+                                            if (t) setEditing({ ...editing, name: t.name, src: t.src, was: { name: t.name, src: t.src } });
                                         }}>
                                     <option value="">— blank script —</option>
                                     {SCRIPT_TEMPLATES.map((t, i) => <option key={i} value={i}>{t.title}</option>)}

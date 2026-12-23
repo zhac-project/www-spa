@@ -8,6 +8,9 @@ across the ZHAC platform.
 
 ## [Unreleased]
 
+- **Rule and script editors no longer lose your text by accident.** Closing one with unsaved changes (Escape, a click outside,
+  Cancel) asks first. A text selection that ends outside a dialog no longer closes it.
+
 ### Added
 
 - **Device page: a weekly schedule for the Moes BHT-002 thermostat.** Its `program` (Monday to Friday, Saturday and Sunday,

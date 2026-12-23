@@ -3,7 +3,7 @@
 // Rules list + recipe builder + DSL editor. Save failures (e.g. parse errors)
 // surface as toasts.
 import { RULE_TEMPLATES } from "../templates.js";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { status, bootstrapStatus, lendBrowserClock } from "../stores/status.js";
 import { rules, bootstrapRules, createRule, updateRule, enableRule,
          deleteRule as delRuleCall, runRule, ruleStatus, refreshRuleStatus } from "../stores/rules.js";
@@ -60,7 +60,7 @@ function RecipeField({ field, value, onChange }) {
 }
 
 // The Recipe tab of the New Rule modal.
-function RecipeBuilder({ name, setName, onSaved, onEditAsDsl }) {
+function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
     const [recipeId, setRecipeId] = useState("");
     const [values, setValues] = useState({});
     const [loading, setLoading] = useState(true);
@@ -76,6 +76,10 @@ function RecipeBuilder({ name, setName, onSaved, onEditAsDsl }) {
         setValues(v);
         if (r && !name) setName(r.title);
     }
+
+    // What was picked or typed beyond the recipe's defaults; gone with the tab, so the flag goes too.
+    dirtyRef.current = !!recipe && recipe.fields.some(f => String(values[f.key] ?? "") !== String(f.def ?? ""));
+    useEffect(() => () => { dirtyRef.current = false; }, []);
 
     const missing = recipe ? missingField(recipe, values) : "";
     const timer = freeTimerIndex(rules.value.map(r => r.dsl || r.src || ""));
@@ -142,6 +146,7 @@ function RecipeBuilder({ name, setName, onSaved, onEditAsDsl }) {
 export function RulesPage() {
     const [editing, setEditing] = useState(null); // null | {}: new | existing rule
     const [tab, setTab] = useState("dsl");         // "recipe" | "dsl" | "help"
+    const recipeDirty = useRef(false);
 
     // Fresh status on open: clock_set flips once the hub syncs its time, and
     // not every firmware pushes status ticks. Devices: for names and the
@@ -168,7 +173,7 @@ export function RulesPage() {
 
     function openNew() {
         setTab("recipe");
-        setEditing({ name: "", dsl: "" });
+        setEditing({ name: "", dsl: "", was: { name: "", dsl: "" } });
     }
     function openEdit(r) {
         // Server returns the source as `src`; normalise to `dsl` for the
@@ -177,9 +182,15 @@ export function RulesPage() {
         // list view showed the script body.
         const dsl = r.dsl || r.src || "";
         setTab("dsl");
-        setEditing({ ...r, dsl });
+        setEditing({ ...r, dsl, was: { name: r.name || "", dsl } });
     }
     function close() { setEditing(null); }
+    // Escape, the backdrop and Cancel; `was` is what the dialog opened with, or the template chosen since.
+    function dismiss() {
+        const changed = recipeDirty.current ||
+            (editing.name || "") !== editing.was.name || (editing.dsl || "") !== editing.was.dsl;
+        if (!changed || confirm("Discard your changes?")) close();
+    }
 
     async function toggle(r) {
         await withToast(() => enableRule(r.id, !r.enabled),
@@ -274,9 +285,9 @@ export function RulesPage() {
 
             <Modal open={!!editing}
                    title={editing && editing.id != null ? `Edit Rule #${editing.id}` : "New Rule"}
-                   onClose={close}
-                   footer={tab === "recipe" ? <button onClick={close}>Cancel</button> : <>
-                       <button onClick={close}>Cancel</button>
+                   onClose={dismiss}
+                   footer={tab === "recipe" ? <button onClick={dismiss}>Cancel</button> : <>
+                       <button onClick={dismiss}>Cancel</button>
                        <button class="primary" onClick={save}>Save</button>
                    </>}>
                 {editing && (
@@ -298,7 +309,9 @@ export function RulesPage() {
 
                         {tab === "recipe" && isNew ? (
                             <RecipeBuilder name={editing.name || ""}
-                                           setName={n => setEditing({ ...editing, name: n })}
+                                           // The recipe's own title, filled into an empty name: not a change.
+                                           setName={n => setEditing({ ...editing, name: n, was: { ...editing.was, name: n } })}
+                                           dirtyRef={recipeDirty}
                                            onSaved={close}
                                            onEditAsDsl={built => { setEditing({ ...editing, name: built[0].name, dsl: built[0].dsl }); setTab("dsl"); }} />
                         ) : tab === "dsl" ? (
@@ -309,7 +322,7 @@ export function RulesPage() {
                                         <select id="rule-template" class="field-input" value=""
                                                 onChange={(e) => {
                                                     const t = RULE_TEMPLATES[Number(e.currentTarget.value)];
-                                                    if (t) setEditing({ ...editing, name: t.name, dsl: t.dsl });
+                                                    if (t) setEditing({ ...editing, name: t.name, dsl: t.dsl, was: { name: t.name, dsl: t.dsl } });
                                                 }}>
                                             <option value="">— blank rule —</option>
                                             {RULE_TEMPLATES.map((t, i) => <option key={i} value={i}>{t.name}</option>)}

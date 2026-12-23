@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Generic modal. Caller drives open/close via `open` prop; `onClose` fires
-// on backdrop click or Escape.
+// on a click on the backdrop (press and release) or Escape.
 //
 // Accessibility (WCAG 2.1 + ARIA APG dialog pattern):
 //   - role="dialog" + aria-modal="true" + aria-labelledby → title <h3>.
@@ -27,6 +27,7 @@ export function Modal({ open, title, children, onClose, footer }) {
     const boxRef = useRef(null);
     const triggerRef = useRef(null);
     const titleIdRef = useRef(null);
+    const pressedBackdrop = useRef(false);
     if (titleIdRef.current == null) titleIdRef.current = `modal-title-${++modalSeq}`;
 
     // The focus/trap effect must run ONLY when `open` flips — not whenever the
@@ -95,7 +96,9 @@ export function Modal({ open, title, children, onClose, footer }) {
 
     return (
         <div class="modal"
-             onClick={(e) => { if (e.target.classList.contains("modal")) onClose?.(); }}>
+             // A drag that starts in the box and ends outside it is a click on the backdrop too: the press decides.
+             onPointerDown={(e) => { pressedBackdrop.current = e.target === e.currentTarget; }}
+             onClick={(e) => { if (e.target === e.currentTarget && pressedBackdrop.current) onClose?.(); }}>
             <div class="modal-box"
                  ref={boxRef}
                  role="dialog"

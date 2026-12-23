@@ -95,8 +95,11 @@ export function DeviceDetailPage() {
                 if (other) setRenameVal(d?.name || "");
             })
             .catch(e => {
+                if (cancelled) return;
+                // A failed refresh keeps the page and what is being typed on it, unless the hub no longer knows the device.
+                if (other || e.message === "device not found") setError(e.message);
                 // A second drop is no answer: the next reconnect asks again.
-                if (!cancelled && (other || (e.message !== "websocket closed" && e.message !== "not connected"))) setError(e.message);
+                else if (e.message !== "websocket closed" && e.message !== "not connected") showToast("Could not refresh this device: " + e.message, "err");
             });
         return () => { cancelled = true; };
     }, [ieee, again]);

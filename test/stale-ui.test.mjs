@@ -200,6 +200,20 @@ test("a push before the fresh answer keeps the other values, and a device that i
     await until(`document.querySelector(".error-text")?.textContent === "Failed to load: device not found"`, "the error", 2000);
 });
 
+test("a refresh that fails after a reconnect keeps the page, and what is being typed on it", { skip }, async () => {
+    await navigate(`/device/${PLUG}`);
+    await until(`document.querySelector(".editable-label button") && window.__hook.sent.includes("rule.list")`, "the name and the list");
+    await ev(`document.querySelector(".editable-label button").click()`);
+    await until(`document.querySelector(".editable-label input")`, "the name field");
+    await type(`document.querySelector(".editable-label input")`, "Half a na");
+    await ev(`(window.__hook.hold = "device.get")`);
+    await reconnect();
+    await until(`window.__hook.held.length === 1`, "the page to ask again");
+    await ev(`window.__hook.deliver({ id: window.__hook.held[0], ok: false, err: "busy" })`);
+    await until(`document.body.textContent.includes("Could not refresh this device: busy")`, "the message", 2000);
+    assert.equal(await ev(`document.querySelector(".editable-label input")?.value`), "Half a na");
+});
+
 test("Enter in a name field that was not typed in does not undo a rename made meanwhile", { skip }, async () => {
     await navigate(`/device/${PLUG}`);
     await until(`document.querySelector(".editable-label button") && window.__hook.sent.includes("rule.list")`, "the name and the list");

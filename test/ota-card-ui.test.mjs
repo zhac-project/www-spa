@@ -63,7 +63,7 @@ test("a hub that cannot answer shows a line of text, not a spinner for good", { 
 
 test("an update the worker refuses after the hub said ok shows why, without the page having seen a session", { skip, timeout: 40000 }, async () => {
     await open(LAMP);
-    await until(`${CARD}.querySelector("table")`, "the card's answer");
+    await until(`${CARD}?.querySelector("table")`, "the card's answer");
     await press("Update to");
     await until(`window.__log.sent.length === 1`, "the start call");
     assert.deepEqual(await sent(), [{ cmd: "device.ota.start", args: { ieee: LAMP } }]);
@@ -81,7 +81,7 @@ test("a window that ends at 24:00 is saved as 24:00, not 00:00", { skip, timeout
         w.onopen = () => w.send(JSON.stringify({ id: 9001, cmd: "device.ota.policy.set", args: { ieee: ${JSON.stringify(LAMP)}, policy: "auto", start: "00:00", end: "24:00" } }));
     })`);
     await open(LAMP);   // read back from the hub
-    await until(`${CARD}.querySelector("table")`, "the card's answer");
+    await until(`${CARD}?.querySelector("table")`, "the card's answer");
     assert.deepEqual(await ev(`[...${CARD}.querySelectorAll("input[type=time]")].map((i) => i.value)`), ["00:00", "00:00"], "the clock shows 24:00 as 00:00");
     await press("Save");
     await until(`window.__log.sent.length === 1`, "the policy call");

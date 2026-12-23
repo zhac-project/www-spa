@@ -112,3 +112,51 @@ test("after a reconnect the hub's fresh values show, not the ones from before th
     await back();
     await until(`${tile}?.textContent.includes(${JSON.stringify(fresh)}) && !${tile}.textContent.includes("4321")`, "the fresh value on the tile", 4000);
 });
+
+// Safety: the editor must start from what the hub holds now, not from what the page loaded earlier.
+const card = (name) => `[...document.querySelectorAll(".safety-card")].find((c) => c.querySelector(".safety-name").textContent === ${JSON.stringify(name)})`;
+const editFlood = () => ev(`${button("Edit", card("Flood"))}.click()`);
+const sirenTime = `[...document.querySelectorAll(".safety-editor label")].find((l) => l.textContent.startsWith("Alarm time"))?.querySelector("input")`;
+// Another tab: the hub's config changed by `change` (JavaScript on `cfg`), with no push this page reloads on.
+const elsewhere = (change) => ev(`new Promise((done, fail) => {
+    const ws = new WebSocket(window.__hook.ws.url);
+    const ask = (id, cmd, args) => ws.send(JSON.stringify({ id, cmd, args }));
+    ws.addEventListener("open", () => ask(1, "alarm.get", {}));
+    ws.addEventListener("message", (e) => {
+        const m = JSON.parse(e.data);
+        if (m.id === 1) { const cfg = m.data.config; delete cfg.codes_count; ${change}; ask(2, "alarm.config.set", { config: cfg }); }
+        if (m.id === 2) { ws.close(); m.ok ? done(true) : fail(new Error(m.err)); }
+    });
+})`);
+async function safety() {
+    await navigate("/safety");
+    await until(`${card("Flood")} && !document.querySelector(".safety-add").disabled`, "the Safety page");
+    await sleep(500);   // the device exposes the editor waits for
+}
+
+test("the profile editor opens with the hub's current profile", { skip }, async () => {
+    await safety();
+    await elsewhere(`cfg.profiles.find((p) => p.name === "Flood").siren_time = 1234`);
+    await editFlood();
+    await until(sirenTime, "the editor");
+    assert.equal(await ev(`${sirenTime}.value`), "1234");
+});
+
+test("the profile editor does not open when the hub does not answer", { skip }, async () => {
+    await safety();
+    await ev(`(window.__hook.ws.send = (d) => { const m = JSON.parse(d); window.__hook.push; window.__hook.ws.__fns.forEach((fn) =>
+        fn.call(window.__hook.ws, new MessageEvent("message", { data: JSON.stringify({ id: m.id, ok: false, err: "busy" }) }))); }, true)`);
+    await editFlood();
+    await until(`document.querySelector(".error-text")?.textContent === "busy"`, "the refusal", 2000);
+    assert.ok(!(await ev(`!!document.querySelector(".safety-editor")`)));
+});
+
+test("a profile deleted elsewhere is said to be gone instead of being edited", { skip }, async () => {
+    await safety();
+    await elsewhere(`cfg.profiles = cfg.profiles.filter((p) => p.name !== "Flood")`);
+    // The demo hub pushes alarm.changed for a removed profile: the card may leave by itself first, so click in one step.
+    const clicked = await ev(`(() => { const b = ${card("Flood")} && ${button("Edit", card("Flood"))}; if (b) b.click(); return !!b; })()`);
+    if (clicked) await until(`document.body.textContent.includes("Flood was deleted")`, "the message", 2000);
+    await until(`!${card("Flood")}`, "the card to go");
+    assert.ok(!(await ev(`!!document.querySelector(".safety-editor")`)));
+});

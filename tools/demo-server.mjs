@@ -60,6 +60,7 @@ const DEVICES = [
     { ieee: "0x000B57FFFE8C4D21", nwk: 0x1C07, name: "living_room_lamp", vendor: "IKEA", model: "LED1836G9",
       manufacturer: "IKEA of Sweden", model_id: "TRADFRI bulb E27 WW 806lm", power_source: "Mains (single phase)", lqi: 208, battery: 0, seen: 12,
       exposes: [{ name: "state", type: "binary", access: 3 }, { name: "brightness", type: "numeric", access: 3, value_min: 0, value_max: 254 }],
+      timers: ["state"],
       attrs: { state: 1, brightness: 180 } },
     // A colour light: the States tab shows the light card (power, brightness, Colour/White, picker, kelvin).
     { ieee: "0xa4c13853daa18635", nwk: 0x4C3D, name: "living_room_strip", vendor: "Tuya", model: "TS0505B",
@@ -74,6 +75,7 @@ const DEVICES = [
           { name: "do_not_disturb", type: "binary", access: 2, category: "config" },
           { name: "color_power_on_behavior", type: "enum", access: 3, values: ["initial", "previous", "customized"], category: "config" },
       ],
+      timers: ["state"],
       transition: 2,   // the Options tab shows it filled in
       attrs: { state: 1, brightness: 183, color_temp: 333, color_x: 0.56, color_y: 0.39, color_mode: "xy",
                color_hex: "#ff8a3d", color_power_on_behavior: "previous", linkquality: 148 } },

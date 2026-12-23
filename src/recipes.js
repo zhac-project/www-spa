@@ -19,10 +19,13 @@ const ACCESS_SET = 2;
 // its `expose` and each channel of it, each its own choice (water_leak_alarm_1
 // and _2, occupancy_left: isChannelOf); a `writable` field takes `expose` only,
 // when the hub can set it (state_l1 is a gang, not the `state` a rule sets).
+// A `timer` field also needs the key in device.get's `timers`: the hub takes
+// off_in only for those.
 export function fieldKeys(field, device) {
     const ex = (device && device.exposes) || [];
     return ex.filter(x => x && (field.writable ? x.name === field.expose && (x.access & ACCESS_SET) !== 0
                                                : isChannelOf(x.name, field.expose)))
+             .filter(x => !field.timer || (device.timers || []).includes(x.name))
              .map(x => x.name);
 }
 
@@ -40,21 +43,21 @@ const dev = (key, label, expose, writable = false) => ({ key, label, kind: "devi
 export const RECIPES = [
     {
         // Rules fire on a change of value, so each rule takes one edge of
-        // `occupancy`: motion starts → light on, and the off-timer (if it was
-        // counting) is cancelled with `timer <n> 0`; motion stops → the timer
-        // starts; it runs out → light off. Sensors that never report "no
-        // motion" get one from the hub's no-motion interval (device options).
+        // `occupancy`: motion starts → light on, and a waiting off is cancelled
+        // with `off_in 0`; motion stops → `off_in <minutes>`. That is the
+        // device's timer, which the hub keeps over a restart (a rule's `timer`
+        // is lost). Sensors that never report "no motion" get one from the
+        // hub's no-motion interval (device options).
         id: "motion_light",
         title: "Light on with motion, off a few minutes after it stops",
-        fields: [dev("sensor", "Motion sensor", "occupancy"), dev("light", "Light or plug", "state", true),
+        fields: [dev("sensor", "Motion sensor", "occupancy"),
+                 { ...dev("light", "Light or plug", "state", true), timer: true },
                  { key: "minutes", label: "Off after no motion for (minutes)", kind: "minutes", def: 5, min: 1, max: 120 }],
         rules: (v, ctx) => [
             { name: ctx.name,
-              dsl: `ON ${on(v.sensor, "occupancy")}=1 DO zigbee.set ${v.light} state 1 ; timer ${ctx.timer} 0 ENDON` },
+              dsl: `ON ${on(v.sensor, "occupancy")}=1 DO zigbee.set ${v.light} state 1 ; zigbee.set ${v.light} off_in 0 ENDON` },
             { name: `${ctx.name} (motion stopped)`,
-              dsl: `ON ${on(v.sensor, "occupancy")}=0 DO timer ${ctx.timer} ${v.minutes * 60000} ENDON` },
-            { name: `${ctx.name} (off timer)`,
-              dsl: `ON Rules#Timer=${ctx.timer} DO zigbee.set ${v.light} state 0 ENDON` },
+              dsl: `ON ${on(v.sensor, "occupancy")}=0 DO zigbee.set ${v.light} off_in ${v.minutes} ENDON` },
         ],
         describe: (v, n) => `When ${n(v.sensor)} sees motion, turn ${n(v.light)} on, and turn it off ${v.minutes} minute${v.minutes == 1 ? "" : "s"} after the motion stops.`,
         test: v => ({ ieee: v.light, key: "state", value: true }),
@@ -109,14 +112,13 @@ export function missingField(recipe, values) {
     for (const f of recipe.fields) {
         const v = values[f.key];
         if (f.kind === "device" && !v) return f.label;
-        if (f.kind === "minutes" && !(Number(v) >= (f.min || 1))) return f.label;
+        if (f.kind === "minutes" && !(Number.isInteger(Number(v)) && v >= f.min && v <= f.max)) return f.label;
         if (f.kind === "time" && !/^\d{1,2}:\d{2}$/.test(String(v || ""))) return f.label;
     }
     return "";
 }
 
-// The rules a recipe produces. `ctx.name` is the rule name the owner typed;
-// `ctx.timer` the timer index for recipes that need one.
+// The rules a recipe produces. `ctx.name` is the rule name the owner typed.
 export function buildRules(recipe, values, ctx) {
     const v = { ...values, minutes: Number(values.minutes) };
     return recipe.rules(v, ctx);
@@ -126,18 +128,6 @@ export function buildRules(recipe, values, ctx) {
 export function describe(recipe, values, nameOf = r => r) {
     const n = ref => { const [ieee, key] = String(ref).split("#"); return key ? `${nameOf(ieee)} (${key})` : nameOf(ref); };
     return recipe.describe({ ...values, minutes: Number(values.minutes) }, n);
-}
-
-// Timer indexes 1–8 are shared by every rule on the hub; pick one no
-// existing rule sets or listens for. 0 when all eight are taken.
-export function freeTimerIndex(existingDsls) {
-    const used = new Set();
-    for (const dsl of existingDsls || []) {
-        for (const m of String(dsl).matchAll(/\btimer\s+(\d+)\b/gi)) used.add(Number(m[1]));
-        for (const m of String(dsl).matchAll(/Rules#Timer=(\d+)/gi)) used.add(Number(m[1]));
-    }
-    for (let i = 1; i <= 8; i++) if (!used.has(i)) return i;
-    return 0;
 }
 
 const SYSTEM_TRIGGERS = new Set(["time", "system", "event", "rules", "mqtt"]);

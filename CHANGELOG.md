@@ -10,6 +10,11 @@ across the ZHAC platform.
 
 ### Added
 
+- **Device page: a weekly schedule for the Moes BHT-002 thermostat.** Its `program` (Monday to Friday, Saturday and Sunday,
+  four periods each) is now a table of start times and temperatures on the States tab instead of a text box. **Save** sends the
+  whole week in one write. A thermostat that has not reported its schedule yet shows blank periods; fill in all of them to set
+  one (needs the matching hub firmware). The card says when `preset` is not `program`, because the thermostat ignores the
+  schedule then. Not tested on hardware yet.
 - **Device page: Firmware update shows what the device runs and what its maker offers, with an update check and a policy**
   (needs the matching zhac-wired-core; not tested on hardware yet). The card now says which firmware version the device runs
   (as it told the hub, and how long ago) and, when the maker's update list has a newer one, which version and from which list.
@@ -127,6 +132,8 @@ across the ZHAC platform.
 - After the connection to the hub drops and comes back, device pages and tiles ask for the values again instead of showing old ones.
 - Pressing Enter in an unchanged device name field no longer undoes a rename made elsewhere meanwhile.
 - Safety: editing a profile starts from what the hub holds now, so saving no longer undoes a change made in another tab or on a phone before you pressed Edit.
+- **Device page: a value that is an object or a list shows as its JSON**, not as `[object Object]` (Moes ZHT-002
+  `programming_mode`, zone lists and other composite settings), and can be edited and sent as text.
 - **A value the hub dropped leaves the page at once.** Re-interview makes the hub forget the values a device's definition
   gave up, and a renamed Hub I/O pin or a deleted safety profile leaves its device too; the page kept showing its own copy,
   on the device page and on the tile, until the browser was reloaded. The hub now names each value it drops

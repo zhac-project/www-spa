@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fmtSkip, reloadText, reloadKind, heldText, mergeTick, isChannelOf, reportsKey, attrSetQueued, attrSetToast }
+import { fmtSkip, reloadText, reloadKind, heldText, mergeTick, isChannelOf, reportsKey, attrSetQueued, attrSetToast, attrText }
     from "../src/utils.js";
 
 test("rule skip codes read as short phrases", () => {
@@ -94,4 +94,14 @@ test("a queued device setting toasts neutral 'shown once the device confirms', a
                      ["Sent — shown once the device confirms", "info"]);
     assert.deepEqual(attrSetToast("switch_type", "momentary", undefined), ["Set switch_type = momentary", "ok"]);
     assert.deepEqual(attrSetToast("calibration", undefined, undefined), ["Set calibration", "ok"]);
+});
+
+test("attrText: an object or list value is shown as its JSON, never [object Object]", () => {
+    assert.equal(attrText({ a: 1 }), '{"a":1}');
+    assert.equal(attrText([1, 2]), "[1,2]");
+    assert.equal(attrText("heat"), "heat");
+    assert.equal(attrText(21.5), "21.5");
+    assert.equal(attrText(false), "false");
+    assert.equal(attrText(null), "");
+    assert.equal(attrText(undefined), "");
 });

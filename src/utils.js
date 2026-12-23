@@ -78,6 +78,12 @@ export function reloadKind(r) {
     return r.loaded < r.total ? "err" : "ok";
 }
 
+// A device value as text: an object or list (a Zigbee2MQTT composite: a schedule, a zone list) as its JSON, "" for none.
+export function attrText(v) {
+    if (v == null) return "";
+    return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
 // device.attr.set's answer: {status: "queued"} for a setting the hub sends in the background (a Shelly RPC
 // setting; the device's row shows it once the device confirms), else done.
 export function attrSetQueued(r) {

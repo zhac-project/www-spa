@@ -11,7 +11,7 @@ import { getDevice, renameDevice, reinterviewDevice, configureDevice,
          deviceGroupsList, deviceGroupsAdd, deviceGroupsRemove, deviceGroupsRefresh } from "../stores/devices.js";
 import { devices as devicesStore, sameIeee } from "../stores/devices.js";
 import { uplinkGet, deviceRainmakerList, deviceRainmakerAdd, deviceRainmakerRemove } from "../stores/rainmaker.js";
-import { fmtSince, hex16, attrSetQueued, attrSetToast } from "../utils.js";
+import { fmtSince, hex16, attrSetQueued, attrSetToast, attrText } from "../utils.js";
 import { Spinner } from "../components/Spinner.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { copyText } from "../utils/clipboard.js";
@@ -21,7 +21,8 @@ import { TimerCard } from "../components/TimerCard.jsx";
 import { call, on } from "../ws/client.js";
 import { withoutAttr } from "../utils/deviceMerge.js";
 import { SCHEDULE_DAYS, WEEKDAYS, PERIODS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
-         parseDay, formatDay, validateDay, isSaswell, dayLength, reportedDay, unitOf } from "../schedule.js";
+         parseDay, formatDay, validateDay, isSaswell, dayLength, reportedDay, unitOf,
+         PROGRAM_GROUPS, PROGRAM_MIN, PROGRAM_MAX, isProgram, programRows, programValue, validateProgram } from "../schedule.js";
 import { lightChannels, cardKeys } from "../light.js";
 import { timerGangs, isTimerReadKey } from "../timer.js";
 import { status } from "../stores/status.js";
@@ -498,6 +499,7 @@ function StatesTab({ d, ieee }) {
     // seven raw text rows -- shown even before the thermostat has reported
     // them, so a schedule can be set on a valve that has not been queried yet.
     const scheduleDays = SCHEDULE_DAYS.map(s => s.key).filter(k => isWritable(exposeMap[k]));
+    const program = isProgram(exposeMap.program, d.model);
     // Lights get the light card; its keys (and the raw colour channels) leave the table.
     const channels = lightChannels(d.exposes);
     const lightKeys = cardKeys(channels);
@@ -510,14 +512,15 @@ function StatesTab({ d, ieee }) {
         .filter(e => (e.access & ACCESS_SET) && (e.access & ACCESS_STATE) && !(e.name in attrs))
         .map(e => e.name)
         .filter(k => !lightKeys.has(k));
-    const keys = [...Object.keys(attrs), ...unreported].filter(k => !scheduleDays.includes(k) && !lightKeys.has(k) && !timerRead(k)).sort();
-    if (!keys.length && !scheduleDays.length && !channels.length) {
+    const keys = [...Object.keys(attrs), ...unreported].filter(k => !scheduleDays.includes(k) && !(program && k === "program") && !lightKeys.has(k) && !timerRead(k)).sort();
+    if (!keys.length && !scheduleDays.length && !program && !channels.length) {
         return <div class="tab-panel"><p class="empty-text">No attributes reported yet.</p></div>;
     }
     return (
         <div class="tab-panel">
             {channels.map(c => <LightCard key={c.suffix || "base"} ieee={ieee} channel={c} attrs={attrs} />)}
             {scheduleDays.length > 0 && <ScheduleCard ieee={ieee} attrs={attrs} days={scheduleDays} exposeMap={exposeMap} saswell={isSaswell(d.model)} />}
+            {program && <ProgramCard ieee={ieee} attrs={attrs} />}
             {keys.length > 0 && (
                 <table class="data-table dev-states">
                     <thead><tr><th>Attribute</th><th>Value</th><th></th></tr></thead>
@@ -535,6 +538,24 @@ function StatesTab({ d, ieee }) {
 
 const dayLabel = k => SCHEDULE_DAYS.find(s => s.key === k)?.label ?? k;
 const SCHED_INPUT = "padding:3px 6px;border:1px solid var(--border);border-radius:var(--radius-control);";
+
+const editRow = (draft, k, i, field, v) => ({ ...draft, [k]: draft[k].map((r, j) => (j === i ? { ...r, [field]: v } : r)) });
+
+// One period of a schedule: its start time and temperature. onEdit(field, value): "" or a number for `temp`.
+function PeriodCell({ row, label, unit, min, max, step, disabled, onEdit }) {
+    return (
+        <td style="white-space:nowrap">
+            <input type="time" value={row.time} disabled={disabled} aria-label={`${label} start`}
+                   onInput={e => onEdit("time", e.currentTarget.value)} style={SCHED_INPUT} />
+            {" "}
+            <input type="number" value={row.temp} disabled={disabled} min={min} max={max} step={step}
+                   aria-label={`${label} temperature`}
+                   onInput={e => onEdit("temp", e.currentTarget.value === "" ? "" : Number(e.currentTarget.value))}
+                   style={SCHED_INPUT + "width:62px"} />
+            <span class="ro-unit"> {unit}</span>
+        </td>
+    );
+}
 
 // Weekly program editor for thermostats that expose writable `schedule_<day>`
 // strings. Saswell SEA801/SEA802: up to four periods, blanks left out. Every
@@ -569,9 +590,8 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
     function markDirty(ks) {
         setDirty(prev => { const s = new Set(prev); for (const k of ks) s.add(k); return s; });
     }
-    function edit(k, i, field, value) {
-        const v = field === "temp" && value !== "" ? Number(value) : value;
-        setDraft(prev => ({ ...prev, [k]: prev[k].map((r, j) => (j === i ? { ...r, [field]: v } : r)) }));
+    function edit(k, i, field, v) {
+        setDraft(prev => editRow(prev, k, i, field, v));
         markDirty([k]);
     }
     function editText(k, value) {
@@ -651,20 +671,9 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
                                             <div class="tab-hint" style="white-space:pre-wrap;margin:2px 0 0">{exposeMap[k].description}</div>}
                                     </td>
                                 ) : draft[k].map((r, i) => (
-                                    <td key={i} style="white-space:nowrap">
-                                        <input type="time" value={r.time} disabled={busy}
-                                               aria-label={`${dayLabel(k)} period ${i + 1} start`}
-                                               onInput={e => edit(k, i, "time", e.currentTarget.value)}
-                                               style={SCHED_INPUT} />
-                                        {" "}
-                                        <input type="number" value={r.temp} disabled={busy}
-                                               min={saswell ? TEMP_MIN : undefined} max={saswell ? TEMP_MAX : undefined}
-                                               step={saswell ? TEMP_STEP : "any"}
-                                               aria-label={`${dayLabel(k)} period ${i + 1} temperature`}
-                                               onInput={e => edit(k, i, "temp", e.currentTarget.value)}
-                                               style={SCHED_INPUT + "width:62px"} />
-                                        <span class="ro-unit"> {unit}</span>
-                                    </td>
+                                    <PeriodCell key={i} row={r} label={`${dayLabel(k)} period ${i + 1}`} unit={unit} disabled={busy}
+                                                min={saswell ? TEMP_MIN : undefined} max={saswell ? TEMP_MAX : undefined}
+                                                step={saswell ? TEMP_STEP : "any"} onEdit={(field, v) => edit(k, i, field, v)} />
                                 ))}
                                 <td>{status(k)}</td>
                             </tr>
@@ -678,6 +687,76 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
                 <button class="primary small" onClick={save} disabled={busy || !dirty.size}>
                     {busy ? "Saving…" : dirty.size ? `Save ${dirty.size} day${dirty.size === 1 ? "" : "s"}` : "Save"}
                 </button>
+            </div>
+        </div>
+    );
+}
+
+// The week of a Moes BHT-002, whose schedule is one object (`program`) for Mon–Fri, Saturday and Sunday. Edits stay
+// local until Save, which sends the whole week in one write; a thermostat that has not reported its program since the
+// hub started shows blanks, and all of them have to be filled in.
+function ProgramCard({ ieee, attrs }) {
+    const reported = attrText(attrs.program);
+    const [draft, setDraft] = useState(() => programRows(reported));
+    const [dirty, setDirty] = useState(false);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { if (!dirty) setDraft(programRows(reported)); }, [reported]);   // a report never replaces an edit
+
+    function edit(k, i, field, v) {
+        setDraft(prev => editRow(prev, k, i, field, v));
+        setDirty(true);
+    }
+    function copyWeekdays() {
+        setDraft(prev => Object.fromEntries(PROGRAM_GROUPS.map(g => [g.key, prev.weekdays.map(r => ({ ...r }))])));
+        setDirty(true);
+    }
+    function undo() {
+        setDraft(programRows(reported));
+        setDirty(false);
+    }
+    async function save() {
+        const err = validateProgram(draft);
+        if (err) { showToast(err, "err"); return; }
+        setBusy(true);
+        try {
+            showToast(...attrSetToast("program", undefined, await setDeviceAttr(ieee, "program", programValue(draft))));
+            setDirty(false);
+        } catch (e) {
+            showToast("Schedule not sent: " + e.message, "err");
+        } finally { setBusy(false); }
+    }
+    return (
+        <div style="margin-bottom:18px">
+            <h4 style="margin:0 0 4px">Weekly schedule</h4>
+            <p class="tab-hint">
+                From each start time the thermostat holds that temperature until the next one. It follows the schedule
+                while <code>system_mode</code> is heat and <code>preset</code> is program
+                {attrs.preset !== "program" && <b>{attrs.preset ? ` (now it is ${attrs.preset})` : " (not reported yet)"}</b>}.
+                {!reported && " The thermostat has not reported its schedule yet: fill in all the periods to set one."}
+            </p>
+            <div style="overflow-x:auto">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Day</th>{Array.from({ length: PERIODS }, (_, i) => <th key={i}>Period {i + 1}</th>)}</tr>
+                    </thead>
+                    <tbody>
+                        {PROGRAM_GROUPS.map(({ key, label }) => (
+                            <tr key={key}>
+                                <td style="white-space:nowrap">{label}</td>
+                                {draft[key].map((r, i) => (
+                                    <PeriodCell key={i} row={r} label={`${label} period ${i + 1}`} unit="°C" disabled={busy}
+                                                min={PROGRAM_MIN} max={PROGRAM_MAX} step={TEMP_STEP}
+                                                onEdit={(field, v) => edit(key, i, field, v)} />
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <div class="btn-strip" style="margin-top:8px">
+                <button class="small" onClick={copyWeekdays} disabled={busy}>Copy Mon–Fri to Sat and Sun</button>
+                <button class="small" onClick={undo} disabled={busy || !dirty}>Undo changes</button>
+                <button class="primary small" onClick={save} disabled={busy || !dirty}>{busy ? "Saving…" : "Save"}</button>
             </div>
         </div>
     );
@@ -732,12 +811,7 @@ function inferType(v) {
     return "text";
 }
 
-function formatReadonly(v) {
-    if (v == null) return "—";
-    if (typeof v === "boolean") return v ? "true" : "false";
-    if (typeof v === "number")  return String(v);
-    return String(v);
-}
+const formatReadonly = v => (v == null ? "—" : attrText(v));
 
 function AttrBoolRow({ ieee, k, v }) {
     const [busy, setBusy] = useState(false);
@@ -778,15 +852,16 @@ function AttrBoolRow({ ieee, k, v }) {
 }
 
 function AttrTextRow({ ieee, k, v, isNumeric, unit, help }) {
-    const [val, setVal] = useState(v ?? "");
+    const shown = attrText(v);
+    const [val, setVal] = useState(shown);
     const [busy, setBusy] = useState(false);
-    useEffect(() => setVal(v ?? ""), [v]);
+    useEffect(() => setVal(shown), [shown]);
     async function save() {
         setBusy(true);
         const parsed = isNumeric ? Number(val) : val;
         try {
             const r = await setDeviceAttr(ieee, k, parsed);
-            if (attrSetQueued(r)) setVal(v ?? "");   // queued: the confirmed value until the device confirms
+            if (attrSetQueued(r)) setVal(shown);   // queued: the confirmed value until the device confirms
             showToast(...attrSetToast(k, undefined, r));
         }
         catch (e) { showToast("Set failed: " + e.message, "err"); }

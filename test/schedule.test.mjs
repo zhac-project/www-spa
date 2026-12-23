@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SCHEDULE_DAYS, PERIODS, isScheduleKey, parseDay, formatDay, validateDay,
-         isSaswell, dayLength, reportedDay, unitOf } from "../src/schedule.js";
+         isSaswell, dayLength, reportedDay, unitOf,
+         PROGRAM_GROUPS, isProgram, programRows, programValue, validateProgram } from "../src/schedule.js";
 
 const DAY = "06:00/20.0 08:00/15.0 17:00/21.0 22:00/15.0";
 
@@ -152,4 +153,54 @@ test("Saswell keeps its own editor: the model picks it, parseDay and the checks 
     assert.equal(formatDay(parseDay(padded)), "11:00/22.0 19:00/16.0");
     assert.equal(parseDay(D6), null);
     assert.equal(validateDay(parseDay(padded)), null);
+});
+
+// Moes BHT-002: the week is one object, `program`, of three day groups with four periods each.
+const PROGRAM = {};
+for (const g of ["weekdays", "saturday", "sunday"])
+    [[6, 0, 20], [8, 5, 15], [17, 30, 21.5], [22, 0, 17]].forEach(([h, m, t], i) =>
+        Object.assign(PROGRAM, { [`${g}_p${i + 1}_hour`]: h, [`${g}_p${i + 1}_minute`]: m, [`${g}_p${i + 1}_temperature`]: t }));
+
+test("program: the object becomes rows and goes back unchanged, all 36 values", () => {
+    const rows = programRows(PROGRAM);
+    assert.deepEqual(Object.keys(rows), PROGRAM_GROUPS.map(g => g.key));
+    assert.deepEqual(rows.weekdays[1], { time: "08:05", temp: 15 });
+    assert.deepEqual(rows.sunday[2], { time: "17:30", temp: 21.5 });
+    assert.deepEqual(programValue(rows), PROGRAM);
+    assert.equal(Object.keys(programValue(rows)).length, 36);
+    assert.equal(validateProgram(rows), null);
+});
+
+test("program: the JSON text of a write reads the same (the hub shows a write as text until the next report)", () => {
+    assert.deepEqual(programRows(JSON.stringify(PROGRAM)), programRows(PROGRAM));
+});
+
+test("program: never reported, unreadable or only part of one shows blanks and is not sent", () => {
+    for (const v of [undefined, null, "", "06:00/20.0", "[1]", 5, {}]) {
+        const rows = programRows(v);
+        assert.ok(PROGRAM_GROUPS.every(g => rows[g.key].length === 4 && rows[g.key].every(r => r.time === "" && r.temp === "")), String(v));
+        assert.match(validateProgram(rows), /Mon.Fri: fill in all 4 periods/);
+    }
+    const part = programRows({ ...PROGRAM, sunday_p4_minute: undefined });
+    assert.equal(part.sunday[3].time, "");
+    assert.match(validateProgram(part), /^Sun: fill in all 4 periods/);
+});
+
+test("program: 5 to 35 degrees in steps of 0.5; midnight is a time, not a blank", () => {
+    const set = (temp, time = "00:00") => { const r = programRows(PROGRAM); r.saturday[0] = { time, temp }; return validateProgram(r); };
+    assert.equal(set(5), null);
+    assert.equal(set(35), null);
+    assert.match(set(4.5), /^Sat: .*5.35/);
+    assert.match(set(35.5), /5.35/);
+    assert.match(set(20.3), /0\.5/);
+    assert.match(set(""), /fill in/);
+    assert.match(set(NaN), /fill in/);
+});
+
+test("program: only a writable `program` of a BHT-002 gets the editor", () => {
+    const e = { name: "program", type: "text", access: 3 };
+    assert.ok(isProgram(e, "BHT-002"));
+    assert.ok(!isProgram(e, "ZHT-002"));
+    assert.ok(!isProgram({ name: "program", access: 1 }, "BHT-002"));
+    assert.ok(!isProgram(undefined, "BHT-002"));
 });

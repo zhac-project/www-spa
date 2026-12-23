@@ -113,3 +113,52 @@ export function reportedDay(text, n) {
 }
 
 export const unitOf = attrs => (attrs?.temperature_scale === "fahrenheit" ? "°F" : "°C");
+
+// --- Moes BHT-002: the whole week is one object, `program` (Zigbee2MQTT's composite) ---
+// Three day groups with four periods each, a value per part: weekdays_p1_hour, weekdays_p1_minute,
+// weekdays_p1_temperature … sunday_p4_temperature. A write always carries all 36: the hub shows what was written
+// until the thermostat reports again, so a part of a program would read back as the whole of it.
+
+export const PROGRAM_GROUPS = [
+    { key: "weekdays", label: "Mon–Fri" },
+    { key: "saturday", label: "Sat" },
+    { key: "sunday",   label: "Sun" },
+];
+export const PROGRAM_MIN = 5, PROGRAM_MAX = 35;
+
+export const isProgram = (expose, model) =>
+    expose?.name === "program" && (expose.access & 0x02) !== 0 && /^BHT-002\b/.test(model ?? "");
+
+// The reported object (or its JSON text, as a write reads until the next report) → { group: four rows }.
+// A period with a part missing is blank, so a program never reported shows an empty week.
+export function programRows(value) {
+    let o = value;
+    if (typeof o === "string") { try { o = JSON.parse(o); } catch { o = null; } }
+    const two = n => String(n).padStart(2, "0");
+    return Object.fromEntries(PROGRAM_GROUPS.map(({ key }) => [key, Array.from({ length: PERIODS }, (_, i) => {
+        const [h, m, temp] = ["hour", "minute", "temperature"].map(part => o?.[`${key}_p${i + 1}_${part}`]);
+        return [h, m, temp].every(Number.isFinite) ? { time: `${two(h)}:${two(m)}`, temp } : blank();
+    })]));
+}
+
+// Rows → the object the hub takes. Only for rows validateProgram() passes.
+export function programValue(rows) {
+    const out = {};
+    for (const { key } of PROGRAM_GROUPS) rows[key].forEach((r, i) => {
+        const [h, m] = r.time.split(":").map(Number);
+        out[`${key}_p${i + 1}_hour`] = h;
+        out[`${key}_p${i + 1}_minute`] = m;
+        out[`${key}_p${i + 1}_temperature`] = r.temp;
+    });
+    return out;
+}
+
+// The first thing to fix before a program can be sent, in words; null when fine.
+export function validateProgram(rows) {
+    for (const { key, label } of PROGRAM_GROUPS) for (const r of rows[key]) {
+        if (!r.time || !Number.isFinite(r.temp)) return `${label}: fill in all ${PERIODS} periods`;
+        if (r.temp < PROGRAM_MIN || r.temp > PROGRAM_MAX) return `${label}: temperature must be ${PROGRAM_MIN}–${PROGRAM_MAX} °C`;
+        if (!Number.isInteger(r.temp / TEMP_STEP)) return `${label}: temperature steps are ${TEMP_STEP} °C`;
+    }
+    return null;
+}

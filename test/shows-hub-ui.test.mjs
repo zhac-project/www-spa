@@ -38,3 +38,12 @@ test("Clear on the Log page stays cleared over the next poll", { skip, timeout: 
     await sleep(5600);   // one poll
     assert.equal(await ev(lines), 0, "old lines came back");
 });
+
+test("group members show by name and are not offered again", { skip, timeout: 40000 }, async () => {
+    await navigate("/zclgroups");
+    await until(`document.querySelector(".group-chips .chip")`, "a group with a member");
+    const chip = await ev(`document.querySelector(".group-chips .chip").firstChild.textContent`);
+    assert.ok(!/^0x/i.test(chip), `the member shows as ${chip}`);
+    const offered = await ev(`[...document.querySelectorAll(".group-chips + div option")].map((o) => o.value.toLowerCase())`);
+    assert.ok(!offered.includes(LAMP.toLowerCase()), "a member is offered again");
+});

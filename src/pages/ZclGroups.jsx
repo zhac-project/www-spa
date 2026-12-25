@@ -5,7 +5,7 @@
 // per-device live re-query stays in the device's own Groups tab. DISTINCT from
 // the Collections page (gateway fan-out). Refresh-on-mutation (no push wiring).
 import { useState, useEffect } from "preact/hooks";
-import { devices, groupsAll, deviceGroupsAdd, deviceGroupsRemove } from "../stores/devices.js";
+import { devices, sameIeee, groupsAll, deviceGroupsAdd, deviceGroupsRemove } from "../stores/devices.js";
 import { withToast, showToast, SUCCESS } from "../stores/ui.js";
 
 export function ZclGroupsPage() {
@@ -28,8 +28,8 @@ export function ZclGroupsPage() {
     }
     useEffect(() => { refresh(); }, []);
 
-    const devMap = Object.fromEntries(devices.value.map(d => [d.ieee, d]));
-    const nameOf = ieee => { const d = devMap[ieee]; return d ? (d.name || ieee) : ieee; };
+    // The hub writes a member's address in lower case and a device's in upper case.
+    const nameOf = ieee => devices.value.find(d => sameIeee(d.ieee, ieee))?.name || ieee;
 
     async function addMember(gid, ieee) {
         if (!ieee) return;
@@ -100,7 +100,7 @@ export function ZclGroupsPage() {
                                         onChange={e => setSel(s => ({ ...s, [g.gid]: e.currentTarget.value }))}>
                                     <option value="">Add device…</option>
                                     {devices.value
-                                        .filter(d => !(g.members || []).some(m => m.ieee === d.ieee))
+                                        .filter(d => !(g.members || []).some(m => sameIeee(m.ieee, d.ieee)))
                                         .map(d => <option key={d.ieee} value={d.ieee}>{d.name || d.ieee}</option>)}
                                 </select>{" "}
                                 <button onClick={() => addMember(g.gid, sel[g.gid])}>Add</button>

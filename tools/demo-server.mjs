@@ -562,7 +562,8 @@ const COMMANDS = {
         return {};
     },
     "device.groups.list": () => ({ groups: [] }),
-    "groups.all": () => ({ groups: [] }),
+    // As the hub prints them (dgm_store.cpp): lower case, unlike device.list.
+    "groups.all": () => ({ groups: [{ gid: 1, members: [{ ieee: "0x000b57fffe8c4d21", ep: 1 }] }] }),
     ...(process.env.DEMO_NETMAP ? { "net.map.get": () => ({ scanning: false, map: null }) } : {}),
     "rule.list": () => RULES,
     "rule.create": (a, push) => {

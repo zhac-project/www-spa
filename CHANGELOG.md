@@ -134,6 +134,7 @@ across the ZHAC platform.
 ### Fixed
 
 - **A saved device option stays as saved:** the Options tab no longer shows the old value after a tab switch.
+- **Log: Clear stays cleared;** the next refresh no longer brings the old lines back.
 - **The motion light recipe no longer leaves the light on after a hub restart.** It makes two rules with the device's own
   off timer (`off_in`) instead of three with a rule timer, which a restart loses. It offers lights and plugs that have timers
   (mains-powered), and whole minutes from 1 to 120. Rules saved earlier stay as they are: delete them and save the recipe

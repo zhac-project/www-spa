@@ -29,3 +29,12 @@ test("a saved option is still shown after a tab switch, as the hub keeps it", { 
     await until(INPUT, "the transition box again");
     assert.equal(await ev(`${INPUT}.value`), "1.6", "the hub keeps a tenth");
 });
+
+test("Clear on the Log page stays cleared over the next poll", { skip, timeout: 40000 }, async () => {
+    const lines = `document.querySelectorAll(".log-line").length`;
+    await navigate("/log");
+    await until(`${lines} > 0`, "log lines");
+    await ev(`${button("Clear")}.click()`);
+    await sleep(5600);   // one poll
+    assert.equal(await ev(lines), 0, "old lines came back");
+});

@@ -305,7 +305,7 @@ const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: 
     ...(d.local ? {} : { ota: otaObject(d, false) }),
     attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null, timers: d.timers });
 function logs() {
-    const t0 = (now() - BOOT) * 1000;
+    const t0 = 100000;   // fixed, as a hub's stored lines are
     const lines = [
         "I (1204) eth: link up 100 Mbit full duplex", "I (1510) eth: got ip 192.168.1.47",
         "I (1522) mdns: zhac.local -> 192.168.1.47", "I (2310) esp_zb: network up, pan 0x27bf channel 12",

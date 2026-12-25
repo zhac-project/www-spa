@@ -639,6 +639,14 @@ const COMMANDS = {
         const shut = (src.match(/\b(end|until)\b/g) || []).length;
         return open > shut ? { ok: false, line: src.split("\n").length, err: "'end' expected near <eof>" } : { ok: true };
     },
+    "script.write": (a, push) => {
+        const c = COMMANDS["script.check"](a);
+        if (!c.ok) throw new Error(`check:${c.line}:${c.err}`);
+        const event = a.name in SCRIPTS ? "script.updated" : "script.added";
+        SCRIPTS[a.name] = String(a.src);
+        push(event, { name: a.name, size: a.src.length });
+        return {};
+    },
     "group.list": () => GROUPS,
     "logs.get": logs,
     "diagnostics.unhandled.get": () => ({ entries: [] }),

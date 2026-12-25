@@ -47,3 +47,20 @@ test("group members show by name and are not offered again", { skip, timeout: 40
     const offered = await ev(`[...document.querySelectorAll(".group-chips + div option")].map((o) => o.value.toLowerCase())`);
     assert.ok(!offered.includes(LAMP.toLowerCase()), "a member is offered again");
 });
+
+test("a script the hub refuses is not saved: the page says why and keeps the text", { skip, timeout: 40000 }, async () => {
+    await navigate("/scripts");
+    await until(`document.querySelector(".data-table code")`, "the script list");
+    await ev(`${button("+ New Script")}.click()`);
+    await until(`document.querySelector(".modal textarea")`, "the new script");
+    await type(`document.querySelector(".modal input.field-input")`, "broken");
+    await type(`document.querySelector(".modal textarea")`, "function f()");
+    await ev(`${button("Save")}.click()`);
+    await until(`document.querySelector(".toast-err")`, "the refusal");
+    assert.match(await ev(`document.querySelector(".toast-err").textContent`), /line 1: 'end' expected/);
+    assert.equal(await ev(`document.querySelector(".modal textarea").value`), "function f()");
+    await type(`document.querySelector(".modal textarea")`, "function f() end");
+    await ev(`${button("Save")}.click()`);
+    await until(`!document.querySelector(".modal")`, "the saved script to close");
+    await until(`[...document.querySelectorAll(".data-table code")].some((c) => c.textContent === "broken")`, "the new row");
+});

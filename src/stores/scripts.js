@@ -45,6 +45,19 @@ export async function writeScript(name, src) {
     try { return await r.json(); } catch (_) { return { ok: true }; }
 }
 
+// The editor's Save: the WebSocket command refuses a text that does not compile, or one script too many, and names
+// why; the REST route stores anything that fits (which is what restoring a backup wants). A text too long for one
+// frame can only go over REST, so it is checked first.
+export async function saveScript(name, src) {
+    try { return await call("script.write", { name, src }); }
+    catch (e) {
+        if (e.message !== "too_large") throw e;
+        const c = await checkScript(src);
+        if (!c.ok) throw new Error(`check:${c.line}:${c.err}`);
+        return writeScript(name, src);
+    }
+}
+
 // The editor's syntax check: {ok, err, line}. A source too long for one
 // WebSocket frame goes over REST.
 export async function checkScript(src) {

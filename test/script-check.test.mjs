@@ -22,7 +22,7 @@ globalThis.fetch = async (url, init) => {
 const { frameTooLarge } = await import("../src/ws/frame.js");
 const { start } = await import("../src/ws/client.js");
 start();
-const { checkScript } = await import("../src/stores/scripts.js");
+const { checkScript, saveScript } = await import("../src/stores/scripts.js");
 const { status } = await import("../src/stores/status.js");
 
 const longSrc = "x = 1\n".repeat(6000);   // 36,000 bytes
@@ -50,4 +50,10 @@ test("checkScript: a long source goes over REST before the first status lands, t
     assert.deepEqual(await checkScript(longSrc), { ok: false, err: "'end' expected", line: 3 });
     assert.equal(posts.length, 1);
     assert.equal(sent.length, 0);
+});
+
+test("saveScript: a text too long for one frame is checked before it goes over REST, which would store anything", async () => {
+    posts.length = 0;
+    await assert.rejects(saveScript("long", longSrc), /check:3:'end' expected/);
+    assert.deepEqual(posts.map((p) => p.url), ["/api/scripts/check/check"], "nothing was written");
 });

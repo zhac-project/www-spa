@@ -5,7 +5,7 @@
 // by the server. Editor uses the plain CodeEditor component (textarea + gutter).
 import { SCRIPT_TEMPLATES } from "../templates.js";
 import { useEffect, useState } from "preact/hooks";
-import { scripts, bootstrapScripts, readScript, writeScript,
+import { scripts, bootstrapScripts, readScript, saveScript,
          deleteScript as delScript, runScript, reloadScripts } from "../stores/scripts.js";
 import { showToast } from "../stores/ui.js";
 import { fmtBytes, reloadText, reloadKind, heldText } from "../utils.js";
@@ -15,6 +15,10 @@ import { LuaEditor } from "../components/LuaEditor.jsx";
 import { ScriptHelp } from "../components/ScriptHelp.jsx";
 
 const NAME_RE = /^[a-z][a-z0-9_-]{0,23}$/;
+
+// The hub's codes in words; a compile error arrives as "check:<line>:<message>".
+const saveError = (code) => code === "too_many" ? "the hub already holds as many scripts as it can. Delete one first."
+    : code.replace(/^check:(\d+):/, "line $1: ");
 
 export function ScriptsPage() {
     const [editing, setEditing] = useState(null); // { name, src, isNew, was }
@@ -75,10 +79,10 @@ export function ScriptsPage() {
             if (scripts.value.some(s => s.name === rawName) && !confirm(`Replace the script "${rawName}"?`)) return;
         }
         try {
-            await writeScript(rawName, editing.src || "");
+            await saveScript(rawName, editing.src || "");
             showToast("Script saved", "ok");
             setEditing(null);
-        } catch (e) { showToast("Save failed: " + e.message, "err"); }
+        } catch (e) { showToast("Save failed: " + saveError(e.message), "err"); }
     }
 
     async function remove(name) {

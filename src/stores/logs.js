@@ -19,11 +19,17 @@ export const levelFilter = signal("");
 // structured `{ts, level, tag, msg}` and plain strings.
 const LINE_RE = /^(\d+)\s+([DIWEV])\s+\((\d+)\)\s+([^:]+):\s*(.*)$/;
 
+// Clear hides the hub's buffer up to the newest line read; the hub still holds it and every poll sends it again.
+// The line itself is the mark, not its time: after a reboot it is gone from the buffer and everything shows.
+let newest = null, clearedAt = null;
+
 export async function bootstrapLogs() {
     try {
         const data = await call("logs.get");
         const raw = Array.isArray(data) ? data : (data?.logs || []);
-        const parsed = raw.map((x) => {
+        const keys = raw.map((x) => JSON.stringify(x));
+        newest = keys.at(-1) ?? newest;
+        const parsed = raw.slice(keys.lastIndexOf(clearedAt) + 1).map((x) => {
             if (typeof x === "string") {
                 const m = x.match(LINE_RE);
                 if (m) return { ts: Number(m[1]), level: m[2], tag: m[4].trim(), msg: m[5] };
@@ -41,7 +47,7 @@ export async function bootstrapLogs() {
     } catch (_) { /* socket down; bootstrap will retry on reconnect */ }
 }
 
-export function clearLogs() { logs.value = []; }
+export function clearLogs() { clearedAt = newest; logs.value = []; }
 export function togglePause() { paused.value = !paused.value; }
 export function setLevelFilter(lvl) { levelFilter.value = lvl || ""; }
 

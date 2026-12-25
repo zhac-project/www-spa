@@ -176,6 +176,12 @@ export function DeviceDetailPage() {
         if (ok === SUCCESS) navigate("devices");
     }
 
+    // The hub keeps what it keeps (a fade time to a tenth): after an option is saved, ask again and show that.
+    async function reread() {
+        const fresh = await getDevice(ieee);
+        if (shownFor.current === ieee) setDetail(fresh);
+    }
+
     if (error) return (
         <div class="page">
             <button onClick={() => navigate("devices")}>← Back</button>
@@ -213,7 +219,7 @@ export function DeviceDetailPage() {
                     {cur === "commands" && <CommandsTab d={d} ieee={ieee} />}
                     {cur === "bind"     && <BindTab     ieee={ieee} />}
                     {cur === "groups"   && <GroupsTab   d={d} ieee={ieee} />}
-                    {cur === "options"  && <OptionsTab  d={d} ieee={ieee} />}
+                    {cur === "options"  && <OptionsTab  d={d} ieee={ieee} onSaved={reread} />}
 
                     <div class="dev-bottom-bar">
                         <div class="btn-strip">
@@ -1155,7 +1161,7 @@ function BindTab({ ieee }) {
 // (device_shadow). 0 = disabled. Useful for chatty Tuya-DP sensors
 // (air-quality monitors) that report every few seconds with no device-side
 // reporting-interval control.
-function ThrottleControl({ d, ieee }) {
+function ThrottleControl({ d, ieee, onSaved }) {
     const cur = (d.throttle_ms != null) ? d.throttle_ms
               : (d.options && d.options.throttle_ms != null) ? d.options.throttle_ms
               : "";
@@ -1167,6 +1173,7 @@ function ThrottleControl({ d, ieee }) {
         setBusy(true);
         try {
             await call("device.options.set", { ieee, throttle_ms: n });
+            onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
             showToast(n === 0 ? "Report throttle disabled"
                               : `Report throttle set to ${n} ms`, "ok");
         } catch (_) {
@@ -1200,7 +1207,7 @@ function ThrottleControl({ d, ieee }) {
 // definition's default until a value is saved here. Shown only when
 // device.get carries occupancy_timeout_default (a firmware and a device that
 // have one).
-function NoMotionControl({ d, ieee }) {
+function NoMotionControl({ d, ieee, onSaved }) {
     const dflt = d.occupancy_timeout_default;
     const [val, setVal] = useState(d.occupancy_timeout ?? dflt ?? "");
     const [busy, setBusy] = useState(false);
@@ -1214,6 +1221,7 @@ function NoMotionControl({ d, ieee }) {
         setBusy(true);
         try {
             await call("device.options.set", { ieee, occupancy_timeout: n });
+            onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
             showToast(n === 0 ? "The hub will not clear motion" : `No motion ${n} s after the last motion`, "ok");
         } catch (_) {
             showToast("Failed to set the no motion interval", "err");
@@ -1246,7 +1254,7 @@ function NoMotionControl({ d, ieee }) {
 // has said "no motion" and N seconds pass without motion, and 0 on the next
 // motion. Shown when the device reports occupancy and the firmware carries
 // no_occupancy_since in device.get.
-function NoMotionSinceControl({ d, ieee }) {
+function NoMotionSinceControl({ d, ieee, onSaved }) {
     const [val, setVal] = useState(d.no_occupancy_since || "");
     const box = useRef(null);
     const [busy, setBusy] = useState(false);
@@ -1261,6 +1269,7 @@ function NoMotionSinceControl({ d, ieee }) {
         setBusy(true);
         try {
             await call("device.options.set", { ieee, no_occupancy_since: n });
+            onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
             showToast(n === 0 ? "No motion since: off" : `no_occupancy_since = ${n} after ${n} s without motion`, "ok");
         } catch (_) {
             showToast("Failed to set no motion since", "err");
@@ -1295,7 +1304,7 @@ function NoMotionSinceControl({ d, ieee }) {
 // commands that name none. PRESENTATION ONLY: the hub checks the number (0 to 6553.4,
 // rounded to a tenth) and refuses the rest; empty sends null = none. Shown for a light
 // with brightness once device.get carries `transition` (seconds, or null when unset).
-function TransitionControl({ d, ieee }) {
+function TransitionControl({ d, ieee, onSaved }) {
     const [val, setVal] = useState(d.transition ?? "");
     const box = useRef(null);
     const [busy, setBusy] = useState(false);
@@ -1306,6 +1315,7 @@ function TransitionControl({ d, ieee }) {
         setBusy(true);
         try {
             await call("device.options.set", { ieee, transition: val === "" ? null : Number(val) });
+            onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
             showToast(val === "" ? "Transition: none" : `Transition: ${val} s`, "ok");
         } catch (e) {
             showToast("Transition: " + e.message, "err");
@@ -1333,7 +1343,7 @@ function TransitionControl({ d, ieee }) {
     );
 }
 
-function OptionsTab({ d, ieee }) {
+function OptionsTab({ d, ieee, onSaved }) {
     // Reference table of exposes explicitly marked `category: "config"` by
     // the device definition (z2m convention). State-level attributes
     // (state, brightness, color_*, battery, …) belong on the States tab;
@@ -1347,10 +1357,10 @@ function OptionsTab({ d, ieee }) {
     const exposes = (d.exposes || []).filter(e => e && e.category === "config");
     return (
         <div class="tab-panel">
-            <NoMotionControl d={d} ieee={ieee} />
-            <NoMotionSinceControl d={d} ieee={ieee} />
-            <TransitionControl d={d} ieee={ieee} />
-            <ThrottleControl d={d} ieee={ieee} />
+            <NoMotionControl d={d} ieee={ieee} onSaved={onSaved} />
+            <NoMotionSinceControl d={d} ieee={ieee} onSaved={onSaved} />
+            <TransitionControl d={d} ieee={ieee} onSaved={onSaved} />
+            <ThrottleControl d={d} ieee={ieee} onSaved={onSaved} />
             <p class="tab-hint">
                 Reference view of this device's configuration exposes
                 (read-only). To change a value, use the matching row on the

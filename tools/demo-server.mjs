@@ -305,7 +305,7 @@ const detail = (d) => ({ ...row(d), model_id: d.model_id, mfr: 0, power_source: 
     ...(d.local ? {} : { ota: otaObject(d, false) }),
     attrs: d.attrs, exposes: d.exposes, transition: d.transition ?? null, timers: d.timers });
 function logs() {
-    const t0 = (now() - BOOT) * 1000;
+    const t0 = 100000;   // fixed, as a hub's stored lines are
     const lines = [
         "I (1204) eth: link up 100 Mbit full duplex", "I (1510) eth: got ip 192.168.1.47",
         "I (1522) mdns: zhac.local -> 192.168.1.47", "I (2310) esp_zb: network up, pan 0x27bf channel 12",
@@ -562,7 +562,9 @@ const COMMANDS = {
         return {};
     },
     "device.groups.list": () => ({ groups: [] }),
-    "groups.all": () => ({ groups: [] }),
+    // As the hub prints them (dgm_store.cpp): lower case, unlike device.list.
+    "groups.all": () => ({ groups: [{ gid: 1, members: [{ ieee: "0x000b57fffe8c4d21", ep: 1 }] },
+                                    { gid: 2, members: [{ ieee: "0x000b57fffe8c4d21", ep: 2 }] }] }),
     ...(process.env.DEMO_NETMAP ? { "net.map.get": () => ({ scanning: false, map: null }) } : {}),
     "rule.list": () => RULES,
     "rule.create": (a, push) => {
@@ -637,6 +639,14 @@ const COMMANDS = {
         const open = (src.match(/\b(function|if|do|repeat)\b/g) || []).length;
         const shut = (src.match(/\b(end|until)\b/g) || []).length;
         return open > shut ? { ok: false, line: src.split("\n").length, err: "'end' expected near <eof>" } : { ok: true };
+    },
+    "script.write": (a, push) => {
+        const c = COMMANDS["script.check"](a);
+        if (!c.ok) throw new Error(`check:${c.line}:${c.err}`);
+        const event = a.name in SCRIPTS ? "script.updated" : "script.added";
+        SCRIPTS[a.name] = String(a.src);
+        push(event, { name: a.name, size: a.src.length });
+        return {};
     },
     "group.list": () => GROUPS,
     "logs.get": logs,

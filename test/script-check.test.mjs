@@ -16,7 +16,7 @@ globalThis.location = { protocol: "http:", host: "hub.local" };
 globalThis.WebSocket = class { static OPEN = 1; readyState = 1; addEventListener() {} send(t) { sent.push(t); } };
 globalThis.fetch = async (url, init) => {
     posts.push({ url, init });
-    return { ok: true, json: async () => ({ ok: false, err: "'end' expected", line: 3 }) };
+    return { ok: true, json: async () => ({ ok: false, err: `[string "check"]:3: 'end' expected`, line: 3 }) };
 };
 
 const { frameTooLarge } = await import("../src/ws/frame.js");

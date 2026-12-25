@@ -100,7 +100,7 @@ export function ZclGroupsPage() {
                                         onChange={e => setSel(s => ({ ...s, [g.gid]: e.currentTarget.value }))}>
                                     <option value="">Add device…</option>
                                     {devices.value
-                                        .filter(d => !(g.members || []).some(m => sameIeee(m.ieee, d.ieee)))
+                                        .filter(d => !(g.members || []).some(m => (m.ep || 1) === 1 && sameIeee(m.ieee, d.ieee)))   // Add takes endpoint 1
                                         .map(d => <option key={d.ieee} value={d.ieee}>{d.name || d.ieee}</option>)}
                                 </select>{" "}
                                 <button onClick={() => addMember(g.gid, sel[g.gid])}>Add</button>

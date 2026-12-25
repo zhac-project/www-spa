@@ -44,8 +44,9 @@ test("group members show by name and are not offered again", { skip, timeout: 40
     await until(`document.querySelector(".group-chips .chip")`, "a group with a member");
     const chip = await ev(`document.querySelector(".group-chips .chip").firstChild.textContent`);
     assert.ok(!/^0x/i.test(chip), `the member shows as ${chip}`);
-    const offered = await ev(`[...document.querySelectorAll(".group-chips + div option")].map((o) => o.value.toLowerCase())`);
-    assert.ok(!offered.includes(LAMP.toLowerCase()), "a member is offered again");
+    const offered = await ev(`[...document.querySelectorAll(".group-chips + div")].map((g) => [...g.querySelectorAll("option")].map((o) => o.value.toLowerCase()))`);
+    assert.ok(!offered[0].includes(LAMP.toLowerCase()), "a member is offered again");
+    assert.ok(offered[1].includes(LAMP.toLowerCase()), "only its second channel is a member: the first can still be added");
 });
 
 test("a script the hub refuses is not saved: the page says why and keeps the text", { skip, timeout: 40000 }, async () => {

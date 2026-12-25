@@ -35,11 +35,8 @@ async function postScript(path, src) {
     return r;
 }
 
-// Saves go via HTTP POST instead of WS — the esp_http_server WebSocket
-// path caps inbound frames at CONFIG_HTTPD_WS_RECEIVE_BUFFER (~4 KB
-// default) and trips with `httpd_ws_recv_frame: WS Message too long`
-// once a Lua script exceeds that. The REST endpoint takes up to 16 KB
-// (LUA_SCRIPT_SRC_MAX) of raw body.
+// For restoring a backup and for texts too long for one WebSocket frame: takes up to 16 KB
+// (LUA_SCRIPT_SRC_MAX) of raw body and stores it as it is.
 export async function writeScript(name, src) {
     const r = await postScript(`/api/scripts/${encodeURIComponent(name)}`, src);
     try { return await r.json(); } catch (_) { return { ok: true }; }
@@ -64,6 +61,9 @@ export async function checkScript(src) {
     try { return await call("script.check", { name: "check", src }); }
     catch (e) {
         if (e.message !== "too_large") throw e;
-        return (await postScript("/api/scripts/check/check", src)).json();
+        const r = await (await postScript("/api/scripts/check/check", src)).json();
+        // This route answers with Lua's own text, which names the line a second time.
+        if (r.err) r.err = r.err.replace(/^\[string "[^"]*"\]:\d+: /, "");
+        return r;
     }
 }

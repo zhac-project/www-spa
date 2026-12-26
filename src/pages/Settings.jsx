@@ -24,6 +24,7 @@ import { NetworkImportCard } from "./NetworkImportCard.jsx";
 import { THRESHOLD_FIELDS, thresholdPatch } from "../linkFlags.js";
 import { Modal } from "../components/Modal.jsx";
 import { Spinner } from "../components/Spinner.jsx";
+import { t, LANGS, language, setLanguage } from "../i18n.js";
 
 export function SettingsPage() {
     const d = status.value || {};
@@ -193,6 +194,18 @@ export function SettingsPage() {
                     </div>
                     <div class="muted" style="margin-top:8px;font-size:var(--text-xs)">
                         System follows your OS/browser preference. Light and Dark override it.
+                    </div>
+                    <div class="theme-radio-group" role="radiogroup" aria-label={t("Language")} style="margin-top:16px">
+                        {Object.entries(LANGS).map(([id, name]) => (
+                            <label key={id} class="theme-radio">
+                                <input type="radio" name="lang" value={id} checked={language() === id}
+                                       onChange={() => setLanguage(id).catch(() => showToast(t("The language file did not load. Try again."), "err"))} />
+                                <span class="theme-radio-label" lang={id} translate="no">{name}</span>
+                            </label>
+                        ))}
+                    </div>
+                    <div class="muted" style="margin-top:8px;font-size:var(--text-xs)">
+                        {t("The language of this page in this browser. Device names, properties, values and the hub's own messages stay as they are.")}
                     </div>
                 </Card>
 

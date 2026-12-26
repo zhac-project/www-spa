@@ -14,6 +14,7 @@ import { BrandHero } from "./components/BrandHero.jsx";
 import markUrl from "./assets/brand/zhac-mark.png";
 import { Login } from "./pages/Login.jsx";
 import { authState, authError, probeAuth } from "./stores/auth.js";
+import { t, msg } from "./i18n.js";
 
 import { InfoPage }         from "./pages/Info.jsx";
 import { DevicesPage }      from "./pages/Devices.jsx";
@@ -37,18 +38,18 @@ let booted = false;
 function ensureBootstrap() { if (!booted) { booted = true; wireBootstrap(); } }
 
 const NAV = [
-    { id: "info",     label: "Info" },
-    { id: "devices",  label: "Devices" },
-    { id: "map",      label: "Map" },
-    { id: "groups",   label: "Collections" },
-    { id: "zclgroups", label: "Groups" },
-    { id: "safety",   label: "Safety" },
-    { id: "rules",    label: "Rules" },
-    { id: "scripts",  label: "Scripts" },
-    { id: "log",      label: "Log" },
-    { id: "diag",     label: "Diag" },
-    { id: "ota",      label: "OTA" },
-    { id: "settings", label: "Settings" },
+    { id: "info",     label: msg("Info") },
+    { id: "devices",  label: msg("Devices") },
+    { id: "map",      label: msg("Map") },
+    { id: "groups",   label: msg("Collections") },
+    { id: "zclgroups", label: msg("Groups") },
+    { id: "safety",   label: msg("Safety") },
+    { id: "rules",    label: msg("Rules") },
+    { id: "scripts",  label: msg("Scripts") },
+    { id: "log",      label: msg("Log") },
+    { id: "diag",     label: msg("Diag") },
+    { id: "ota",      label: msg("OTA") },
+    { id: "settings", label: msg("Settings") },
 ];
 
 // Preact error boundary — a single render-time throw used to white-screen
@@ -66,12 +67,12 @@ class ErrorBoundary extends Component {
         if (this.state.err) {
             return (
                 <div class="page">
-                    <h2>Something went wrong</h2>
+                    <h2>{t("Something went wrong")}</h2>
                     <p class="error-text">
                         {this.state.err?.message || String(this.state.err)}
                     </p>
                     <button onClick={() => this.setState({ err: null })}>
-                        Retry
+                        {t("Retry")}
                     </button>
                 </div>
             );
@@ -90,13 +91,13 @@ export function App() {
     useEffect(() => { if (st === "ok") ensureBootstrap(); }, [st]);
 
     if (st === "checking") {
-        return <Splash><Spinner label="Connecting to controller…" /></Splash>;
+        return <Splash><Spinner label={t("Connecting to controller…")} /></Splash>;
     }
     if (st === "offline") {
         return (
             <Splash>
-                <p class="error-text">{authError.value || "Can’t reach the controller."}</p>
-                <button class="primary" onClick={() => probeAuth()}>Retry</button>
+                <p class="error-text">{authError.value || t("Can’t reach the controller.")}</p>
+                <button class="primary" onClick={() => probeAuth()}>{t("Retry")}</button>
             </Splash>
         );
     }
@@ -128,11 +129,11 @@ function AppShell() {
     return (
         <>
             <header>
-                <span class="brand">
+                <span class="brand" translate="no">
                     <img class="brand-mark" src={markUrl} alt="" width="28" height="28" />
                     ZHAC
                 </span>
-                <button class="nav-toggle" aria-label="Menu" aria-expanded={menuOpen}
+                <button class="nav-toggle" aria-label={t("Menu")} aria-expanded={menuOpen}
                         onClick={() => setMenuOpen(o => !o)}>☰</button>
                 <nav class={menuOpen ? "open" : ""}>
                     {NAV.filter((n) => n.id !== "map" || netmapSupported.value === true).map(n => (
@@ -149,12 +150,12 @@ function AppShell() {
                                setMenuOpen(false);
                                navigate(n.id);
                            }}>
-                            {n.label}
+                            {t(n.label)}
                         </a>
                     ))}
                 </nav>
                 <span class={"ws-dot " + (connected ? "connected" : "disconnected")}
-                      title={connected ? "WebSocket connected" : "WebSocket disconnected"} />
+                      title={connected ? t("WebSocket connected") : t("WebSocket disconnected")} />
             </header>
             <main>
                 <ErrorBoundary>

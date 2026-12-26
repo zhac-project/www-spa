@@ -66,7 +66,8 @@ test("device page: the Link card gives the signal at the hub, counters and a bad
     assert.match((await texts(".link-card .link-flags"))[0], /^Flagged for/);
     // a routed device with a record names its relay
     await open(`/device/${encodeURIComponent(RADIATOR)}`, Q(".link-card"));
-    assert.equal((await rowsOf())["Last relay"], "living_room_lamp (0x1C07)", "a relay the device list knows is named");
+    // the list can come after the card: until then the relay is its address
+    await until(`[...document.querySelectorAll(".link-card tr")].find((r) => r.querySelector("th").textContent.trim() === "Last relay")?.querySelector("td").textContent.trim() === "living_room_lamp (0x1C07)"`, "the relay's name from the device list");
     await open(`/device/${encodeURIComponent(LAMP)}`, Q(".link-card"));
     assert.equal(await ev(`${Q(".link-card")}.querySelector(".badge") === null`), true, "nothing weak: no badge");
     const lamp = await rowsOf();

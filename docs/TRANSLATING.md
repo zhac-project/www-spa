@@ -23,7 +23,7 @@ These stay as they are:
 - the words of rules and scripts (`ON … DO … ENDON`, `zigbee.set`), code samples and log lines;
 - anything saved on the hub, such as the name a template proposes for a rule or an alarm profile;
 - names: ZHAC, Zigbee, Home Assistant, MQTT, Matter, Wi-Fi, Telegram; short terms users know from elsewhere: IEEE, LQI, OTA,
-  GPIO, API, IP.
+  GPIO, API, IP. (The page named OTA has a translated name: «Оновлення».)
 
 ## Ukrainian
 

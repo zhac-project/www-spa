@@ -97,7 +97,7 @@ export function DeviceDetailPage() {
                 // A failed refresh keeps the page and what is being typed on it, unless the hub no longer knows the device.
                 if (other || e.message === "device not found") setError(e.message);
                 // A second drop is no answer: the next reconnect asks again.
-                else if (e.message !== "websocket closed" && e.message !== "not connected") showToast(t("Could not refresh this device: {error}", { error: e.message }), "err");
+                else if (!e.offline) showToast(t("Could not refresh this device: {error}", { error: e.message }), "err");
             });
         return () => { cancelled = true; };
     }, [ieee, again]);
@@ -1150,7 +1150,7 @@ function BindTab({ ieee }) {
                    style="width:60px" onInput={(e) => setEp(e.currentTarget.value)} /></label>
             <label style="margin-right:10px">{t("Cluster")}{" "}<input value={cluster}
                    style="width:80px" onInput={(e) => setCluster(e.currentTarget.value)} /></label>
-            <button class="primary small" onClick={() => submit(false)}>{t("Bind")}</button>
+            <button class="primary small" onClick={() => submit(false)}>{t("Bind##button")}</button>
             <button class="small" style="margin-left:6px" onClick={() => submit(true)}>{t("Unbind from the hub")}</button>
         </div>
     );

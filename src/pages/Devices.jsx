@@ -281,10 +281,10 @@ function saveSort(s) {
 const viewStorage = () => { try { return localStorage; } catch { return null; } };
 
 // A column header that sorts the table: a button styled as the header text.
-function SortTh({ col, sort, onSort, class: cls, children }) {
+function SortTh({ col, sort, onSort, class: cls, translate, children }) {
     const active = sort && sort.col === col;
     return (
-        <th class={cls} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+        <th class={cls} translate={translate} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
             <button type="button" class="th-sort" onClick={() => onSort(col)}>
                 {children}{active && <span class="th-sort-dir" aria-hidden="true">{sort.dir === "asc" ? " ▲" : " ▼"}</span>}
             </button>

@@ -63,7 +63,7 @@ function connect() {
 
     ws.addEventListener("close", () => {
         ui.value = { ...ui.value, connected: false };
-        rejectAll(new Error("websocket closed"));
+        rejectAll(offline(t("websocket closed")));
         if (!refused) reconnectTimer = setTimeout(connect, 1000);
     });
 
@@ -129,6 +129,9 @@ export function reconnectIn(ms) {
     reconnectTimer = setTimeout(connect, ms);
 }
 
+// No answer from the hub, as opposed to an answer that is an error.
+const offline = (text) => Object.assign(new Error(text), { offline: true });
+
 // Fire a command; resolve with `data`, reject with Error(err). A command too
 // long for one frame is refused here with "too_large": the hub would close
 // the socket on it.
@@ -136,7 +139,7 @@ export function call(cmd, args = {}) {
     if (firstSocket && ws.readyState === WebSocket.CONNECTING) return firstSocket.then(() => call(cmd, args));
     return new Promise((resolve, reject) => {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
-            reject(new Error("not connected"));
+            reject(offline(t("not connected")));
             return;
         }
         const id = seq++;

@@ -26,6 +26,15 @@ import { Modal } from "../components/Modal.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 import { t, tx, msg, LANGS, language, setLanguage } from "../i18n.js";
 
+async function chooseLanguage(id) {
+    try { await setLanguage(id); } catch {
+        // Nothing changed, so nothing draws the radios again: put the mark back by hand.
+        const now = document.querySelector(`input[name="lang"][value="${language()}"]`);
+        if (now) now.checked = true;
+        showToast(t("The language file did not load. Reload the page and try again."), "err");
+    }
+}
+
 export function SettingsPage() {
     const d = status.value || {};
     const loaded = d.uptime != null;   // the first status has landed
@@ -191,7 +200,7 @@ export function SettingsPage() {
                         {Object.entries(LANGS).map(([id, name]) => (
                             <label key={id} class="theme-radio">
                                 <input type="radio" name="lang" value={id} checked={language() === id}
-                                       onChange={() => setLanguage(id).catch(() => showToast(t("The language file did not load. Try again."), "err"))} />
+                                       onChange={() => chooseLanguage(id)} />
                                 <span class="theme-radio-label" lang={id} translate="no">{name}</span>
                             </label>
                         ))}

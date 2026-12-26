@@ -6,6 +6,10 @@ import assert from "node:assert/strict";
 import { t, tn, tx, msg, LANGS, language, preferred, setLanguage } from "../src/i18n.js";
 import { scan, sources } from "./i18n-scan.mjs";
 
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });   // the stores behind the client read the theme
+globalThis.document = { documentElement: { dataset: {}, setAttribute() {}, style: {} } };
+const { call } = await import("../src/ws/client.js");
+
 const dicts = {};
 for (const lang of Object.keys(LANGS)) if (lang !== "en") dicts[lang] = (await import(`../src/lang/${lang}.js`)).default;
 const holes = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -50,6 +54,21 @@ test("the language: the saved one, else the browser's first that the page has, e
     assert.equal(preferred(null, ["de-DE"]), "en");
     assert.equal(preferred("xx", undefined), "en");
     assert.equal(preferred("constructor", []), "en");
+});
+
+test("a choice changed before its file came is not the one saved", async () => {
+    const saved = {};
+    globalThis.localStorage = { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } };
+    try {
+        await Promise.all([setLanguage("uk"), setLanguage("en")]);
+        assert.equal(language(), "en");
+        assert.equal(saved.lang, "en");
+    } finally { delete globalThis.localStorage; }
+});
+
+test("a command with no connection fails in the page's words, and a caller can tell it from a hub's answer", async () => {
+    await setLanguage("uk");
+    await assert.rejects(call("status.get"), { message: "немає з’єднання з хабом", offline: true });
 });
 
 const found = sources().map((f) => scan(f));

@@ -8,7 +8,7 @@ import { logs, paused, togglePause, clearLogs, levelFilter,
          setLevelFilter, bootstrapLogs } from "../stores/logs.js";
 import { copyText } from "../utils/clipboard.js";
 import { showToast } from "../stores/ui.js";
-import { t, msg } from "../i18n.js";
+import { t, msg, locale } from "../i18n.js";
 
 const LEVELS = [
     { v: "",  label: msg("All##level") },
@@ -22,7 +22,7 @@ const LEVELS = [
 // One line per entry, same fields the viewer shows plus a clock time --
 // useful once the text is out of the scrolling view and in a paste target.
 function fmtLogLine(l) {
-    const time = l.ts ? new Date(l.ts).toLocaleTimeString() : "—";
+    const time = l.ts ? new Date(l.ts).toLocaleTimeString(locale()) : "—";
     return `${time} [${l.level || "I"}] ${l.tag ? l.tag + ": " : ""}${l.msg}`;
 }
 

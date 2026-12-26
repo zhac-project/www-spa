@@ -63,24 +63,30 @@ export function preferred(saved, wanted) {
     return "en";
 }
 
+// For toLocaleString: the page's language, or the browser's own English.
+export const locale = () => (language() === "en" ? undefined : language());
+
 let asked = 0;   // the last language asked for wins, whichever file comes first
 async function use(lang) {
     const turn = ++asked;
     const words = LOADERS[lang] ? (await LOADERS[lang]()).default : {};
-    if (turn !== asked) return;
+    if (turn !== asked) return false;
     current.value = { lang, words, plural: LOADERS[lang] ? pluralOf(lang) : null };
     if (typeof document !== "undefined") document.documentElement.lang = lang;
+    return true;
 }
 
-// Before the first render. A language file that does not come leaves the page in English.
+// Before the first render. A language file that does not come leaves the page in English; a slow one holds the page for 5 s
+// at most, and the page changes to it when it comes.
 export async function initLanguage() {
     let saved = null;
     try { saved = localStorage.getItem(KEY); } catch { /* storage off */ }
-    try { await use(preferred(saved, navigator.languages)); } catch { /* English */ }
+    const loaded = use(preferred(saved, navigator.languages)).catch(() => {});
+    await Promise.race([loaded, new Promise((r) => setTimeout(r, 5000))]);
 }
 
 // The choice in Settings: kept once its file came. Throws when it did not.
 export async function setLanguage(lang) {
-    await use(lang);
+    if (!await use(lang)) return;   // another choice came after this one
     try { localStorage.setItem(KEY, lang); } catch { /* storage off: until the page is closed */ }
 }

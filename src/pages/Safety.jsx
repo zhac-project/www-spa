@@ -6,7 +6,7 @@
 // the hub words it), and saves the shortcuts as ordinary rules. Words, templates and rule text: src/alarm.js.
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { msg, t, tn, tx } from "../i18n.js";
+import { msg, t, tn, tx, locale } from "../i18n.js";
 import { call, on, onOpen } from "../ws/client.js";
 import { devices, deviceDetails, loadDetails, sameIeee } from "../stores/devices.js";
 import { createRule } from "../stores/rules.js";
@@ -231,7 +231,7 @@ function ProfileCard({ p, s, at, warn, editing, locked, onEdit, reload }) {
             </div>
             <p class="muted">{classLabel(p.class)} · {tn((p.sensors || []).length, "{n} sensor", "{n} sensors")} · {tn((p.outputs || []).length, "{n} output", "{n} outputs")}</p>
             <table class="kv-table"><tbody>
-                {s?.since > 0 && <tr><th>{t("Since")}</th><td>{new Date(s.since * 1000).toLocaleString()}</td></tr>}
+                {s?.since > 0 && <tr><th>{t("Since")}</th><td>{new Date(s.since * 1000).toLocaleString(locale())}</td></tr>}
                 {counting && <tr><th>{countdownLabel(state)}</th><td><strong class="safety-count">{fmtLeft(leftNow(s.left, at, now))}</strong></td></tr>}
                 {s?.cause && <tr><th>{t("Set off by")}</th><td>{s.sensor || nameOf(s.cause)}</td></tr>}
                 {s?.bypassed?.length > 0 && <tr><th>{t("Not guarded until disarm")}</th><td>{s.bypassed.map(nameOf).join(", ")}</td></tr>}

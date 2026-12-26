@@ -6,6 +6,7 @@
 // retried here: the refusal goes to onAuthRefused(fn), which decides when to try again (stores/auth.js).
 import { ui } from "../stores/ui.js";
 import { frameTooLarge } from "./frame.js";
+import { t } from "../i18n.js";
 
 let ws = null;
 let seq = 1;
@@ -97,7 +98,7 @@ function connect() {
             const { resolve, reject } = pending.get(msg.id);
             pending.delete(msg.id);
             if (msg.ok) resolve(msg.data);
-            else reject(new Error(msg.err || "request failed"));
+            else reject(new Error(msg.err || t("request failed")));
         }
     });
 
@@ -148,7 +149,7 @@ export function call(cmd, args = {}) {
         setTimeout(() => {
             if (pending.get(id) === entry) {
                 pending.delete(id);
-                reject(new Error("request timed out: " + cmd));
+                reject(new Error(t("request timed out: {cmd}", { cmd })));
             }
         }, REQUEST_TIMEOUT_MS);
     });

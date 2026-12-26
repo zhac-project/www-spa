@@ -9,13 +9,14 @@ import { groups, bootstrapGroups, createGroup, updateGroup,
 import { devices } from "../stores/devices.js";
 import { showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { Modal } from "../components/Modal.jsx";
+import { t, msg } from "../i18n.js";
 
 // Minimal cluster/cmd picker parity with the legacy UI.
 const GROUP_CMDS = [
-    { label: "On",       cluster: 0x0006, cmd: 0x01 },
-    { label: "Off",      cluster: 0x0006, cmd: 0x00 },
-    { label: "Toggle",   cluster: 0x0006, cmd: 0x02 },
-    { label: "Identify", cluster: 0x0003, cmd: 0x00 },
+    { label: msg("On##cmd"),  cluster: 0x0006, cmd: 0x01 },
+    { label: msg("Off##cmd"), cluster: 0x0006, cmd: 0x00 },
+    { label: msg("Toggle"),   cluster: 0x0006, cmd: 0x02 },
+    { label: msg("Identify"), cluster: 0x0003, cmd: 0x00 },
 ];
 
 export function GroupsPage() {
@@ -31,25 +32,25 @@ export function GroupsPage() {
     async function doCreate() {
         const name = (newName || "").trim();
         if (!name) return;
-        const ok = await withToast(() => createGroup({ name }), "Collection created", "Create failed");
+        const ok = await withToast(() => createGroup({ name }), t("Collection created"), t("Create failed"));
         if (ok === SUCCESS) { setCreating(false); setNewName(""); refresh(); }
     }
 
     async function removeGroup(g) {
-        if (!confirm(`Delete collection "${g.name}" (id ${g.id})?`)) return;
-        const ok = await withToast(() => delGroupCall(g.id), "Deleted", "Delete failed");
+        if (!confirm(t("Delete collection \"{name}\" (id {id})?", { name: g.name, id: g.id }))) return;
+        const ok = await withToast(() => delGroupCall(g.id), t("Deleted"), t("Delete failed"));
         if (ok === SUCCESS) refresh();
     }
 
     async function send(g, spec) {
         await withToast(
             () => groupCmd({ id: g.id, ep: 1, cluster: spec.cluster, cmd: spec.cmd }),
-            `Sent ${spec.label} to ${g.name}`, "Send failed");
+            t("Sent {command} to {name}", { command: t(spec.label), name: g.name }), t("Send failed"));
     }
 
     async function removeMember(g, ieee) {
         const members = (g.members || []).filter(m => m.ieee !== ieee);
-        const ok = await withToast(() => updateGroup({ id: g.id, members }), "Member removed", "Failed");
+        const ok = await withToast(() => updateGroup({ id: g.id, members }), t("Member removed"), t("Failed"));
         if (ok === SUCCESS) refresh();
     }
 
@@ -59,24 +60,24 @@ export function GroupsPage() {
         if (!ieee) return;
         const members = g.members || [];
         if (members.length >= MAX_MEMBERS) {
-            showToast(`Collection is full (${MAX_MEMBERS} members max)`, "err");
+            showToast(t("Collection is full ({max} members max)", { max: MAX_MEMBERS }), "err");
             return;
         }
         const ok = await withToast(
             () => updateGroup({ id: g.id, members: [...members, { ieee, ep: 1 }] }),
-            "Member added", "Failed");
+            t("Member added"), t("Failed"));
         if (ok === SUCCESS) refresh();
     }
 
     return (
         <div class="page">
             <div class="toolbar">
-                <button onClick={() => bootstrapGroups().catch(e => showToast(e.message, "err"))}>Refresh</button>
-                <button class="primary" onClick={() => setCreating(true)}>+ New Collection</button>
+                <button onClick={() => bootstrapGroups().catch(e => showToast(e.message, "err"))}>{t("Refresh")}</button>
+                <button class="primary" onClick={() => setCreating(true)}>{t("+ New Collection")}</button>
             </div>
 
             {groups.value.length === 0 ? (
-                <p class="empty-text">No collections yet.</p>
+                <p class="empty-text">{t("No collections yet.")}</p>
             ) : (
                 <div id="groups-container">
                     {groups.value.map(g => (
@@ -85,17 +86,17 @@ export function GroupsPage() {
                                 <strong>{g.name}</strong>{" "}
                                 <span class="muted">#{g.id}</span>
                                 <span class="toolbar-spacer" />
-                                <button class="small danger" onClick={() => removeGroup(g)}>Delete</button>
+                                <button class="small danger" onClick={() => removeGroup(g)}>{t("Delete")}</button>
                             </div>
                             <div class="group-chips">
                                 {(g.members || []).length === 0
-                                    ? <span class="muted">No members.</span>
+                                    ? <span class="muted">{t("No members.")}</span>
                                     : (g.members || []).map(m => {
                                         const dev = devMap[m.ieee];
                                         return (
                                             <span key={m.ieee} class="chip">
                                                 {dev ? dev.name || m.ieee : m.ieee}
-                                                <button title="Remove"
+                                                <button title={t("Remove")}
                                                         onClick={() => removeMember(g, m.ieee)}>×</button>
                                             </span>
                                         );
@@ -104,10 +105,10 @@ export function GroupsPage() {
                             <AddMemberRow g={g} devices={devices.value || []}
                                           onAdd={(ieee) => addMember(g, ieee)} />
                             <div class="group-cmd-row">
-                                <span class="muted">Send:</span>
+                                <span class="muted">{t("Send:")}</span>
                                 {GROUP_CMDS.map(c => (
                                     <button key={c.label} class="small"
-                                            onClick={() => send(g, c)}>{c.label}</button>
+                                            onClick={() => send(g, c)}>{t(c.label)}</button>
                                 ))}
                             </div>
                         </div>
@@ -116,18 +117,16 @@ export function GroupsPage() {
             )}
 
             <Modal open={creating}
-                   title="New Collection"
+                   title={t("New Collection")}
                    onClose={() => setCreating(false)}
                    footer={<>
-                       <button onClick={() => setCreating(false)}>Cancel</button>
-                       <button class="primary" onClick={doCreate}>Create</button>
+                       <button onClick={() => setCreating(false)}>{t("Cancel")}</button>
+                       <button class="primary" onClick={doCreate}>{t("Create")}</button>
                    </>}>
-                <label class="field-label">Name</label>
+                <label class="field-label">{t("Name")}</label>
                 <input class="field-input" value={newName}
                        onInput={(e) => setNewName(e.currentTarget.value)} />
-                <p class="field-hint">A collection re-sends one command to every member (gateway
-                    fan-out). For hardware zone-remotes, use a device's Groups tab instead.
-                    Add devices from the collection card after creating.</p>
+                <p class="field-hint">{t("A collection re-sends one command to every member (gateway fan-out). For hardware zone-remotes, use a device's Groups tab instead. Add devices from the collection card after creating.")}</p>
             </Modal>
         </div>
     );
@@ -145,13 +144,13 @@ function AddMemberRow({ g, devices, onAdd }) {
         <div class="group-add-row">
             <select class="field-input small" value={sel}
                     onChange={(e) => setSel(e.currentTarget.value)}>
-                <option value="">Add device…</option>
+                <option value="">{t("Add device…")}</option>
                 {candidates.map(d => (
                     <option key={d.ieee} value={d.ieee}>{d.name || d.ieee}</option>
                 ))}
             </select>
             <button class="small primary" disabled={!sel}
-                    onClick={() => { onAdd(sel); setSel(""); }}>Add</button>
+                    onClick={() => { onAdd(sel); setSel(""); }}>{t("Add")}</button>
         </div>
     );
 }

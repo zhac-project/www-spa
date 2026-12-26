@@ -8,6 +8,7 @@ import { useEffect, useReducer, useState } from "preact/hooks";
 import { setDeviceAttr } from "../stores/devices.js";
 import { showToast } from "../stores/ui.js";
 import { timerKeys, gangLabel, fmtAt } from "../timer.js";
+import { t } from "../i18n.js";
 
 const PRESETS = [15, 30, 60];
 const at = (f) => `${f.clock} (${f.rel})`;
@@ -15,19 +16,19 @@ const at = (f) => `${f.clock} (${f.rel})`;
 export function TimerCard({ ieee, gang, attrs }) {
     const keys = timerKeys(gang);
     const label = gangLabel(gang);
-    const title = label ? `Timer · ${label}` : "Timer";
+    const title = label ? t("Timer · {label}", { label }) : t("Timer");
     const [typed, setTyped] = useState({});                 // field -> text in the box
     const [busy, setBusy] = useState(false);
     const [, tick] = useReducer((n) => n + 1, 0);
-    useEffect(() => { const t = setInterval(tick, 30000); return () => clearInterval(t); }, []);   // only the "in 12 min" labels age
+    useEffect(() => { const timer = setInterval(tick, 30000); return () => clearInterval(timer); }, []);   // only the "in 12 min" labels age
 
     async function send(key, minutes, field) {
         setBusy(true);
         try {
             await setDeviceAttr(ieee, key, minutes);
-            if (field) setTyped((t) => ({ ...t, [field]: "" }));
+            if (field) setTyped((v) => ({ ...v, [field]: "" }));
         } catch (err) {
-            showToast("Timer: " + err.message, "err");
+            showToast(t("Timer: {error}", { error: err.message }), "err");
         } finally {
             setBusy(false);
         }
@@ -44,17 +45,17 @@ export function TimerCard({ ieee, gang, attrs }) {
             <form class="timer-row" onSubmit={submit(key, id)}>
                 <label for={inputId}>{text}</label>
                 {presets && (
-                    <span class="timer-presets" role="group" aria-label={`${text} presets`}>
+                    <span class="timer-presets" role="group" aria-label={t("{action} presets", { action: text })}>
                         {PRESETS.map((m) => (
                             <button key={m} type="button" class="secondary" disabled={busy}
-                                    aria-label={`${text} ${m} minutes`} onClick={() => send(key, m)}>{m}</button>
+                                    aria-label={t("{action} {n} minutes", { action: text, n: m })} onClick={() => send(key, m)}>{m}</button>
                         ))}
                     </span>
                 )}
                 <input id={inputId} type="number" inputmode="numeric" min="1" max="1440" step="1" required
-                       value={typed[id] ?? ""} onInput={(e) => setTyped((t) => ({ ...t, [id]: e.currentTarget.value }))} />
-                <span class="timer-unit">min</span>
-                <button type="submit" class="secondary" disabled={busy} aria-label={`Set ${text}`}>Set</button>
+                       value={typed[id] ?? ""} onInput={(e) => setTyped((v) => ({ ...v, [id]: e.currentTarget.value }))} />
+                <span class="timer-unit">{t("min")}</span>
+                <button type="submit" class="secondary" disabled={busy} aria-label={t("Set {action}", { action: text })}>{t("Set")}</button>
             </form>
         );
     };
@@ -62,19 +63,20 @@ export function TimerCard({ ieee, gang, attrs }) {
     const on = fmtAt(attrs[keys.onAt], Date.now());        // display only: the hub says when
     const off = fmtAt(attrs[keys.offAt], Date.now());
     const pending = !!(on || off);
-    const status = !pending ? "No timer running"
-        : on?.unknown || off?.unknown ? "Timer running"
-        : [on && `Turns on at ${at(on)}`, off && `${on ? "off" : "Turns off"} at ${at(off)}`].filter(Boolean).join(" · ");
+    const offText = () => (on ? t("off at {time}", { time: at(off) }) : t("Turns off at {time}", { time: at(off) }));
+    const status = !pending ? t("No timer running")
+        : on?.unknown || off?.unknown ? t("Timer running")
+        : [on && t("Turns on at {time}", { time: at(on) }), off && offText()].filter(Boolean).join(" · ");
 
     return (
         <section class="timer-card" aria-label={title}>
             <h4>{title}</h4>
-            {row("for", keys.onFor, "On for", true)}
-            {row("in", keys.onIn, "Turn on in")}
-            {row("out", keys.offIn, "Turn off in")}
+            {row("for", keys.onFor, t("On for"), true)}
+            {row("in", keys.onIn, t("Turn on in"))}
+            {row("out", keys.offIn, t("Turn off in"))}
             <div class="timer-status">
                 <span aria-live="polite">{status}</span>
-                {pending && <button type="button" class="secondary" disabled={busy} onClick={() => send(keys.onFor, 0)}>Cancel</button>}
+                {pending && <button type="button" class="secondary" disabled={busy} onClick={() => send(keys.onFor, 0)}>{t("Cancel")}</button>}
             </div>
         </section>
     );

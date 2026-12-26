@@ -9,6 +9,7 @@ import { Card } from "../components/Card.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
 import { loadSound, saveSound, playSound, stopSound } from "../sound.js";
+import { t } from "../i18n.js";
 
 export function SoundCard() {
     const [s, setS]       = useState(null);   // the GET body, as src/sound.js maps it
@@ -47,7 +48,7 @@ export function SoundCard() {
             adopt(d);
         } catch (e) {
             if (!newest()) return;
-            showToast(`Failed: ${e.message}`, "err");
+            showToast(t("Failed: {error}", { error: e.message }), "err");
             // Refused: the hub's state again, for the slider and the switch (the checkbox flipped on the click, and
             // setting the same state back would not render). If the hub cannot be read, its last state, as a new object.
             loadSound().then((d) => newest() && adopt(d)).catch(() => newest() && adopt({ ...hub.current }));
@@ -63,24 +64,24 @@ export function SoundCard() {
         timer.current = setTimeout(function send() {
             if (keyDown.current) { timer.current = setTimeout(send, 300); return; }
             picked.current = null;
-            save({ volume: v }, "Volume saved");
+            save({ volume: v }, t("Volume saved"));
         }, 300);
     }
-    const play = (name) => withToast(() => playSound(name), null, "Failed");
-    const stop = () => withToast(stopSound, null, "Failed");
+    const play = (name) => withToast(() => playSound(name), null, t("Failed"));
+    const stop = () => withToast(stopSound, null, t("Failed"));
 
-    if (s == null) return <Card title="Sound">{loadErr ? <p class="error-text">{loadErr}</p> : "…"}</Card>;
+    if (s == null) return <Card title={t("Sound")}>{loadErr ? <p class="error-text">{loadErr}</p> : "…"}</Card>;
     if (!s.present) return (
-        <Card title="Sound">
-            <p class="empty-text">No speaker found on this board</p>
+        <Card title={t("Sound")}>
+            <p class="empty-text">{t("No speaker found on this board")}</p>
             {s.error && <p class="error-text">{s.error}</p>}
         </Card>
     );
 
     const pct = s.max > 0 ? Math.min(100, Math.round(vol * 100 / s.max)) : 0;
     return (
-        <Card title="Sound">
-            <div class="light-row-head"><label for="sound-volume">Volume</label><b>{vol}</b></div>
+        <Card title={t("Sound")}>
+            <div class="light-row-head"><label for="sound-volume">{t("Volume")}</label><b>{vol}</b></div>
             <input id="sound-volume" class="light-range" type="range" min="0" max={s.max} step="1" value={vol}
                    style={`background:linear-gradient(90deg,var(--blue) 0 ${pct}%,var(--border) ${pct}% 100%)`}
                    onInput={(e) => pick(Number(e.currentTarget.value), false)}
@@ -88,20 +89,20 @@ export function SoundCard() {
                    onKeyDown={() => { keyDown.current = true; }}
                    onKeyUp={() => { keyDown.current = false; }}
                    onBlur={() => { keyDown.current = false; }} />
-            <ToggleRow label="Mute" checked={s.muted} onChange={(v) => save({ muted: v })} />
-            <p class="field-hint">Urgent sounds (alarm, siren, fire, co) still play</p>
+            <ToggleRow label={t("Mute##sound")} checked={s.muted} onChange={(v) => save({ muted: v })} />
+            <p class="field-hint">{t("Urgent sounds (alarm, siren, fire, co) still play")}</p>
             {s.error && <p class="error-text">{s.error}</p>}
             {s.sounds.map(x => (
                 <div key={x.name} style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
                     <code>{x.name}</code>
-                    {x.loop && <Badge kind="off">loop</Badge>}
-                    {x.urgent && <Badge kind="warn">urgent</Badge>}
-                    <button type="button" class="small" style="margin-left:auto" aria-label={`Play ${x.name}`}
+                    {x.loop && <Badge kind="off">{t("loop##sound")}</Badge>}
+                    {x.urgent && <Badge kind="warn">{t("urgent##sound")}</Badge>}
+                    <button type="button" class="small" style="margin-left:auto" aria-label={t("Play {name}", { name: x.name })}
                             onClick={() => play(x.name)}>▶</button>
                 </div>
             ))}
             <div class="btn-strip" style="margin-top:8px">
-                <button type="button" class="small" onClick={stop}>■ Stop</button>
+                <button type="button" class="small" onClick={stop}>{t("■ Stop")}</button>
             </div>
         </Card>
     );

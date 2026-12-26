@@ -10,6 +10,7 @@ import { rules, bootstrapRules, createRule, updateRule, enableRule,
 import { fmtAgo, fmtSkip } from "../utils.js";
 import { devices, bootstrapDevices, setDeviceAttr, deviceDetails, loadDetails } from "../stores/devices.js";
 import { showToast, withToast, SUCCESS } from "../stores/ui.js";
+import { t, tn, tx } from "../i18n.js";
 import { Modal } from "../components/Modal.jsx";
 import { CodeEditor } from "../components/CodeEditor.jsx";
 import { RuleHelp } from "../components/RuleHelp.jsx";
@@ -32,29 +33,30 @@ function RecipeField({ field, value, onChange }) {
         }));
         return (
             <label class="field-label">
-                {field.label}
+                {t(field.label)}
                 <select class="field-input" value={value || ""} onChange={e => onChange(e.currentTarget.value)}>
-                    <option value="">— choose —</option>
+                    <option value="">{t("— choose —")}</option>
                     {fitting.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
                 {fitting.length === 0 && (
                     <span class="field-hint">{field.timer
-                        ? "No paired device takes the hub's timers: it takes a mains plug, relay or light."
-                        : <>No paired device reports <code>{field.expose}</code>{field.writable ? " that the hub can set" : ""}.</>}
-                        {" "}Pair one first (Devices → Add a device).</span>
+                        ? t("No paired device takes the hub's timers: it takes a mains plug, relay or light.")
+                        : field.writable ? tx("No paired device reports {property} that the hub can set.", { property: <code>{field.expose}</code> })
+                        : tx("No paired device reports {property}.", { property: <code>{field.expose}</code> })}
+                        {" "}{t("Pair one first (Devices → Add a device).")}</span>
                 )}
             </label>
         );
     }
     if (field.kind === "time") {
         return (
-            <label class="field-label">{field.label}
+            <label class="field-label">{t(field.label)}
                 <input class="field-input" type="time" value={value || ""} onInput={e => onChange(e.currentTarget.value)} />
             </label>
         );
     }
     return (
-        <label class="field-label">{field.label}
+        <label class="field-label">{t(field.label)}
             <input class="field-input" type="number" min={field.min || 1} max={field.max || 9999} value={value ?? ""}
                    onInput={e => onChange(e.currentTarget.value)} />
         </label>
@@ -90,13 +92,14 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
         const a = recipe.test(values);
         setTesting(true);
         await withToast(() => setDeviceAttr(a.ieee, a.key, a.value),
-                        `Sent: ${nameOf(a.ieee)} ${a.key} → ${a.value ? "on" : "off"}. Did it react?`, "The hub refused");
+                        t("Sent: {name} {key} → {value}. Did it react?", { name: nameOf(a.ieee), key: a.key, value: a.value ? "on" : "off" }),
+                        t("The hub refused"));
         setTesting(false);
     }
 
     async function save() {
         for (const r of built) {
-            const ok = await withToast(() => createRule({ name: r.name, dsl: r.dsl }), `Saved: ${r.name}`, "Save failed");
+            const ok = await withToast(() => createRule({ name: r.name, dsl: r.dsl }), t("Saved: {name}", { name: r.name }), t("Save failed"));
             if (ok !== SUCCESS) return;
         }
         onSaved();
@@ -104,13 +107,13 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
 
     return (
         <>
-            <label class="field-label">What should happen?
+            <label class="field-label">{t("What should happen?")}
                 <select class="field-input" value={recipeId} onChange={e => pick(e.currentTarget.value)}>
-                    <option value="">— choose a recipe —</option>
-                    {RECIPES.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}
+                    <option value="">{t("— choose a recipe —")}</option>
+                    {RECIPES.map(r => <option key={r.id} value={r.id}>{t(r.title)}</option>)}
                 </select>
             </label>
-            {recipe && loading && <p class="field-hint">Reading what your devices can do…</p>}
+            {recipe && loading && <p class="field-hint">{t("Reading what your devices can do…")}</p>}
             {recipe && !loading && recipe.fields.map(f => (
                 <RecipeField key={f.key} field={f} value={values[f.key]}
                              onChange={v => setValues({ ...values, [f.key]: v })} />
@@ -118,15 +121,15 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
             {recipe && !loading && (
                 <div class="recipe-preview">
                     {missing
-                        ? <p class="field-hint">Choose: <strong>{missing}</strong>.</p>
+                        ? <p class="field-hint">{tx("Choose: {field}.", { field: <strong>{t(missing)}</strong> })}</p>
                         : <>
                             <p><strong>{describe(recipe, values, nameOf)}</strong></p>
                             <pre class="dsl-preview">{built.map(r => humanize(r.dsl, devices.value)).join("\n")}</pre>
                             <div class="btn-strip">
-                                <button onClick={testAction} disabled={testing}>Test the action now</button>
+                                <button onClick={testAction} disabled={testing}>{t("Test the action now")}</button>
                                 <button onClick={() => onEditAsDsl(built)} disabled={built.length !== 1}
-                                        title={built.length !== 1 ? "This recipe makes two rules; edit them from the list" : ""}>
-                                    Edit as DSL
+                                        title={built.length !== 1 ? t("This recipe makes two rules; edit them from the list") : ""}>
+                                    {t("Edit as DSL")}
                                 </button>
                             </div>
                           </>}
@@ -134,7 +137,7 @@ function RecipeBuilder({ name, setName, dirtyRef, onSaved, onEditAsDsl }) {
             )}
             <div class="btn-strip">
                 <button class="primary" onClick={save} disabled={!recipe || !!missing}>
-                    {built.length > 1 ? `Save ${built.length} rules` : "Save rule"}
+                    {built.length > 1 ? tn(built.length, "Save {n} rule", "Save {n} rules") : t("Save rule")}
                 </button>
             </div>
         </>
@@ -158,14 +161,14 @@ export function RulesPage() {
     useEffect(() => {
         const tick = () => { if (document.visibilityState === "visible") refreshRuleStatus(); };
         tick();
-        const t = setInterval(tick, 5000);
+        const timer = setInterval(tick, 5000);
         document.addEventListener("visibilitychange", tick);
-        return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); };
+        return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
     }, []);
 
     async function useThisClock() {
         const ok = await lendBrowserClock();
-        showToast(ok ? "Hub clock set from this device" : "The hub did not take the time",
+        showToast(ok ? t("Hub clock set from this device") : t("The hub did not take the time"),
                   ok ? "ok" : "err");
     }
 
@@ -187,21 +190,21 @@ export function RulesPage() {
     function dismiss() {
         const changed = recipeDirty.current ||
             (editing.name || "") !== editing.was.name || (editing.dsl || "") !== editing.was.dsl;
-        if (!changed || confirm("Discard your changes?")) close();
+        if (!changed || confirm(t("Discard your changes?"))) close();
     }
 
     async function toggle(r) {
         await withToast(() => enableRule(r.id, !r.enabled),
-                         r.enabled ? "Disabled" : "Enabled", "Failed");
+                         r.enabled ? t("Disabled") : t("Enabled"), t("Failed"));
     }
 
     async function remove(r) {
-        if (!confirm("Delete rule " + r.id + "?")) return;
-        await withToast(() => delRuleCall(r.id), "Deleted", "Delete failed");
+        if (!confirm(t("Delete rule {id}?", { id: r.id }))) return;
+        await withToast(() => delRuleCall(r.id), t("Deleted"), t("Delete failed"));
     }
 
     async function runNow(r) {
-        await withToast(() => runRule(r.id), `Ran ${r.name || "rule " + r.id}`, "Run failed");
+        await withToast(() => runRule(r.id), r.name ? t("Ran {name}", { name: r.name }) : t("Ran rule {id}", { id: r.id }), t("Run failed"));
         refreshRuleStatus();
     }
 
@@ -212,7 +215,7 @@ export function RulesPage() {
         const ok = await withToast(
             () => editing.id == null ? createRule(body)
                                       : updateRule({ id: editing.id, ...body }),
-            "Rule saved", "Save failed");
+            t("Rule saved"), t("Save failed"));
         if (ok === SUCCESS) close();
     }
 
@@ -223,23 +226,21 @@ export function RulesPage() {
     return (
         <div class="page">
             <div class="toolbar">
-                <button onClick={() => bootstrapRules().catch(e => showToast(e.message, "err"))}>Refresh</button>
-                <button class="primary" onClick={openNew}>+ New Rule</button>
+                <button onClick={() => bootstrapRules().catch(e => showToast(e.message, "err"))}>{t("Refresh")}</button>
+                <button class="primary" onClick={openNew}>{t("+ New Rule")}</button>
             </div>
             {status.value.clock_set === false && (
                 <div class="card clock-unset" role="status">
-                    <p><strong>The hub's clock is not set yet</strong>, so scheduled rules
-                    (<code>Time#Cron</code>) and Lua cron handlers are waiting. Other rules work
-                    as usual. The hub gets the time from the internet, or from a browser that
-                    opens its web UI; after a power cut without internet it needs it again.</p>
-                    <button onClick={useThisClock}>Use this device's time</button>
+                    <p>{tx("{clock}, so scheduled rules ({cron}) and Lua cron handlers are waiting. Other rules work as usual. The hub gets the time from the internet, or from a browser that opens its web UI; after a power cut without internet it needs it again.",
+                        { clock: <strong>{t("The hub's clock is not set yet")}</strong>, cron: <code>Time#Cron</code> })}</p>
+                    <button onClick={useThisClock}>{t("Use this device's time")}</button>
                 </div>
             )}
             {rules.value.length === 0 ? (
-                <p class="empty-text">No rules yet. <strong>+ New Rule</strong> offers recipes: pick a sensor and a light, no typing.</p>
+                <p class="empty-text">{tx("No rules yet. {button} offers recipes: pick a sensor and a light, no typing.", { button: <strong>{t("+ New Rule")}</strong> })}</p>
             ) : (
                 <table class="data-table">
-                    <thead><tr><th>ID</th><th>Name</th><th>Rule</th><th>Active</th><th></th></tr></thead>
+                    <thead><tr><th translate="no">ID</th><th>{t("Name")}</th><th>{t("Rule")}</th><th>{t("Active##rule")}</th><th></th></tr></thead>
                     <tbody>
                         {rules.value.map(r => {
                             const dsl = r.dsl || r.src || "";
@@ -252,27 +253,27 @@ export function RulesPage() {
                                     <td>
                                         <span class="dsl">{humanize(dsl, devs)}</span>
                                         {unknown.length > 0 && (
-                                            <span class="rule-warn" title={`No paired device is called ${unknown.join(", ")}`}>
-                                                {" "}⚠ unknown device: {unknown.join(", ")}
+                                            <span class="rule-warn" title={t("No paired device is called {names}", { names: unknown.join(", ") })}>
+                                                {" "}{t("⚠ unknown device: {names}", { names: unknown.join(", ") })}
                                             </span>
                                         )}
                                         {s && <div class="muted" title={s.last_skip || ""}>
-                                            {s.runs ? `Last ran ${fmtAgo(s.ago)} · ${s.runs} run${s.runs === 1 ? "" : "s"}` : "Never ran"}
+                                            {s.runs ? tn(s.runs, "Last ran {ago} · {n} run", "Last ran {ago} · {n} runs", { ago: fmtAgo(s.ago) }) : t("Never ran")}
                                             {s.last_skip ? " · " + fmtSkip(s.last_skip) : ""}
                                         </div>}
                                     </td>
                                     <td>
                                         <label class="toggle">
-                                            <input type="checkbox" checked={!!r.enabled} aria-label={`Rule ${r.name || r.id} active`}
+                                            <input type="checkbox" checked={!!r.enabled} aria-label={t("Rule {name} active", { name: r.name || r.id })}
                                                    onChange={() => toggle(r)} />
                                             <span class="toggle-slider" />
                                         </label>
                                     </td>
                                     <td>
                                         {stat && <><button class="small" onClick={() => runNow(r)}
-                                            title="Run the actions now, as if the trigger had fired">Run now</button>{" "}</>}
-                                        <button class="small" onClick={() => openEdit(r)}>Edit</button>{" "}
-                                        <button class="small danger" onClick={() => remove(r)}>Del</button>
+                                            title={t("Run the actions now, as if the trigger had fired")}>{t("Run now")}</button>{" "}</>}
+                                        <button class="small" onClick={() => openEdit(r)}>{t("Edit")}</button>{" "}
+                                        <button class="small danger" onClick={() => remove(r)}>{t("Del")}</button>
                                     </td>
                                 </tr>
                             );
@@ -282,27 +283,27 @@ export function RulesPage() {
             )}
 
             <Modal open={!!editing}
-                   title={editing && editing.id != null ? `Edit Rule #${editing.id}` : "New Rule"}
+                   title={editing && editing.id != null ? t("Edit Rule #{id}", { id: editing.id }) : t("New Rule")}
                    onClose={dismiss}
-                   footer={tab === "recipe" ? <button onClick={dismiss}>Cancel</button> : <>
-                       <button onClick={dismiss}>Cancel</button>
-                       <button class="primary" onClick={save}>Save</button>
+                   footer={tab === "recipe" ? <button onClick={dismiss}>{t("Cancel")}</button> : <>
+                       <button onClick={dismiss}>{t("Cancel")}</button>
+                       <button class="primary" onClick={save}>{t("Save")}</button>
                    </>}>
                 {editing && (
                     <>
-                        <label class="field-label" for="rule-name">Name</label>
+                        <label class="field-label" for="rule-name">{t("Name")}</label>
                         <input id="rule-name" value={editing.name || ""} class="field-input"
                                onInput={(e) => setEditing({ ...editing, name: e.currentTarget.value })} />
 
                         <div class="tabs">
                             {isNew && (
                                 <button class={"tab" + (tab === "recipe" ? " active" : "")}
-                                        onClick={() => setTab("recipe")}>Recipe</button>
+                                        onClick={() => setTab("recipe")}>{t("Recipe")}</button>
                             )}
-                            <button class={"tab" + (tab === "dsl" ? " active" : "")}
+                            <button translate="no" class={"tab" + (tab === "dsl" ? " active" : "")}
                                     onClick={() => setTab("dsl")}>DSL</button>
                             <button class={"tab" + (tab === "help" ? " active" : "")}
-                                    onClick={() => setTab("help")}>Help</button>
+                                    onClick={() => setTab("help")}>{t("Help")}</button>
                         </div>
 
                         {tab === "recipe" && isNew ? (
@@ -316,25 +317,24 @@ export function RulesPage() {
                             <>
                                 {isNew && (
                                     <>
-                                        <label class="field-label" for="rule-template">Start from a template</label>
+                                        <label class="field-label" for="rule-template">{t("Start from a template")}</label>
                                         <select id="rule-template" class="field-input" value=""
                                                 onChange={(e) => {
-                                                    const t = RULE_TEMPLATES[Number(e.currentTarget.value)];
-                                                    if (t) setEditing({ ...editing, name: t.name, dsl: t.dsl, was: { name: t.name, dsl: t.dsl } });
+                                                    const tpl = RULE_TEMPLATES[Number(e.currentTarget.value)];
+                                                    if (tpl) setEditing({ ...editing, name: tpl.name, dsl: tpl.dsl, was: { name: tpl.name, dsl: tpl.dsl } });
                                                 }}>
-                                            <option value="">— blank rule —</option>
-                                            {RULE_TEMPLATES.map((t, i) => <option key={i} value={i}>{t.name}</option>)}
+                                            <option value="">{t("— blank rule —")}</option>
+                                            {RULE_TEMPLATES.map((tpl, i) => <option key={i} value={i}>{t(tpl.name)}</option>)}
                                         </select>
-                                        <p class="field-hint">Replace the CAPITALISED words with your devices' names, or use
-                                            the <b>Recipe</b> tab to pick them from a list.</p>
+                                        <p class="field-hint">{tx("Replace the CAPITALISED words with your devices' names, or use the {recipe} tab to pick them from a list.",
+                                            { recipe: <b>{t("Recipe")}</b> })}</p>
                                     </>
                                 )}
-                                <label class="field-label">DSL</label>
+                                <label class="field-label" translate="no">DSL</label>
                                 <CodeEditor value={editing.dsl || ""} rows={8}
                                             onInput={(v) => setEditing({ ...editing, dsl: v })} />
                                 <p class="field-hint">
-                                    Switch to <b>Help</b> tab for a quick reference.
-                                    See Log page for parse errors.
+                                    {tx("Switch to {help} tab for a quick reference. See Log page for parse errors.", { help: <b>{t("Help")}</b> })}
                                 </p>
                             </>
                         ) : (

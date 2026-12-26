@@ -4,6 +4,7 @@
 // outputs and the checks on the config. This is presentation only: the words for a state, the countdown of
 // the hub's `left`, which devices a picker offers and what a new row or profile starts as, and the text of
 // the rules the shortcuts create (the hub's rule parser stays the judge of that text).
+import { msg, t } from "./i18n.js";
 import { isLocal, reportsKey } from "./utils.js";
 
 export const ALARM_IEEE = "0x025A484143414C00";   // the hub's own Alarm device (model ZHAC-ALARM)
@@ -18,15 +19,20 @@ export const WD_MODES = ["burglar", "fire", "emergency", "police_panic", "fire_p
 export const WD_LEVELS = ["low", "medium", "high", "very_high"];
 
 const ACCESS_SET = 2;
-const LABEL = { disarmed: "Disarmed", arming: "Arming", armed: "Armed", pending: "Entry delay", triggered: "Triggered" };
+const LABEL = { disarmed: msg("Disarmed"), arming: msg("Arming"), armed: msg("Armed"), pending: msg("Entry delay"), triggered: msg("Triggered") };
+// The same states and the keypad roles as words inside a form, where the ids were shown.
+const WORD = { disarmed: msg("disarmed"), arming: msg("arming"), armed: msg("armed"), pending: msg("pending"), triggered: msg("triggered") };
+const ROLE_LABEL = { away: msg("away"), home: msg("home"), night: msg("night") };
 const KIND = { arming: "warn", armed: "ok", pending: "warn", triggered: "err" };
-const COUNTDOWN = { arming: "Armed in", pending: "Alarm in", triggered: "Alarm stops in" };
-const CLASS_LABEL = { intrusion: "Intrusion", fire: "Fire", water: "Water", gas: "Gas", other: "Other" };
+const COUNTDOWN = { arming: msg("Armed in"), pending: msg("Alarm in"), triggered: msg("Alarm stops in") };
+const CLASS_LABEL = { intrusion: msg("Intrusion"), fire: msg("Fire"), water: msg("Water"), gas: msg("Gas"), other: msg("Other") };
 
-export const stateLabel = (state) => LABEL[state] || state;   // a state this page does not know shows as the hub names it
+export const stateLabel = (state) => LABEL[state] ? t(LABEL[state]) : state;   // a state this page does not know shows as the hub names it
 export const stateKind = (state) => KIND[state] || "off";   // a Badge kind; "off" = neutral
-export const countdownLabel = (state) => COUNTDOWN[state] || "";
-export const classLabel = (cls) => CLASS_LABEL[cls] || cls;
+export const countdownLabel = (state) => COUNTDOWN[state] ? t(COUNTDOWN[state]) : "";
+export const classLabel = (cls) => CLASS_LABEL[cls] ? t(CLASS_LABEL[cls]) : cls;
+export const stateWord = (state) => WORD[state] ? t(WORD[state]) : state;
+export const roleLabel = (role) => ROLE_LABEL[role] ? t(ROLE_LABEL[role]) : role;
 // `left` was the hub's count at `at` (ms); whole seconds since then come off it.
 export const leftNow = (left, at, now) => Math.max(0, left - Math.floor(Math.max(0, now - at) / 1000));
 export const fmtLeft = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -80,18 +86,18 @@ export function proposeId(name, profiles) {
 const template = (key, label, cls, extra) => ({ key, label, profile: {
     name: label, class: cls, arm_delay: 0, trigger_delay: 0, siren_time: 180, notify_arm: false, ...extra } });
 export const TEMPLATES = [
-    template("away", "Away", "intrusion", { role: "away", arm_delay: 30, trigger_delay: 30 }),
-    template("home", "Home", "intrusion", { role: "home", trigger_delay: 30 }),
-    template("night", "Night", "intrusion", { role: "night", trigger_delay: 30 }),
-    template("vacation", "Vacation", "intrusion", { role: "", arm_delay: 30, trigger_delay: 30 }),
-    template("flood", "Flood", "water", { notify_arm: true }),
-    template("fire", "Fire and smoke", "fire", { notify_arm: true }),
-    template("gas", "Gas and CO", "gas", { notify_arm: true }),
-    template("custom", "Empty profile", "other", { name: "Custom" }),
+    template("away", msg("Away"), "intrusion", { role: "away", arm_delay: 30, trigger_delay: 30 }),
+    template("home", msg("Home##alarm profile"), "intrusion", { name: "Home", role: "home", trigger_delay: 30 }),
+    template("night", msg("Night"), "intrusion", { role: "night", trigger_delay: 30 }),
+    template("vacation", msg("Vacation"), "intrusion", { role: "", arm_delay: 30, trigger_delay: 30 }),
+    template("flood", msg("Flood"), "water", { notify_arm: true }),
+    template("fire", msg("Fire and smoke"), "fire", { notify_arm: true }),
+    template("gas", msg("Gas and CO"), "gas", { notify_arm: true }),
+    template("custom", msg("Empty profile"), "other", { name: "Custom" }),
 ];
 export function templatesFor(cfg) {
     const taken = (cfg.profiles || []).map((p) => p.role).filter(Boolean);
-    return TEMPLATES.filter((t) => !taken.includes(t.profile.role));
+    return TEMPLATES.filter((tpl) => !taken.includes(tpl.profile.role));
 }
 // A copy of a template is named "Night 2", "Night 3", ...: the first name no profile has.
 function freeName(name, profiles) {
@@ -100,8 +106,8 @@ function freeName(name, profiles) {
     while (has(free)) free = `${name} ${++n}`;
     return free;
 }
-export const newProfile = (t, cfg) => ({ ...t.profile, name: freeName(t.profile.name, cfg.profiles ?? []),
-                                         id: proposeId(t.key, cfg.profiles), sensors: [], outputs: [] });
+export const newProfile = (tpl, cfg) => ({ ...tpl.profile, name: freeName(tpl.profile.name, cfg.profiles ?? []),
+                                           id: proposeId(tpl.key, cfg.profiles), sensors: [], outputs: [] });
 
 // alarm.changed lists every profile's status in config order: other ids (a profile added, deleted or moved in another
 // tab) mean the loaded config is old and alarm.get is due. A push without profiles says nothing about them.

@@ -50,6 +50,22 @@ test("hamburger at 1023, full nav at 1024", { skip, timeout: 40000 }, async () =
     assert.ok(m.overflow <= 0, `scrolls sideways by ${m.overflow} px`);
 });
 
+test("the longer Ukrainian names fit the bar at 1024 and 1240 too", { skip, timeout: 40000 }, async () => {
+    await open("/info", 1024, 900);
+    await ev(`localStorage.setItem("lang", "uk")`);
+    try {
+        for (const w of [1024, 1240]) {
+            await open("/info", w, 900);
+            await until(`document.querySelector("header nav a[href*=settings]")?.textContent === "Налаштування" && document.querySelectorAll("header nav a").length === 12`, "the menu in Ukrainian");
+            const m = await ev(`(() => {
+                const last = [...document.querySelectorAll("header nav a")].at(-1).getBoundingClientRect(), dot = document.querySelector(".ws-dot").getBoundingClientRect();
+                return { free: Math.round(dot.left - last.right), dot: dot.width > 0 && dot.right <= innerWidth };
+            })()`);
+            assert.ok(m.free >= 0 && m.dot, `at ${w}: ${JSON.stringify(m)}`);
+        }
+    } finally { await ev(`localStorage.setItem("lang", "en")`); }
+});
+
 test("toggle is 44×44 at the right edge @ 820", { skip, timeout: 40000 }, async () => {
     await open("/info", 820, 1180);
     const m = await ev(`(() => { const r = document.querySelector(".nav-toggle").getBoundingClientRect(); return { w: r.width, h: r.height, gap: innerWidth - r.right }; })()`);

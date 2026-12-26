@@ -10,14 +10,16 @@
 // Saswell) flags what the thermostat would refuse before a sleepy radiator
 // valve is woken for nothing.
 
+import { msg, t, tn } from "./i18n.js";
+
 export const SCHEDULE_DAYS = [
-    { key: "schedule_monday",    label: "Mon" },
-    { key: "schedule_tuesday",   label: "Tue" },
-    { key: "schedule_wednesday", label: "Wed" },
-    { key: "schedule_thursday",  label: "Thu" },
-    { key: "schedule_friday",    label: "Fri" },
-    { key: "schedule_saturday",  label: "Sat" },
-    { key: "schedule_sunday",    label: "Sun" },
+    { key: "schedule_monday",    label: msg("Mon") },
+    { key: "schedule_tuesday",   label: msg("Tue") },
+    { key: "schedule_wednesday", label: msg("Wed") },
+    { key: "schedule_thursday",  label: msg("Thu") },
+    { key: "schedule_friday",    label: msg("Fri") },
+    { key: "schedule_saturday",  label: msg("Sat") },
+    { key: "schedule_sunday",    label: msg("Sun") },
 ];
 export const WEEKDAYS = SCHEDULE_DAYS.slice(0, 5).map(d => d.key);
 export const PERIODS = 4;
@@ -70,22 +72,22 @@ export function formatDay(rows) {
 // unit and order, and refuses a bad write with its own words.
 export function validateDay(rows, strict = true) {
     const used = rows.filter(filled);
-    if (!used.length) return "add at least one period";
-    if (!strict && used.length < rows.length) return `fill in all ${rows.length} periods`;
+    if (!used.length) return t("add at least one period");
+    if (!strict && used.length < rows.length) return tn(rows.length, "fill in all {n} period", "fill in all {n} periods");
     let prev = -1;
     for (const r of used) {
-        if (!r.time) return "each period needs a start time";
+        if (!r.time) return t("each period needs a start time");
         if (r.temp === "" || r.temp == null || Number.isNaN(Number(r.temp))) {
-            return "each period needs a temperature";
+            return t("each period needs a temperature");
         }
         if (!strict) continue;
         const [h, m] = r.time.split(":").map(Number);
         const mins = h * 60 + m;
-        if (mins <= prev) return "start times must go up through the day";
+        if (mins <= prev) return t("start times must go up through the day");
         prev = mins;
-        const t = Number(r.temp);
-        if (t < TEMP_MIN || t > TEMP_MAX) return `temperature must be ${TEMP_MIN}–${TEMP_MAX} °C`;
-        if (Math.round(t / TEMP_STEP) * TEMP_STEP !== t) return `temperature steps are ${TEMP_STEP} °C`;
+        const temp = Number(r.temp);
+        if (temp < TEMP_MIN || temp > TEMP_MAX) return t("temperature must be {min}–{max} °C", { min: TEMP_MIN, max: TEMP_MAX });
+        if (Math.round(temp / TEMP_STEP) * TEMP_STEP !== temp) return t("temperature steps are {step} °C", { step: TEMP_STEP });
     }
     return null;
 }
@@ -99,7 +101,7 @@ export const isSaswell = model => /^SEA80[12]\b/.test(model ?? "");
 // A text that does not parse adds no rows.
 export function dayLength(texts, description) {
     const example = (String(description ?? "").match(/\d{1,2}:\d{2}\/\d/g) ?? []).length;
-    return Math.max(PERIODS, example, ...texts.map(t => toRows(t)?.length ?? 0));
+    return Math.max(PERIODS, example, ...texts.map(text => toRows(text)?.length ?? 0));
 }
 
 // What one day shows: n rows exactly as reported (padded repeats kept, blank
@@ -120,9 +122,9 @@ export const unitOf = attrs => (attrs?.temperature_scale === "fahrenheit" ? "°F
 // until the thermostat reports again, so a part of a program would read back as the whole of it.
 
 export const PROGRAM_GROUPS = [
-    { key: "weekdays", label: "Mon–Fri" },
-    { key: "saturday", label: "Sat" },
-    { key: "sunday",   label: "Sun" },
+    { key: "weekdays", label: msg("Mon–Fri") },
+    { key: "saturday", label: msg("Sat") },
+    { key: "sunday",   label: msg("Sun") },
 ];
 export const PROGRAM_MIN = 5, PROGRAM_MAX = 35;
 
@@ -156,9 +158,9 @@ export function programValue(rows) {
 // The first thing to fix before a program can be sent, in words; null when fine.
 export function validateProgram(rows) {
     for (const { key, label } of PROGRAM_GROUPS) for (const r of rows[key]) {
-        if (!r.time || !Number.isFinite(r.temp)) return `${label}: fill in all ${PERIODS} periods`;
-        if (r.temp < PROGRAM_MIN || r.temp > PROGRAM_MAX) return `${label}: temperature must be ${PROGRAM_MIN}–${PROGRAM_MAX} °C`;
-        if (!Number.isInteger(r.temp / TEMP_STEP)) return `${label}: temperature steps are ${TEMP_STEP} °C`;
+        if (!r.time || !Number.isFinite(r.temp)) return tn(PERIODS, "{label}: fill in all {n} period", "{label}: fill in all {n} periods", { label: t(label) });
+        if (r.temp < PROGRAM_MIN || r.temp > PROGRAM_MAX) return t("{label}: temperature must be {min}–{max} °C", { label: t(label), min: PROGRAM_MIN, max: PROGRAM_MAX });
+        if (!Number.isInteger(r.temp / TEMP_STEP)) return t("{label}: temperature steps are {step} °C", { label: t(label), step: TEMP_STEP });
     }
     return null;
 }

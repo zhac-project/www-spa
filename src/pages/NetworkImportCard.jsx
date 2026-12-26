@@ -12,6 +12,7 @@ import { showToast } from "../stores/ui.js";
 import { previewNetworkImport, applyNetworkImport, downloadNetworkBackup, hubUptime } from "../stores/backup.js";
 import { waitForRestart } from "../full_backup.js";
 import { parseOpenBackup, parseZ2mDatabase, parseZ2mNames, buildImport, leftOutHints, warningText } from "../network_import.js";
+import { t, tx } from "../i18n.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,10 +41,10 @@ export function NetworkImportCard({ status }) {
             const built = buildImport({ source, backup, db, names });
             const p = await previewNetworkImport(built.imp);
             const h = leftOutHints(built.noNwk, built.nwkTaken);
-            if (db && !db.devices.size) h.push("database.db holds no routers or end devices.");
+            if (db && !db.devices.size) h.push(t("database.db holds no routers or end devices."));
             if (z2m && !db && !backup.devices.length)
-                h.push("The backup lists no devices (a deCONZ adapter's never does): pick database.db from the same data folder too, or every device must be paired again.");
-            if (names && !names.size) h.push("No device names found in that file. If configuration.yaml says `devices: devices.yaml`, pick devices.yaml.");
+                h.push(t("The backup lists no devices (a deCONZ adapter's never does): pick database.db from the same data folder too, or every device must be paired again."));
+            if (names && !names.size) h.push(t("No device names found in that file. If configuration.yaml says `devices: devices.yaml`, pick devices.yaml."));
             imp.current = built.imp;
             setHints(h);
             setPreview(p);
@@ -63,47 +64,44 @@ export function NetworkImportCard({ status }) {
 
     async function download() {
         setBusy("download");
-        try { await downloadNetworkBackup(status.hostname); showToast("Network backup saved. It holds the network key: keep it safe", "ok"); }
-        catch (e) { showToast("Network backup failed: " + e.message, "err"); }
+        try { await downloadNetworkBackup(status.hostname); showToast(t("Network backup saved. It holds the network key: keep it safe"), "ok"); }
+        catch (e) { showToast(t("Network backup failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(""); }
     }
 
     const toFull = (e) => { e.preventDefault(); document.getElementById("full-backup")?.scrollIntoView({ behavior: "smooth" }); };
     const z2m = source === "zigbee2mqtt";
     return (
-        <Card title="Move a network to this hub">
+        <Card title={t("Move a network to this hub")}>
             <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                Take over the Zigbee network of a Zigbee2MQTT or ZHA install: the hub forms that network, so the devices
-                stay paired and need no reset. Pick the files, check them, then import.
+                {t("Take over the Zigbee network of a Zigbee2MQTT or ZHA install: the hub forms that network, so the devices stay paired and need no reset. Pick the files, check them, then import.")}
             </p>
-            <label class="login-field"><span>Move it from</span>
+            <label class="login-field"><span>{t("Move it from")}</span>
                 <select value={source} onChange={(e) => { setSource(e.currentTarget.value); setFiles({}); reset(); }}>
-                    <option value="zigbee2mqtt">Zigbee2MQTT</option>
-                    <option value="zha">ZHA (Home Assistant) or zigpy</option>
+                    <option value="zigbee2mqtt" translate="no">Zigbee2MQTT</option>
+                    <option value="zha">{t("ZHA (Home Assistant) or zigpy")}</option>
                 </select>
             </label>
             <div key={source} style="display:grid;gap:10px;margin-top:10px">
                 <label class="login-field">
-                    <span>{z2m ? "Network backup: coordinator_backup.json" : "Network backup: the JSON file ZHA's Download backup saves"}</span>
+                    <span>{z2m ? t("Network backup: coordinator_backup.json") : t("Network backup: the JSON file ZHA's Download backup saves")}</span>
                     <input type="file" accept=".json,application/json" onChange={pick("backup")} />
                 </label>
                 {z2m && (
                     <>
-                        <label class="login-field"><span>Devices: database.db (needed for an ember, ezsp or deCONZ adapter)</span>
+                        <label class="login-field"><span>{t("Devices: database.db (needed for an ember, ezsp or deCONZ adapter)")}</span>
                             <input type="file" onChange={pick("db")} /></label>
-                        <label class="login-field"><span>Names: configuration.yaml or devices.yaml (optional)</span>
+                        <label class="login-field"><span>{t("Names: configuration.yaml or devices.yaml (optional)")}</span>
                             <input type="file" accept=".yaml,.yml,text/yaml" onChange={pick("names")} /></label>
                         <p class="field-hint">
-                            Both are in Zigbee2MQTT's data folder. With database.db the hub learns each device's model and
-                            endpoints at once; without it the hub identifies each device when it next sends something. If one
-                            stays unidentified, wake it and press Re-interview on its page.
+                            {t("Both are in Zigbee2MQTT's data folder. With database.db the hub learns each device's model and endpoints at once; without it the hub identifies each device when it next sends something. If one stays unidentified, wake it and press Re-interview on its page.")}
                         </p>
                     </>
                 )}
             </div>
             <div class="btn-strip" style="margin-top:10px">
                 <button class="primary small" disabled={!files.backup || !!busy} onClick={check}>
-                    {busy === "check" ? "Checking…" : "Check"}
+                    {busy === "check" ? t("Checking…") : t("Check")}
                 </button>
             </div>
             {error && <p class="field-hint" style="margin-top:8px;color:var(--danger)">{error}</p>}
@@ -111,31 +109,30 @@ export function NetworkImportCard({ status }) {
             {preview && (
                 <>
                     <p class="muted" style="margin:10px 0 8px;font-size:var(--text-sm)">
-                        Take a {status.full_backup ? <a href="#" onClick={toFull}>full backup</a> : "full backup"} first: the
-                        import replaces this hub's network and its devices, and the hub asks for a recent backup. Switch the
-                        old coordinator off for good: two coordinators on one network break it.
+                        {tx("Take a {backup} first: the import replaces this hub's network and its devices, and the hub asks for a recent backup. Switch the old coordinator off for good: two coordinators on one network break it.",
+                            { backup: status.full_backup ? <a href="#" onClick={toFull}>{t("full backup##take")}</a> : t("full backup##take") })}
                     </p>
-                    <label class="login-field"><span>Type IMPORT to replace this hub's network</span>
+                    <label class="login-field"><span>{t("Type IMPORT to replace this hub's network")}</span>
                         <input value={typed} autocomplete="off" onInput={(e) => setTyped(e.currentTarget.value)} /></label>
                     <div class="btn-strip" style="margin-top:8px">
-                        <button class="danger small" disabled={typed !== "IMPORT" || !!run} onClick={apply}>Import and restart</button>
+                        <button class="danger small" disabled={typed !== "IMPORT" || !!run} onClick={apply}>{t("Import and restart")}</button>
                     </div>
                 </>
             )}
             <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
             <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                The other way round: this hub's network in the open coordinator backup format (as Zigbee2MQTT and zigpy write it).
+                {t("The other way round: this hub's network in the open coordinator backup format (as Zigbee2MQTT and zigpy write it).")}
             </p>
             <div class="btn-strip">
                 <button class="small" disabled={!!busy} onClick={download}>
-                    {busy === "download" ? "Preparing…" : "Download network backup (open format)"}
+                    {busy === "download" ? t("Preparing…") : t("Download network backup (open format)")}
                 </button>
             </div>
-            <p class="field-hint" style="margin-top:6px;color:var(--warn)">This file contains your network key. Keep it private.</p>
+            <p class="field-hint" style="margin-top:6px;color:var(--warn)">{t("This file contains your network key. Keep it private.")}</p>
             {/* No way out while it runs: no Close, Escape and the backdrop do nothing. */}
-            <Modal open={!!run} title="Importing the network"
-                   footer={run?.err ? <button onClick={() => setRun(null)}>Close</button>
-                         : run?.late ? <button onClick={() => location.reload()}>Reload</button> : false}>
+            <Modal open={!!run} title={t("Importing the network")}
+                   footer={run?.err ? <button onClick={() => setRun(null)}>{t("Close")}</button>
+                         : run?.late ? <button onClick={() => location.reload()}>{t("Reload")}</button> : false}>
                 <ImportState run={run} />
             </Modal>
         </Card>
@@ -147,10 +144,12 @@ function PreviewView({ p, hints }) {
     const r = p.replaces || {};
     return (
         <ul style="margin:10px 0 0;padding-left:18px;font-size:var(--text-sm)">
-            <li>Network: channel {n.channel}, PAN {n.pan_id}, extended PAN {n.extended_pan_id}, coordinator {n.coordinator_ieee}.</li>
-            <li>{p.devices} devices: {p.routers} routers and {p.end_devices} end devices. {p.with_endpoints} of them come with
-                their endpoints; the hub identifies the others when they next send something.</li>
-            <li>This replaces the hub's current network (PAN {r.pan_id}) and {r.devices ? `its ${r.devices} devices` : "its device list (empty)"}.</li>
+            <li>{t("Network: channel {channel}, PAN {pan}, extended PAN {extended}, coordinator {coordinator}.", { channel: n.channel, pan: n.pan_id, extended: n.extended_pan_id, coordinator: n.coordinator_ieee })}</li>
+            <li>{t("{devices} devices: {routers} routers and {ends} end devices. {known} of them come with their endpoints; the hub identifies the others when they next send something.",
+                { devices: p.devices, routers: p.routers, ends: p.end_devices, known: p.with_endpoints })}</li>
+            <li>{r.devices
+                ? t("This replaces the hub's current network (PAN {pan}) and its {devices} devices.", { pan: r.pan_id, devices: r.devices })
+                : t("This replaces the hub's current network (PAN {pan}) and its device list (empty).", { pan: r.pan_id })}</li>
             {[...(p.warnings || []).map(warningText), ...hints].map((w, i) => <li key={i} style="color:var(--warn)">{w}</li>)}
         </ul>
     );
@@ -158,14 +157,13 @@ function PreviewView({ p, hints }) {
 
 function ImportState({ run }) {
     if (!run) return null;
-    if (run.err) return <p>The import failed: {run.err}</p>;
-    if (run.late) return <p>The hub has not come back in 3 minutes. Check its power and network, then reload this page.</p>;
+    if (run.err) return <p>{t("The import failed: {error}", { error: run.err })}</p>;
+    if (run.late) return <p>{t("The hub has not come back in 3 minutes. Check its power and network, then reload this page.")}</p>;
     if (run.restarting) return (
         <>
-            <p>The hub took the network and is restarting onto it, usually within a minute; this page reloads by itself when
-               it is back. The devices rejoin over the next minutes.</p>
-            <Spinner label="Waiting for the hub…" />
+            <p>{t("The hub took the network and is restarting onto it, usually within a minute; this page reloads by itself when it is back. The devices rejoin over the next minutes.")}</p>
+            <Spinner label={t("Waiting for the hub…")} />
         </>
     );
-    return <Spinner label="Sending the network to the hub…" />;
+    return <Spinner label={t("Sending the network to the hub…")} />;
 }

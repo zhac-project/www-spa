@@ -17,14 +17,15 @@ import { LINKS } from "../links.js";
 import { Badge } from "../components/Badge.jsx";
 import { flagsText } from "../linkFlags.js";
 import { status } from "../stores/status.js";
+import { t, tn, tx } from "../i18n.js";
 
 async function confirmRemove(ieee) {
-    if (!confirm(`Remove ${ieee} from the network? (Soft — NVS + shadow kept. For a full wipe use "hard" on the device detail page.)`)) return;
+    if (!confirm(t("Remove {ieee} from the network? (Soft — NVS + shadow kept. For a full wipe use \"hard\" on the device detail page.)", { ieee }))) return;
     try {
         await deleteDevice(ieee, false);
-        showToast("Device removed", "ok");
+        showToast(t("Device removed"), "ok");
     } catch (e) {
-        showToast("Remove failed: " + e.message, "err");
+        showToast(t("Remove failed: {error}", { error: e.message }), "err");
     }
 }
 
@@ -40,9 +41,9 @@ async function permitJoin(duration) {
         // P4, so by the time we get here the window IS open / closed. Skip the
         // server round-trip and drive the countdown locally.
         pjState.value = { open: duration > 0, remaining_sec: duration };
-        showToast(duration > 0 ? `Join open for ${duration}s` : "Join closed", "ok");
+        showToast(duration > 0 ? t("Join open for {duration}s", { duration }) : t("Join closed"), "ok");
     } catch (e) {
-        showToast("Permit-join failed: " + e.message, "err");
+        showToast(t("Permit-join failed: {error}", { error: e.message }), "err");
     }
 }
 
@@ -126,9 +127,9 @@ function PermitJoinStatus() {
 
     const s = pjState.value;
     if (s.open) {
-        return <span class="pj-status pj-open">Open · {s.remaining_sec}s</span>;
+        return <span class="pj-status pj-open">{t("Open · {sec}s", { sec: s.remaining_sec })}</span>;
     }
-    return <span class="pj-status pj-closed">Closed</span>;
+    return <span class="pj-status pj-closed">{t("Closed##join")}</span>;
 }
 
 
@@ -164,11 +165,11 @@ function AddDevicePanel({ onClose }) {
         permitJoin(ADD_WINDOW_S);
         // Not every firmware pushes device.added, and the interview fills the
         // row in stages: poll the list while the panel is open.
-        const t = setInterval(() => {
+        const timer = setInterval(() => {
             bootstrapDevices().catch(() => {});
             tick(n => n + 1);
         }, 4000);
-        return () => clearInterval(t);
+        return () => clearInterval(timer);
     }, []);
 
     function retry() { setOpenedAt(Date.now()); permitJoin(ADD_WINDOW_S); }
@@ -180,28 +181,27 @@ function AddDevicePanel({ onClose }) {
 
     if (s.zigbee_ok === false) {
         return (
-            <div class="card onboarding add-device" role="region" aria-label="Add a device">
-                <h3>Add a device</h3>
-                <p><strong>The Zigbee radio is not running</strong>, so nothing can pair right now.
-                    {s.radio_error ? <> The hub reports: <code>{s.radio_error}</code>.</> : null}{" "}
-                    Next step: restart the hub; if this comes back, the radio has no firmware yet
-                    {s.target === "esp32p4" && <> — <a href={LINKS.radio} target="_blank" rel="noopener">flash the ESP32-C6 once</a></>}.</p>
-                <div class="btn-strip"><button onClick={onClose}>Close</button></div>
+            <div class="card onboarding add-device" role="region" aria-label={t("Add a device")}>
+                <h3>{t("Add a device")}</h3>
+                <p>{tx("{radio}, so nothing can pair right now.", { radio: <strong>{t("The Zigbee radio is not running")}</strong> })}
+                    {s.radio_error ? <> {tx("The hub reports: {error}.", { error: <code>{s.radio_error}</code> })}</> : null}{" "}
+                    {s.target === "esp32p4"
+                        ? tx("Next step: restart the hub; if this comes back, the radio has no firmware yet — {flash}.",
+                             { flash: <a href={LINKS.radio} target="_blank" rel="noopener">{t("flash the ESP32-C6 once")}</a> })
+                        : t("Next step: restart the hub; if this comes back, the radio has no firmware yet.")}</p>
+                <div class="btn-strip"><button onClick={onClose}>{t("Close")}</button></div>
             </div>
         );
     }
 
     return (
-        <div class="card onboarding add-device" role="region" aria-label="Add a device">
-            <h3>Add a device {pj.open ? <span class="pj-status pj-open">listening · {pj.remaining_sec}s</span>
-                                     : <span class="pj-status pj-closed">not listening</span>}</h3>
+        <div class="card onboarding add-device" role="region" aria-label={t("Add a device")}>
+            <h3>{t("Add a device")}{" "}{pj.open ? <span class="pj-status pj-open">{t("listening · {sec}s", { sec: pj.remaining_sec })}</span>
+                                     : <span class="pj-status pj-closed">{t("not listening")}</span>}</h3>
             <ol>
-                <li>Bring the device near the hub and put it into pairing mode. Usually: hold its
-                    button for about five seconds until its light blinks. Bulbs: switch them off
-                    and on five or six times. Plugs: hold the button until the LED flashes.</li>
-                <li>Wait here. A new device appears below within a minute, then the hub reads
-                    what it is, which takes another few seconds.</li>
-                <li>When it says <strong>ready</strong>, open it to name it and try it.</li>
+                <li>{t("Bring the device near the hub and put it into pairing mode. Usually: hold its button for about five seconds until its light blinks. Bulbs: switch them off and on five or six times. Plugs: hold the button until the LED flashes.")}</li>
+                <li>{t("Wait here. A new device appears below within a minute, then the hub reads what it is, which takes another few seconds.")}</li>
+                <li>{tx("When it says {ready}, open it to name it and try it.", { ready: <strong>{t("ready##device")}</strong> })}</li>
             </ol>
             {fresh.length > 0 && (
                 <ul class="add-device-list">
@@ -212,23 +212,22 @@ function AddDevicePanel({ onClose }) {
                             <li key={d.ieee}>
                                 <code class="mono">{d.ieee}</code>{" "}
                                 {stage === "ready" && (
-                                    <>— <strong>ready</strong>: {d.vendor ? `${d.vendor} ` : ""}{d.model}.{" "}
-                                        <a href={hrefFor("device", { ieee: d.ieee })}
-                                           onClick={(e) => { e.preventDefault(); navigate("device", { ieee: d.ieee }); }}>
-                                            Open it</a> to name it and test it.</>
+                                    <>{tx("— {ready}: {model}.", { ready: <strong>{t("ready##device")}</strong>, model: <>{d.vendor ? `${d.vendor} ` : ""}{d.model}</> })}{" "}
+                                        {tx("{open} to name it and test it.", { open:
+                                            <a href={hrefFor("device", { ieee: d.ieee })}
+                                               onClick={(e) => { e.preventDefault(); navigate("device", { ieee: d.ieee }); }}>
+                                                {t("Open it")}</a> })}</>
                                 )}
                                 {stage === "unsupported" && (
-                                    <>— joined, but the hub has <strong>no definition</strong> for what it reports
-                                        (<code>{d.model_id || "?"}</code> by <code>{d.manufacturer || "?"}</code>).
-                                        It stays paired; nothing will show for it yet.{" "}
-                                        <a href={LINKS.deviceRequest} target="_blank" rel="noopener">Ask for it</a>{" "}
-                                        with those two values.</>
+                                    <>{tx("— joined, but the hub has {nodef} for what it reports ({model} by {maker}). It stays paired; nothing will show for it yet.", {
+                                            nodef: <strong>{t("no definition")}</strong>, model: <code>{d.model_id || "?"}</code>, maker: <code>{d.manufacturer || "?"}</code> })}{" "}
+                                        {tx("{ask} with those two values.", { ask:
+                                            <a href={LINKS.deviceRequest} target="_blank" rel="noopener">{t("Ask for it")}</a> })}</>
                                 )}
-                                {stage === "interviewing" && !slow && <>— joined, <em>reading what it is…</em></>}
+                                {stage === "interviewing" && !slow && <>{tx("— joined, {reading}", { reading: <em>{t("reading what it is…")}</em> })}</>}
                                 {stage === "interviewing" && slow && (
-                                    <>— joined, but it has not answered the hub's questions for a minute.
-                                        Next step: press its button once (battery devices sleep), or move it
-                                        closer and press <strong>Retry</strong>.</>
+                                    <>{tx("— joined, but it has not answered the hub's questions for a minute. Next step: press its button once (battery devices sleep), or move it closer and press {retry}.",
+                                          { retry: <strong>{t("Retry")}</strong> })}</>
                                 )}
                             </li>
                         );
@@ -237,17 +236,17 @@ function AddDevicePanel({ onClose }) {
             )}
             {timedOut && (
                 <p class="error-text">
-                    Nothing joined in two minutes. Next step: hold the device's reset button until its
-                    light blinks fast (that clears its old network), then press <strong>Retry</strong>.
-                    Still nothing? Check the <a href="#/log">Log</a>.
+                    {tx("Nothing joined in two minutes. Next step: hold the device's reset button until its light blinks fast (that clears its old network), then press {retry}.",
+                        { retry: <strong>{t("Retry")}</strong> })}{" "}
+                    {tx("Still nothing? Check the {log}.", { log: <a href="#/log">{t("Log")}</a> })}
                 </p>
             )}
             <div class="btn-strip">
-                <button class="primary" onClick={retry} disabled={pj.open}>Retry</button>
-                <button onClick={done}>Done</button>
+                <button class="primary" onClick={retry} disabled={pj.open}>{t("Retry")}</button>
+                <button onClick={done}>{t("Done")}</button>
             </div>
             <details>
-                <summary class="muted">Advanced: permit join for a chosen time</summary>
+                <summary class="muted">{t("Advanced: permit join for a chosen time")}</summary>
                 <PermitJoinAdvanced />
             </details>
         </div>
@@ -258,11 +257,11 @@ function PermitJoinAdvanced() {
     const [joinSecs, setJoinSecs] = useState(60);
     return (
         <span class="permit-join-wrap">
-            <label id="permit-join-label">Permit join:</label>
+            <label id="permit-join-label">{t("Permit join:")}</label>
             <input type="number" min="0" max="254" value={joinSecs} aria-labelledby="permit-join-label"
                    style="width:72px" onInput={(e) => setJoinSecs(Number(e.currentTarget.value) || 0)} />
-            <button class="primary small" onClick={() => permitJoin(joinSecs)}>Open</button>
-            <button class="small" onClick={() => permitJoin(0)}>Close</button>
+            <button class="primary small" onClick={() => permitJoin(joinSecs)}>{t("Open##join")}</button>
+            <button class="small" onClick={() => permitJoin(0)}>{t("Close")}</button>
             <PermitJoinStatus />
         </span>
     );
@@ -337,27 +336,27 @@ export function DevicesPage() {
         <div class="page">
             <div class="toolbar">
                 <button onClick={() => bootstrapDevices().catch(e => showToast(e.message, "err"))}>
-                    Refresh
+                    {t("Refresh")}
                 </button>
-                <button class="primary" onClick={() => setAdding(true)} disabled={adding}>+ Add a device</button>
-                <button onClick={() => setCodePanel(true)} disabled={codePanel}>Install code</button>
+                <button class="primary" onClick={() => setAdding(true)} disabled={adding}>{t("+ Add a device")}</button>
+                <button onClick={() => setCodePanel(true)} disabled={codePanel}>{t("Install code")}</button>
                 {!adding && <PermitJoinStatus />}
                 <input class="field-input" type="text" style="max-width:240px"
-                       placeholder="Filter by name, IEEE, model, vendor"
-                       aria-label="Filter devices"
+                       placeholder={t("Filter by name, IEEE, model, vendor")}
+                       aria-label={t("Filter devices")}
                        value={filterText}
                        onInput={(e) => setFilterText(e.currentTarget.value)} />
                 <span class="toolbar-spacer" />
-                <div class="view-switch" role="radiogroup" aria-label="Devices view">
+                <div class="view-switch" role="radiogroup" aria-label={t("Devices view")}>
                     {["table", "tiles"].map((v) => (
                         <label key={v}>
                             <input type="radio" name="devices-view" value={v} checked={view === v} onChange={() => chooseView(v)} />
-                            <span>{v === "table" ? "Table" : "Tiles"}</span>
+                            <span>{v === "table" ? t("Table") : t("Tiles")}</span>
                         </label>
                     ))}
                 </div>
                 <span class="muted">
-                    {filterActive ? `${filtered.length} of ${list.length} devices` : `${list.length} device${list.length === 1 ? "" : "s"}`}
+                    {filterActive ? t("{shown} of {total} devices", { shown: filtered.length, total: list.length }) : tn(list.length, "{n} device", "{n} devices")}
                 </span>
             </div>
 
@@ -367,24 +366,21 @@ export function DevicesPage() {
 
             {list.length === 0 ? (
                 <div class="card onboarding">
-                    <h3>Pair your first device</h3>
+                    <h3>{t("Pair your first device")}</h3>
                     <ol>
-                        <li>Press <strong>+ Add a device</strong> above. The hub then listens for
-                            new devices for two minutes and walks you through it.</li>
-                        <li>Put the device into pairing mode. Usually: hold its button for
-                            about five seconds until the light blinks. Bulbs: switch them off
-                            and on five or six times.</li>
-                        <li>Wait on this page. The device shows up within a minute;
-                            its values appear on its page once it reports.</li>
+                        <li>{tx("Press {add} above. The hub then listens for new devices for two minutes and walks you through it.",
+                                { add: <strong>{t("+ Add a device")}</strong> })}</li>
+                        <li>{t("Put the device into pairing mode. Usually: hold its button for about five seconds until the light blinks. Bulbs: switch them off and on five or six times.")}</li>
+                        <li>{t("Wait on this page. The device shows up within a minute; its values appear on its page once it reports.")}</li>
                     </ol>
                     <p class="muted">
-                        Nothing after two minutes? Check the <a href="#/log">Log</a>, then{" "}
-                        <a href={LINKS.deviceRequest} target="_blank" rel="noopener">ask for your device</a>{" "}
-                        — include the manufacturer and model it reports.
+                        {tx("Nothing after two minutes? Check the {log}, then {ask} — include the manufacturer and model it reports.", {
+                            log: <a href="#/log">{t("Log")}</a>,
+                            ask: <a href={LINKS.deviceRequest} target="_blank" rel="noopener">{t("ask for your device")}</a> })}
                     </p>
                 </div>
             ) : filtered.length === 0 ? (
-                <p class="empty-text">No devices match "{filterText.trim()}".</p>
+                <p class="empty-text">{t("No devices match \"{filter}\".", { filter: filterText.trim() })}</p>
             ) : view === "tiles" ? (
                 <div class="dev-tiles">
                     {rows.map((d) => {
@@ -397,13 +393,13 @@ export function DevicesPage() {
                     <thead>
                         <tr>
                             <th class="col-n">#</th>
-                            <SortTh col="name" sort={sort} onSort={onSort}>Name</SortTh>
-                            <th>IEEE</th>
-                            <th>NWK</th>
-                            <SortTh col="vendor" sort={sort} onSort={onSort} class="col-manuf">Manufacturer</SortTh>
-                            <SortTh col="model" sort={sort} onSort={onSort} class="col-model">Model</SortTh>
-                            <SortTh col="lqi" sort={sort} onSort={onSort} class="col-lqi">LQI</SortTh>
-                            <SortTh col="last_seen" sort={sort} onSort={onSort} class="col-seen">Last seen</SortTh>
+                            <SortTh col="name" sort={sort} onSort={onSort}>{t("Name")}</SortTh>
+                            <th translate="no">IEEE</th>
+                            <th translate="no">NWK</th>
+                            <SortTh col="vendor" sort={sort} onSort={onSort} class="col-manuf">{t("Manufacturer")}</SortTh>
+                            <SortTh col="model" sort={sort} onSort={onSort} class="col-model">{t("Model")}</SortTh>
+                            <SortTh col="lqi" sort={sort} onSort={onSort} class="col-lqi" translate="no">LQI</SortTh>
+                            <SortTh col="last_seen" sort={sort} onSort={onSort} class="col-seen">{t("Last seen")}</SortTh>
                             <th class="col-act"></th>
                         </tr>
                     </thead>
@@ -426,13 +422,13 @@ export function DevicesPage() {
                                 <td>{hex16(d.nwk)}</td>
                                 <td class="col-manuf">{d.vendor || "—"}</td>
                                 <td class="col-model">{d.model || "—"}</td>
-                                <td class="col-lqi">{d.lqi != null ? d.lqi : "—"}{d.weak?.length > 0 && <> <Badge kind="warn" title={flagsText(d.weak)}>weak link</Badge></>}</td>
-                                <td class="col-seen">{fmtSince(d.last_seen)}{d.offline && <> <span class="badge badge-err" title="Not heard from for too long: an hour for a mains device, 48 hours for a battery one">Offline</span></>}</td>
+                                <td class="col-lqi">{d.lqi != null ? d.lqi : "—"}{d.weak?.length > 0 && <> <Badge kind="warn" title={flagsText(d.weak)}>{t("weak link")}</Badge></>}</td>
+                                <td class="col-seen">{fmtSince(d.last_seen)}{d.offline && <> <span class="badge badge-err" title={t("Not heard from for too long: an hour for a mains device, 48 hours for a battery one")}>{t("Offline")}</span></>}</td>
                                 <td class="col-act">
                                     <div class="act-group">
-                                        <button class="act-btn edit" title="Details" aria-label={`Details of ${d.name || d.ieee}`}
+                                        <button class="act-btn edit" title={t("Details")} aria-label={t("Details of {name}", { name: d.name || d.ieee })}
                                                 onClick={() => navigate("device", { ieee: d.ieee })}>✎</button>
-                                        {!isLocal(d) && <button class="act-btn del" title="Remove" aria-label={`Remove ${d.name || d.ieee}`}
+                                        {!isLocal(d) && <button class="act-btn del" title={t("Remove")} aria-label={t("Remove {name}", { name: d.name || d.ieee })}
                                                 onClick={() => confirmRemove(d.ieee)}>🗑</button>}
                                     </div>
                                 </td>
@@ -453,15 +449,13 @@ function RadioDownBanner() {
     const crashed = s.radio_error === "radio_crashed";
     return (
         <div class="card radio-down" role="alert">
-            <strong>The Zigbee radio is not running</strong>, so no device can pair or report.{" "}
+            {tx("{radio}, so no device can pair or report.", { radio: <strong>{t("The Zigbee radio is not running")}</strong> })}{" "}
             {crashed ? (
-                <>It crashed while starting, so this boot runs without it; reset the hub to
-                    try again.{" "}
-                    {s.target === "esp32p4" && <>On the ESP32-P4 board this almost always means the
-                    ESP32-C6 has no radio firmware yet —{" "}
-                    <a href={LINKS.radio} target="_blank" rel="noopener">flash it once</a>.</>}</>
+                <>{t("It crashed while starting, so this boot runs without it; reset the hub to try again.")}{" "}
+                    {s.target === "esp32p4" && tx("On the ESP32-P4 board this almost always means the ESP32-C6 has no radio firmware yet — {flash}.",
+                        { flash: <a href={LINKS.radio} target="_blank" rel="noopener">{t("flash it once")}</a> })}</>
             ) : (
-                <>Check the <a href="#/log">Log</a> for the reason.</>
+                <>{tx("Check the {log} for the reason.", { log: <a href="#/log">{t("Log")}</a> })}</>
             )}
         </div>
     );

@@ -17,6 +17,8 @@
 // loose test, GitHub lists it before the hub firmware, and installing it
 // took the hub off the network until a power cycle rolled it back.
 
+import { t } from "./i18n.js";
+
 const REPO = "zhac-wired-core";
 
 // "esp32p4" -> "p4", "esp32s31" -> "s31".
@@ -65,7 +67,7 @@ export async function fetchReleases(hub, fetchImpl = globalThis.fetch) {
     const r = await fetchImpl(`https://api.github.com/repos/zhac-project/${REPO}/releases?per_page=10`, {
         headers: { Accept: "application/vnd.github+json" },
     });
-    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    if (!r.ok) throw new Error(t("GitHub answered {status}", { status: r.status }));
     const list = await r.json();
     return (Array.isArray(list) ? list : [])
         .filter(rel => !rel.draft)

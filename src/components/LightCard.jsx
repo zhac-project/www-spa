@@ -12,8 +12,9 @@ import {
     PRESETS, pickable, isOn, modeOf, rawKeys, pctFromRaw, rawFromPct, kelvinRange, kelvinFromMired,
     miredFromKelvin, kelvinLabel, whiteName, colourName, writesFor, heldHex, powerGate, kelvinCss, inkFor, sameColour,
 } from "../light.js";
+import { t } from "../i18n.js";
 
-const fail = (err) => showToast("Set failed: " + err.message, "err");
+const fail = (err) => showToast(t("Set failed: {error}", { error: err.message }), "err");
 // pctFromRaw() turns a missing report into 1 %: only call it for a value that arrived.
 const arrived = (v) => v != null && Number.isFinite(Number(v));
 
@@ -30,8 +31,8 @@ export function LightCard({ ieee, channel, attrs }) {
     const [pending, setPending] = useState(null);           // {hex, from} until the hub reports
     useEffect(() => {
         if (!pending) return undefined;
-        const t = setTimeout(() => setPending(null), 6000);
-        return () => clearTimeout(t);
+        const timer = setTimeout(() => setPending(null), 6000);
+        return () => clearTimeout(timer);
     }, [pending]);
     const [power, setPower] = useState(null);
     useEffect(() => setPower(null), [reportedState]);
@@ -65,7 +66,7 @@ export function LightCard({ ieee, channel, attrs }) {
     const showColour = !!k.colorHex && (!both || mode === "colour");
     const showWhite = !!k.colorTemp && (!both || mode === "white");
     const tint = showWhite ? (haveK ? whiteName(kelvin) : "") : hex ? colourName(hex) : "";
-    const status = on ? ["On", k.brightness ? briText : null, tint || null].filter(Boolean).join(" · ") : "Off";
+    const status = on ? ["On", k.brightness ? briText : null, tint || null].filter(Boolean).join(" · ") : "Off";   // a state: in English, as on every page
 
     const gate = useMemo(powerGate, [ieee]);                 // this light's switch-on in flight
     async function send(key, value) {
@@ -90,7 +91,7 @@ export function LightCard({ ieee, channel, attrs }) {
     function pickHex(value) {
         const h = String(value).toLowerCase();
         if (!pickable(h)) {
-            if (h === "#000000") showToast("Black is not a colour: switch the light off instead", "err");
+            if (h === "#000000") showToast(t("Black is not a colour: switch the light off instead"), "err");
             return false;
         }
         setPending({ hex: h, from: reportedHex });
@@ -131,28 +132,28 @@ export function LightCard({ ieee, channel, attrs }) {
                 {k.state && (
                     <label class="light-power">
                         <span class="toggle">
-                            <input type="checkbox" checked={on} onChange={togglePower} aria-label={`Power, ${channel.title}`} />
+                            <input type="checkbox" checked={on} onChange={togglePower} aria-label={t("Power, {name}", { name: channel.title })} />
                             <span class="toggle-slider"></span>
                         </span>
-                        <span>Power</span>
+                        <span>{t("Power##switch")}</span>
                     </label>
                 )}
             </div>
 
             {k.brightness && (
                 <div class="light-row">
-                    <div class="light-row-head"><label for={`lc-bri-${ieee}${channel.suffix}`}>Brightness</label><b>{briText}</b></div>
+                    <div class="light-row-head"><label for={`lc-bri-${ieee}${channel.suffix}`}>{t("Brightness")}</label><b>{briText}</b></div>
                     <input id={`lc-bri-${ieee}${channel.suffix}`} class="light-range" type="range" min="1" max="100" step="1"
-                           value={pct} aria-valuetext={haveBri ? briText : "Not reported"}
+                           value={pct} aria-valuetext={haveBri ? briText : t("Not reported")}
                            style={`background:linear-gradient(90deg,var(--blue) 0 ${pct}%,var(--border) ${pct}% 100%)`}
                            onInput={(e) => setBri(Number(e.currentTarget.value))} onChange={commitBri} />
                 </div>
             )}
 
             {both && (
-                <div class="light-modes" role="group" aria-label="Light mode">
-                    <button type="button" aria-pressed={mode === "colour"} onClick={() => setMode("colour")}>Colour</button>
-                    <button type="button" aria-pressed={mode === "white"} onClick={() => setMode("white")}>White</button>
+                <div class="light-modes" role="group" aria-label={t("Light mode")}>
+                    <button type="button" aria-pressed={mode === "colour"} onClick={() => setMode("colour")}>{t("Colour")}</button>
+                    <button type="button" aria-pressed={mode === "white"} onClick={() => setMode("white")}>{t("White")}</button>
                 </div>
             )}
 
@@ -162,15 +163,15 @@ export function LightCard({ ieee, channel, attrs }) {
                         <label class="light-picker">
                             <input type="color" value={hex ?? "#ffffff"}
                                    onChange={(e) => { if (!pickHex(e.currentTarget.value)) e.currentTarget.value = hex ?? "#ffffff"; }}
-                                   aria-label={`Pick a colour, ${channel.title}`} />
-                            <span>Pick a colour</span>
+                                   aria-label={t("Pick a colour, {name}", { name: channel.title })} />
+                            <span>{t("Pick a colour")}</span>
                         </label>
-                        <span class="light-hex">{hex ? <>{colourName(hex)} · <code>{hex.toUpperCase()}</code></> : "Not reported"}</span>
+                        <span class="light-hex">{hex ? <>{colourName(hex)} · <code>{hex.toUpperCase()}</code></> : t("Not reported")}</span>
                     </div>
-                    <div class="light-presets" role="group" aria-label="Colour presets">
+                    <div class="light-presets" role="group" aria-label={t("Colour presets")}>
                         {PRESETS.map((p) => (
                             <button key={p.hex} type="button" class="light-preset" style={`background:${p.hex}`}
-                                    aria-label={p.name} title={p.name} aria-pressed={sameColour(hex, p.hex)}
+                                    aria-label={t(p.name)} title={t(p.name)} aria-pressed={sameColour(hex, p.hex)}
                                     onClick={() => pickHex(p.hex)} />
                         ))}
                     </div>
@@ -179,18 +180,18 @@ export function LightCard({ ieee, channel, attrs }) {
 
             {showWhite && (
                 <div class="light-row">
-                    <div class="light-row-head"><label for={`lc-ct-${ieee}${channel.suffix}`}>Colour temperature</label><b>{haveK ? `${kelvinLabel(kelvin)} · ${whiteName(kelvin)}` : "—"}</b></div>
+                    <div class="light-row-head"><label for={`lc-ct-${ieee}${channel.suffix}`}>{t("Colour temperature")}</label><b>{haveK ? `${kelvinLabel(kelvin)} · ${whiteName(kelvin)}` : "—"}</b></div>
                     <input id={`lc-ct-${ieee}${channel.suffix}`} class="light-range light-range-ct" type="range"
                            min={Math.floor(kr.min / 100) * 100} max={Math.ceil(kr.max / 100) * 100} step="100" value={kelvin}
-                           aria-valuetext={haveK ? `${kelvinLabel(kelvin)}, ${whiteName(kelvin)}` : "Not reported"}
+                           aria-valuetext={haveK ? `${kelvinLabel(kelvin)}, ${whiteName(kelvin)}` : t("Not reported")}
                            onInput={(e) => setKel(Number(e.currentTarget.value))} onChange={commitKelvin} />
-                    <div class="light-ends"><span>Warm</span><span>Cool</span></div>
+                    <div class="light-ends"><span>{t("Warm")}</span><span>{t("Cool")}</span></div>
                 </div>
             )}
 
             {raw.length > 0 && (
                 <details class="light-raw">
-                    <summary>Raw values</summary>
+                    <summary>{t("Raw values")}</summary>
                     <dl>{raw.map((key) => <div key={key}><dt>{key}</dt> <dd>{String(attrs[key])}</dd></div>)}</dl>
                 </details>
             )}

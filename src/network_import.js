@@ -5,6 +5,8 @@
 // "zhac-network-import" v1 JSON. Parsing and shaping only; the hub validates every field again. The files hold the
 // network key: nothing here logs it, and it must never reach the UI (the REST calls: stores/backup.js).
 
+import { t, tn, msg } from "./i18n.js";
+
 const int = (v) => (Number.isInteger(v) ? v : null);
 const str = (v) => (typeof v === "string" && v ? v : undefined);
 // Drops the keys that have no value (the hub reads an absent key as "unknown").
@@ -34,7 +36,7 @@ function nwkOf(v) {
 export function parseOpenBackup(text) {
     let j;
     try { j = JSON.parse(text); }
-    catch (_) { throw new Error("The backup file is not valid JSON"); }
+    catch (_) { throw new Error(t("The backup file is not valid JSON")); }
     const nk = j?.network_key;
     const network = {
         coordinator_ieee: ieeeOf(j?.coordinator_ieee),
@@ -46,7 +48,7 @@ export function parseOpenBackup(text) {
         nwk_frame_counter: int(nk?.frame_counter),
     };
     for (const k in network)
-        if (network[k] === null) throw new Error(`This is not a coordinator backup: "${k}" is missing or not valid`);
+        if (network[k] === null) throw new Error(t('This is not a coordinator backup: "{field}" is missing or not valid', { field: k }));
 
     // Each IEEE once; a row with a known NWK address wins over one without.
     const rows = new Map();
@@ -102,7 +104,7 @@ export function parseZ2mDatabase(text) {
         devices.set(ieee, tidy({ type, nwk: nwkOf(o.nwkAddr), manufacturer: str(o.manufName), manufacturer_code: int(o.manufId),
                                  model: str(o.modelId), power_source: powerSource(o.powerSource), endpoints: endpoints(o.endpoints) }));
     }
-    if (lines && !parsed) throw new Error("This is not a Zigbee2MQTT database.db (it holds one JSON object per line)");
+    if (lines && !parsed) throw new Error(t("This is not a Zigbee2MQTT database.db (it holds one JSON object per line)"));
     return { coordinator, devices };
 }
 
@@ -157,12 +159,12 @@ export function buildImport({ source, backup, db, names }) {
     const coordinator = db?.coordinator;
     if (coordinator && coordinator !== network.coordinator_ieee) {
         if (coordinator !== flip(network.coordinator_ieee))
-            throw new Error("These files are from different networks: the coordinator in database.db is not the backup's. Pick both from the same Zigbee2MQTT data folder.");
+            throw new Error(t("These files are from different networks: the coordinator in database.db is not the backup's. Pick both from the same Zigbee2MQTT data folder."));
         network.coordinator_ieee = coordinator;
         rows = rows.map((r) => ({ ...r, ieee: flip(r.ieee) }));
     }
     if (backup.ezsp) {
-        if (!coordinator) throw new Error("This backup comes from an ember or ezsp adapter: pick database.db from the same Zigbee2MQTT data folder too. The hub needs it to read the backup's addresses the right way round and to find each device's network address.");
+        if (!coordinator) throw new Error(t("This backup comes from an ember or ezsp adapter: pick database.db from the same Zigbee2MQTT data folder too. The hub needs it to read the backup's addresses the right way round and to find each device's network address."));
         network.extended_pan_id = flip(network.extended_pan_id);
     }
 
@@ -188,12 +190,10 @@ export function buildImport({ source, backup, db, names }) {
 // Said after Check: the devices that will have to be paired again. Counts only.
 export function leftOutHints(noNwk, nwkTaken) {
     const hints = [];
-    if (noNwk) hints.push(noNwk === 1
-        ? "1 device has no known network address and is left out; pair it again after the import."
-        : `${noNwk} devices have no known network address and are left out; pair them again after the import.`);
-    if (nwkTaken) hints.push(nwkTaken === 1
-        ? "1 device has the same network address as another device and is left out; pair it again after the import if it is still in use."
-        : `${nwkTaken} devices have the same network address as another device and are left out; pair them again after the import if they are still in use.`);
+    if (noNwk) hints.push(tn(noNwk, "1 device has no known network address and is left out; pair it again after the import.",
+        "{n} devices have no known network address and are left out; pair them again after the import."));
+    if (nwkTaken) hints.push(tn(nwkTaken, "1 device has the same network address as another device and is left out; pair it again after the import if it is still in use.",
+        "{n} devices have the same network address as another device and are left out; pair them again after the import if they are still in use."));
     return hints;
 }
 
@@ -203,14 +203,14 @@ const IMPORT_MAX_BYTES = 256 * 1024;
 export function importJson(imp) {
     const body = JSON.stringify(imp);
     if (new Blob([body]).size > IMPORT_MAX_BYTES)
-        throw new Error("This network is too big for the hub's import (over 256 KiB). For a Zigbee2MQTT backup from a Z-Stack adapter, check it again without database.db: the devices then come without their details, and the hub identifies each when it next sends something.");
+        throw new Error(t("This network is too big for the hub's import (over 256 KiB). For a Zigbee2MQTT backup from a Z-Stack adapter, check it again without database.db: the devices then come without their details, and the hub identifies each when it next sends something."));
     return body;
 }
 
 // The hub's preview warnings are codes (zb_import_core.cpp, preview_json); these are what they mean.
 const WARNINGS = {
-    clusters_cut: "Some endpoints list more clusters than the hub can store; the extra clusters are left out.",
-    names_cut: "Some device names are longer than the hub keeps (29 bytes) and are cut.",
-    no_endpoints: "Some devices come without endpoints; the hub identifies them when they next send something. If one stays unidentified, wake it and press Re-interview on its page.",
+    clusters_cut: msg("Some endpoints list more clusters than the hub can store; the extra clusters are left out."),
+    names_cut: msg("Some device names are longer than the hub keeps (29 bytes) and are cut."),
+    no_endpoints: msg("Some devices come without endpoints; the hub identifies them when they next send something. If one stays unidentified, wake it and press Re-interview on its page."),
 };
-export const warningText = (code) => (Object.hasOwn(WARNINGS, code) ? WARNINGS[code] : String(code));
+export const warningText = (code) => (Object.hasOwn(WARNINGS, code) ? t(WARNINGS[code]) : String(code));

@@ -25,17 +25,18 @@ import { status } from "../stores/status.js";
 import { otaGet, otaCheck, otaStart, otaPolicySet, otaUpload, otaCancel } from "../stores/deviceOta.js";
 import { otaStateText, otaPct, otaCheckText, otaAgo, otaHex, otaStartText, otaForm, otaInputTime } from "../device_ota.js";
 import { linkRows, flagText } from "../linkFlags.js";
+import { msg, t, tn, tx } from "../i18n.js";
 
 import { isLocal, reportsKey } from "../utils.js";
 
 const TABS = [
-    { id: "info",     label: "Info"     },
-    { id: "states",   label: "States"   },
-    { id: "timers",   label: "Timers"   },
-    { id: "commands", label: "Commands" },
-    { id: "bind",     label: "Bind"     },
-    { id: "groups",   label: "Groups"   },
-    { id: "options",  label: "Options"  },
+    { id: "info",     label: msg("Info")     },
+    { id: "states",   label: msg("States")   },
+    { id: "timers",   label: msg("Timers")   },
+    { id: "commands", label: msg("Commands") },
+    { id: "bind",     label: msg("Bind")     },
+    { id: "groups",   label: msg("Groups")   },
+    { id: "options",  label: msg("Options")  },
 ];
 
 // Overlay `live` (from the devices-store row for this IEEE) onto the
@@ -96,7 +97,7 @@ export function DeviceDetailPage() {
                 // A failed refresh keeps the page and what is being typed on it, unless the hub no longer knows the device.
                 if (other || e.message === "device not found") setError(e.message);
                 // A second drop is no answer: the next reconnect asks again.
-                else if (e.message !== "websocket closed" && e.message !== "not connected") showToast("Could not refresh this device: " + e.message, "err");
+                else if (e.message !== "websocket closed" && e.message !== "not connected") showToast(t("Could not refresh this device: {error}", { error: e.message }), "err");
             });
         return () => { cancelled = true; };
     }, [ieee, again]);
@@ -127,7 +128,7 @@ export function DeviceDetailPage() {
         tabsRef.current?.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [tab, d != null]);
 
-    if (!ieee) return <p class="page">No device selected.</p>;
+    if (!ieee) return <p class="page">{t("No device selected.")}</p>;
 
     async function doRename(override) {
         const name = ((override != null ? override : renameVal) || "").trim();
@@ -135,19 +136,19 @@ export function DeviceDetailPage() {
         setBusy(true);
         try {
             await renameDevice(ieee, name);
-            showToast("Renamed", "ok");
+            showToast(t("Renamed"), "ok");
             setDetail({ ...detail, name });
             setRenameVal(name);
         }
         catch (e) {
-            showToast("Rename failed: " + e.message, "err");
+            showToast(t("Rename failed: {error}", { error: e.message }), "err");
             throw e;
         }
         finally { setBusy(false); }
     }
     async function doReinterview() {
         setBusy(true);
-        await withToast(() => reinterviewDevice(ieee), "Re-interview started", "Re-interview failed");
+        await withToast(() => reinterviewDevice(ieee), t("Re-interview started"), t("Re-interview failed"));
         setBusy(false);
     }
     // "Configure" re-runs only the bindings + reports + config_steps
@@ -157,20 +158,20 @@ export function DeviceDetailPage() {
     // those values populate after one click, no re-pair needed).
     async function doConfigure() {
         setBusy(true);
-        await withToast(() => configureDevice(ieee), "Configure re-fired", "Configure failed");
+        await withToast(() => configureDevice(ieee), t("Configure re-fired"), t("Configure failed"));
         setBusy(false);
     }
     const [hardRemove, setHardRemove] = useState(false);
     async function doRemove() {
-        const msg = hardRemove
-            ? `HARD-remove ${ieee}?\n\nAlso wipes the device's NVS entry, shadow attrs, and adapter cache — on rejoin the coordinator runs a fresh interview against the current definition library.`
-            : `Remove ${ieee} from the network?\n\n(Soft — NVS + shadow kept so a rejoin fast-paths back with the last-known state.)`;
-        if (!confirm(msg)) return;
+        const question = hardRemove
+            ? t("HARD-remove {ieee}?\n\nAlso wipes the device's NVS entry, shadow attrs, and adapter cache — on rejoin the coordinator runs a fresh interview against the current definition library.", { ieee })
+            : t("Remove {ieee} from the network?\n\n(Soft — NVS + shadow kept so a rejoin fast-paths back with the last-known state.)", { ieee });
+        if (!confirm(question)) return;
         setBusy(true);
         const ok = await withToast(
             () => deleteDevice(ieee, hardRemove),
-            hardRemove ? "Device hard-removed" : "Device removed",
-            "Remove failed",
+            hardRemove ? t("Device hard-removed") : t("Device removed"),
+            t("Remove failed"),
         );
         setBusy(false);
         if (ok === SUCCESS) navigate("devices");
@@ -184,8 +185,8 @@ export function DeviceDetailPage() {
 
     if (error) return (
         <div class="page">
-            <button onClick={() => navigate("devices")}>← Back</button>
-            <p class="error-text">Failed to load: {error}</p>
+            <button onClick={() => navigate("devices")}>{t("← Back")}</button>
+            <p class="error-text">{t("Failed to load: {error}", { error })}</p>
         </div>
     );
     if (!d) return <div class="page"><Spinner /></div>;
@@ -193,22 +194,22 @@ export function DeviceDetailPage() {
     const local = isLocal(d);
     // The Timers tab shows only when the hub lists timer gangs for this device.
     const hasTimers = timerGangs(d).length > 0;
-    const tabs = TABS.filter(t => !(local && (t.id === "bind" || t.id === "groups")) && !(t.id === "timers" && !hasTimers));
+    const tabs = TABS.filter(x => !(local && (x.id === "bind" || x.id === "groups")) && !(x.id === "timers" && !hasTimers));
     // A tab this device does not have (e.g. after switching devices) falls back to Info.
-    const cur = tabs.some(t => t.id === tab) ? tab : "info";
+    const cur = tabs.some(x => x.id === tab) ? tab : "info";
 
     return (
         <div class="page">
             <div class="dev-wrapper">
                 <div class="dev-tabs" role="tablist" ref={tabsRef}>
-                    {tabs.map(t => (
-                        <a key={t.id}
+                    {tabs.map(x => (
+                        <a key={x.id}
                            href="javascript:void(0)"
                            role="tab"
-                           aria-selected={cur === t.id}
-                           class={"tab " + (cur === t.id ? "active" : "")}
-                           onClick={(e) => { e.preventDefault(); setTab(t.id); }}>
-                            {t.label}
+                           aria-selected={cur === x.id}
+                           class={"tab " + (cur === x.id ? "active" : "")}
+                           onClick={(e) => { e.preventDefault(); setTab(x.id); }}>
+                            {t(x.label)}
                         </a>
                     ))}
                 </div>
@@ -223,21 +224,21 @@ export function DeviceDetailPage() {
 
                     <div class="dev-bottom-bar">
                         <div class="btn-strip">
-                            <button onClick={() => navigate("devices")}>← Back</button>
-                            {!local && <button onClick={doReinterview} disabled={busy}>Re-interview</button>}
+                            <button onClick={() => navigate("devices")}>{t("← Back")}</button>
+                            {!local && <button onClick={doReinterview} disabled={busy}>{t("Re-interview")}</button>}
                             {!local && <button onClick={doConfigure}
                                     disabled={busy}
-                                    title="Re-run only bindings + reports + config_steps (skip interview). Use after a firmware update adds new wiring to a paired device.">
-                                Configure
+                                    title={t("Re-run only bindings + reports + config_steps (skip interview). Use after a firmware update adds new wiring to a paired device.")}>
+                                {t("Configure")}
                             </button>}
                             {!local && <label class="hard-toggle"
-                                   title="Hard remove — also wipe NVS, shadow, and adapter caches so rejoin runs a full interview">
+                                   title={t("Hard remove — also wipe NVS, shadow, and adapter caches so rejoin runs a full interview")}>
                                 <input type="checkbox"
                                        checked={hardRemove}
                                        onChange={(e) => setHardRemove(e.currentTarget.checked)} />
-                                <span>hard</span>
+                                <span>{t("hard")}</span>
                             </label>}
-                            {!local && <button class="danger small" onClick={doRemove} disabled={busy}>Remove</button>}
+                            {!local && <button class="danger small" onClick={doRemove} disabled={busy}>{t("Remove")}</button>}
                         </div>
                     </div>
                 </div>
@@ -255,34 +256,34 @@ function InfoTab({ d, snapshot, renameVal, setRenameVal, doRename }) {
     const gaps = d.support_gaps || [];
     async function copyReport() {
         const ok = await copyText(deviceReport(snapshot, status.value.fw_version || status.value.fw));
-        showToast(ok ? "Copied" : "Copy failed", ok ? "ok" : "err");
+        showToast(ok ? t("Copied") : t("Copy failed"), ok ? "ok" : "err");
     }
     return (
         <div class="tab-panel">
             <table class="kv-table">
                 <tbody>
-                    <tr><th>Friendly Name</th><td>
+                    <tr><th>{t("Friendly Name")}</th><td>
                         <EditableLabel value={d.name || ""} onSave={(v) => {
                             setRenameVal(v);
                             return doRename(v);
                         }} placeholder="—" />
                     </td></tr>
-                    <tr><th>IEEE</th><td><code class="mono">{d.ieee}</code></td></tr>
-                    <tr><th>NWK</th><td>{hex16(d.nwk)}</td></tr>
-                    <tr><th>Manufacturer</th><td>{d.manufacturer || "—"}</td></tr>
-                    <tr><th>Model</th><td>{d.model || "—"}</td></tr>
-                    <tr><th>Power Source</th><td>{d.power_source || "—"}</td></tr>
-                    <tr><th>LQI</th><td>{d.lqi != null ? d.lqi : "—"}</td></tr>
-                    <tr><th>Last seen</th><td>{fmtSince(d.last_seen)}{d.offline && <> <span class="badge badge-err" title="Not heard from for too long: an hour for a mains device, 48 hours for a battery one">Offline</span></>}</td></tr>
-                    <tr><th>Converter</th><td>
-                        {d.vendor && d.model ? `${d.vendor}/${d.model}` : "none"}
+                    <tr><th translate="no">IEEE</th><td><code class="mono">{d.ieee}</code></td></tr>
+                    <tr><th translate="no">NWK</th><td>{hex16(d.nwk)}</td></tr>
+                    <tr><th>{t("Manufacturer")}</th><td>{d.manufacturer || "—"}</td></tr>
+                    <tr><th>{t("Model")}</th><td>{d.model || "—"}</td></tr>
+                    <tr><th>{t("Power Source")}</th><td>{d.power_source || "—"}</td></tr>
+                    <tr><th translate="no">LQI</th><td>{d.lqi != null ? d.lqi : "—"}</td></tr>
+                    <tr><th>{t("Last seen")}</th><td>{fmtSince(d.last_seen)}{d.offline && <> <span class="badge badge-err" title={t("Not heard from for too long: an hour for a mains device, 48 hours for a battery one")}>{t("Offline")}</span></>}</td></tr>
+                    <tr><th>{t("Converter")}</th><td>
+                        {d.vendor && d.model ? `${d.vendor}/${d.model}` : t("none")}
                         {badge && <> <Badge kind={badge.kind}>{badge.text}</Badge></>}
                         {badge && gaps.length > 0 && <ul class="muted">{gaps.map((g, i) => <li key={i}>{gapLine(g)}</li>)}</ul>}
-                        {badge && <div><button type="button" class="small" onClick={copyReport}>Copy device report</button></div>}
+                        {badge && <div><button type="button" class="small" onClick={copyReport}>{t("Copy device report")}</button></div>}
                     </td></tr>
                     {eps.map((epId, i) => (
                         <tr key={epId}>
-                            <th>Endpoint #{epId}</th>
+                            <th>{t("Endpoint #{n}", { n: epId })}</th>
                             <td><code class="mono">{(epClusters[i] || []).map(hex16).join(" ")}</code></td>
                         </tr>
                     ))}
@@ -301,13 +302,13 @@ function LinkCard({ link }) {
     const nameOfNwk = (nwk) => devicesStore.value.find((x) => x.nwk === nwk)?.name || null;
     return (
         <div class="link-card" style="margin-top:18px">
-            <h4 style="margin:0 0 4px">Link</h4>
+            <h4 style="margin:0 0 4px">{t("Link")}</h4>
             <table class="kv-table">
                 <tbody>
                     {linkRows(link, nameOfNwk).map((r) => <tr key={r.key}><th>{r.label}</th><td>{r.value}</td></tr>)}
                 </tbody>
             </table>
-            {link.weak?.length > 0 && <p class="link-flags"><span class="muted">Flagged for: </span>{link.weak.map((w) => <Badge key={w} kind="warn">{flagText(w)}</Badge>)}</p>}
+            {link.weak?.length > 0 && <p class="link-flags"><span class="muted">{t("Flagged for: ")}</span>{link.weak.map((w) => <Badge key={w} kind="warn">{flagText(w)}</Badge>)}</p>}
         </div>
     );
 }
@@ -341,8 +342,8 @@ function FirmwareCard({ ieee }) {
     useEffect(() => {
         if (!running && !checking && !queued) return undefined;
         const t0 = Date.now();
-        const t = setInterval(() => { if (running || checking || Date.now() - t0 < QUEUED_POLL_MAX_MS) refresh(); }, POLL_MS);
-        return () => clearInterval(t);
+        const timer = setInterval(() => { if (running || checking || Date.now() - t0 < QUEUED_POLL_MAX_MS) refresh(); }, POLL_MS);
+        return () => clearInterval(timer);
     }, [running, checking, queued, ieee]);
 
     // Runs one call; its refusal is shown in words, and the card is read again either way. True when the hub took it.
@@ -354,56 +355,55 @@ function FirmwareCard({ ieee }) {
         finally { setBusy(false); await refresh(); }
         return done;
     }
-    const check = () => act(() => otaCheck(ieee), "Check failed");
+    const check = () => act(() => otaCheck(ieee), t("Check failed"));
     const update = () => {
-        if (!confirm(`Update this device to ${otaHex(o.available.file_version)}?\n\nThe hub downloads the file from ${o.available.source}, ` +
-                     "then sends it. It takes 10 to 60 minutes. Keep the device powered and near the hub until it ends. " +
-                     "A device that sleeps starts when it next wakes.")) return;
-        act(() => otaStart(ieee), "Update failed");
+        if (!confirm(t("Update this device to {version}?\n\nThe hub downloads the file from {source}, then sends it. It takes 10 to 60 minutes. Keep the device powered and near the hub until it ends. A device that sleeps starts when it next wakes.",
+                       { version: otaHex(o.available.file_version), source: o.available.source }))) return;
+        act(() => otaStart(ieee), t("Update failed"));
     };
     const savePolicy = async () => {
-        if (await act(() => otaPolicySet(ieee, form.policy, form.start, form.end), "Policy not saved", "Saved")) setDraft(null);
+        if (await act(() => otaPolicySet(ieee, form.policy, form.start, form.end), t("Policy not saved"), t("Saved"))) setDraft(null);
     };
     async function pick(e) {
         const file = e.target.files && e.target.files[0];
         e.target.value = "";
-        if (!file || !confirm(`Update this device with ${file.name}?\n\nIt takes 10 to 60 minutes. Keep the device ` +
-                              "powered and near the hub until it ends. A device that sleeps starts when it next wakes.")) return;
+        if (!file || !confirm(t("Update this device with {file}?\n\nIt takes 10 to 60 minutes. Keep the device powered and near the hub until it ends. A device that sleeps starts when it next wakes.",
+                                { file: file.name }))) return;
         setBusy(true);
         try { await otaUpload(ieee, file); }
-        catch (err) { showToast("Firmware update: " + err.message, "err"); }
+        catch (err) { showToast(t("Firmware update: {error}", { error: err.message }), "err"); }
         finally { setBusy(false); refresh(); }
     }
     async function cancel() {
-        if (!confirm("Stop the update? The device keeps its firmware.")) return;
+        if (!confirm(t("Stop the update? The device keeps its firmware."))) return;
         setBusy(true);
         try { await otaCancel(); }
-        catch (err) { showToast("Cancel failed: " + err.message, "err"); }
+        catch (err) { showToast(t("Cancel failed: {error}", { error: err.message }), "err"); }
         finally { setBusy(false); refresh(); }
     }
 
     if (!o) {
         return (
             <div style="margin-top:18px">
-                <h4 style="margin:0 0 4px">Firmware update</h4>
-                {err ? <p class="error-text">Could not read the firmware status: {err}</p> : <Spinner />}
+                <h4 style="margin:0 0 4px">{t("Firmware update")}</h4>
+                {err ? <p class="error-text">{t("Could not read the firmware status: {error}", { error: err })}</p> : <Spinner />}
             </div>
         );
     }
     const form = draft || otaForm(o);
-    const minutes = running && s.elapsed_s >= 60 ? ` (${Math.floor(s.elapsed_s / 60)} min)` : "";
+    const minutes = running && s.elapsed_s >= 60 ? t(" ({n} min)", { n: Math.floor(s.elapsed_s / 60) }) : "";
     const checkText = otaCheckText(o.check);
     // Why the last "Update to" did not begin, unless the session shown says it already.
     const startText = otaStartText(o.update_start);
     const startShown = startText && !(mine && s.reason && s.reason === o.update_start.reason);
     return (
         <div style="margin-top:18px">
-            <h4 style="margin:0 0 4px">Firmware update</h4>
-            {err && <p class="error-text">Could not refresh the firmware status: {err}</p>}
+            <h4 style="margin:0 0 4px">{t("Firmware update")}</h4>
+            {err && <p class="error-text">{t("Could not refresh the firmware status: {error}", { error: err })}</p>}
             {mine && <p class="tab-hint">{otaStateText(s)}{minutes}</p>}
             {startShown && !(mine && running) && <p class="tab-hint">{startText}</p>}
             {mine && s.state === "sending" && (
-                <div class="ota-progress" role="progressbar" aria-label="Firmware update progress"
+                <div class="ota-progress" role="progressbar" aria-label={t("Firmware update progress")}
                      aria-valuemin="0" aria-valuemax="100" aria-valuenow={otaPct(s)}>
                     <div class="ota-progress-bar" style={{ width: otaPct(s) + "%" }} />
                     <div class="ota-progress-label">{otaPct(s)} %</div>
@@ -411,49 +411,52 @@ function FirmwareCard({ ieee }) {
             )}
             {other && (
                 <p class="tab-hint">
-                    Another device is updating (<a href="#" onClick={(e) => { e.preventDefault(); navigate("device", { ieee: s.ieee }); }}>
-                    {s.ieee}</a>). The hub runs one update at a time.
+                    {tx("Another device is updating ({link}). The hub runs one update at a time.", {
+                        link: <a href="#" onClick={(e) => { e.preventDefault(); navigate("device", { ieee: s.ieee }); }}>{s.ieee}</a>,
+                    })}
                 </p>
             )}
             <table class="kv-table">
                 <tbody>
-                    <tr><th>Running</th><td>
+                    <tr><th>{t("Running")}</th><td>
                         {o.current
-                            ? <><code class="mono">{otaHex(o.current.file_version)}</code> <span class="muted">(asked {otaAgo(o.current.seen_s)})</span></>
-                            : <span class="muted">Not known yet</span>}
+                            ? <><code class="mono">{otaHex(o.current.file_version)}</code> <span class="muted">{t("(asked {ago})", { ago: otaAgo(o.current.seen_s) })}</span></>
+                            : <span class="muted">{t("Not known yet")}</span>}
                     </td></tr>
-                    <tr><th>Available</th><td>
+                    <tr><th>{t("Available")}</th><td>
                         {o.available
-                            ? <><code class="mono">{otaHex(o.available.file_version)}</code> <span class="muted">from {o.available.source}{o.available.size ? `, ${Math.round(o.available.size / 1024)} KB` : ""}</span></>
-                            : <span class="muted">{o.check.state === "ok" ? "No newer version found" : "—"}</span>}
+                            ? <><code class="mono">{otaHex(o.available.file_version)}</code> <span class="muted">{o.available.size
+                                ? t("from {source}, {size} KB", { source: o.available.source, size: Math.round(o.available.size / 1024) })
+                                : t("from {source}", { source: o.available.source })}</span></>
+                            : <span class="muted">{o.check.state === "ok" ? t("No newer version found") : "—"}</span>}
                     </td></tr>
-                    {checkText && <tr><th>Last check</th><td>{checkText}</td></tr>}
+                    {checkText && <tr><th>{t("Last check")}</th><td>{checkText}</td></tr>}
                 </tbody>
             </table>
             <div class="btn-strip" style="margin-top:8px">
-                <button class="small" disabled={busy || checking} onClick={check}>Check for updates</button>
-                {o.available && !running && <button class="small primary" disabled={busy} onClick={update}>Update to {otaHex(o.available.file_version)}</button>}
+                <button class="small" disabled={busy || checking} onClick={check}>{t("Check for updates")}</button>
+                {o.available && !running && <button class="small primary" disabled={busy} onClick={update}>{t("Update to {version}", { version: otaHex(o.available.file_version) })}</button>}
                 {mine && running
-                    ? <button class="small" disabled={busy} onClick={cancel}>Cancel update</button>
-                    : <button class="small" disabled={busy || other} onClick={() => fileRef.current && fileRef.current.click()}>Update from a file…</button>}
+                    ? <button class="small" disabled={busy} onClick={cancel}>{t("Cancel update")}</button>
+                    : <button class="small" disabled={busy || other} onClick={() => fileRef.current && fileRef.current.click()}>{t("Update from a file…")}</button>}
                 <input ref={fileRef} type="file" hidden onChange={pick} />
             </div>
             <div style="margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <label>Policy <select value={form.policy} onChange={(e) => setDraft({ ...form, policy: e.currentTarget.value })}>
-                    <option value="manual">Manual</option>
-                    <option value="auto">Automatic</option>
+                <label>{t("Policy")}{" "}<select value={form.policy} onChange={(e) => setDraft({ ...form, policy: e.currentTarget.value })}>
+                    <option value="manual">{t("Manual")}</option>
+                    <option value="auto">{t("Automatic")}</option>
                 </select></label>
                 {form.policy === "auto" && (
                     <>
-                        <label>from <input type="time" style={TIME_INPUT} value={otaInputTime(form.start)} onInput={(e) => setDraft({ ...form, start: e.currentTarget.value })} /></label>
-                        <label>to <input type="time" style={TIME_INPUT} value={otaInputTime(form.end)} onInput={(e) => setDraft({ ...form, end: e.currentTarget.value })} /></label>
+                        <label>{t("from##time")}{" "}<input type="time" style={TIME_INPUT} value={otaInputTime(form.start)} onInput={(e) => setDraft({ ...form, start: e.currentTarget.value })} /></label>
+                        <label>{t("to##time")}{" "}<input type="time" style={TIME_INPUT} value={otaInputTime(form.end)} onInput={(e) => setDraft({ ...form, end: e.currentTarget.value })} /></label>
                     </>
                 )}
-                <button class="small" disabled={busy} onClick={savePolicy}>Save</button>
+                <button class="small" disabled={busy} onClick={savePolicy}>{t("Save")}</button>
             </div>
             {form.policy === "auto" && (
                 <p class="field-hint">
-                    Starts only inside this window, when the device is online and no other update runs. The window uses the hub's time zone.
+                    {t("Starts only inside this window, when the device is online and no other update runs. The window uses the hub's time zone.")}
                 </p>
             )}
         </div>
@@ -485,7 +488,7 @@ function EditableLabel({ value, onSave, placeholder = "—" }) {
         return (
             <span class="editable-label">
                 <span class="editable-label-text">{value || placeholder}</span>
-                <button class="icon-btn" title="Edit" aria-label="Edit"
+                <button class="icon-btn" title={t("Edit")} aria-label={t("Edit")}
                         onClick={() => { opened.current = value || ""; setDraft(value || ""); setEditing(true); }}>✏</button>
             </span>
         );
@@ -499,8 +502,8 @@ function EditableLabel({ value, onSave, placeholder = "—" }) {
                        if (e.key === "Escape") cancel();
                    }}
                    style="padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius-control)" />
-            <button class="icon-btn ok" title="Save" disabled={busy} onClick={commit}>✓</button>
-            <button class="icon-btn" title="Cancel" disabled={busy} onClick={cancel}>✗</button>
+            <button class="icon-btn ok" title={t("Save")} disabled={busy} onClick={commit}>✓</button>
+            <button class="icon-btn" title={t("Cancel")} disabled={busy} onClick={cancel}>✗</button>
         </span>
     );
 }
@@ -510,7 +513,7 @@ function TimersTab({ d, ieee }) {
     const attrs = d.attrs || {};
     return (
         <div class="tab-panel">
-            <p class="muted">Turn the device on or off after a delay, in minutes. Timers keep running when this page is closed.</p>
+            <p class="muted">{t("Turn the device on or off after a delay, in minutes. Timers keep running when this page is closed.")}</p>
             {timerGangs(d).map(g => <TimerCard key={g} ieee={ieee} gang={g} attrs={attrs} />)}
         </div>
     );
@@ -543,7 +546,7 @@ function StatesTab({ d, ieee }) {
         .filter(k => !lightKeys.has(k));
     const keys = [...Object.keys(attrs), ...unreported].filter(k => !scheduleDays.includes(k) && !(program && k === "program") && !lightKeys.has(k) && !timerRead(k)).sort();
     if (!keys.length && !scheduleDays.length && !program && !channels.length) {
-        return <div class="tab-panel"><p class="empty-text">No attributes reported yet.</p></div>;
+        return <div class="tab-panel"><p class="empty-text">{t("No attributes reported yet.")}</p></div>;
     }
     return (
         <div class="tab-panel">
@@ -552,7 +555,7 @@ function StatesTab({ d, ieee }) {
             {program && <ProgramCard ieee={ieee} attrs={attrs} />}
             {keys.length > 0 && (
                 <table class="data-table dev-states">
-                    <thead><tr><th>Attribute</th><th>Value</th><th></th></tr></thead>
+                    <thead><tr><th>{t("Attribute")}</th><th>{t("Value")}</th><th></th></tr></thead>
                     <tbody>
                         {keys.map(k => (
                             <AttrRow key={k} ieee={ieee} k={k} v={attrs[k]}
@@ -565,7 +568,7 @@ function StatesTab({ d, ieee }) {
     );
 }
 
-const dayLabel = k => SCHEDULE_DAYS.find(s => s.key === k)?.label ?? k;
+const dayLabel = k => { const day = SCHEDULE_DAYS.find(s => s.key === k); return day ? t(day.label) : k; };
 const SCHED_INPUT = "padding:3px 6px;border:1px solid var(--border);border-radius:var(--radius-control);";
 
 const editRow = (draft, k, i, field, v) => ({ ...draft, [k]: draft[k].map((r, j) => (j === i ? { ...r, [field]: v } : r)) });
@@ -574,11 +577,11 @@ const editRow = (draft, k, i, field, v) => ({ ...draft, [k]: draft[k].map((r, j)
 function PeriodCell({ row, label, unit, min, max, step, disabled, onEdit }) {
     return (
         <td style="white-space:nowrap">
-            <input type="time" value={row.time} disabled={disabled} aria-label={`${label} start`}
+            <input type="time" value={row.time} disabled={disabled} aria-label={t("{label} start", { label })}
                    onInput={e => onEdit("time", e.currentTarget.value)} style={SCHED_INPUT} />
             {" "}
             <input type="number" value={row.temp} disabled={disabled} min={min} max={max} step={step}
-                   aria-label={`${label} temperature`}
+                   aria-label={t("{label} temperature", { label })}
                    onInput={e => onEdit("temp", e.currentTarget.value === "" ? "" : Number(e.currentTarget.value))}
                    style={SCHED_INPUT + "width:62px"} />
             <span class="ro-unit"> {unit}</span>
@@ -654,9 +657,9 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
                 await setDeviceAttr(ieee, k, asText(draft[k]));
                 done.push(k);
             }
-            showToast(`Sent ${todo.map(dayLabel).join(", ")}. The thermostat applies it when it next wakes.`, "ok");
+            showToast(t("Sent {days}. The thermostat applies it when it next wakes.", { days: todo.map(dayLabel).join(", ") }), "ok");
         } catch (e) {
-            showToast(`${dayLabel(todo[done.length])} not sent: ${e.message}`, "err");
+            showToast(t("{day} not sent: {error}", { day: dayLabel(todo[done.length]), error: e.message }), "err");
         } finally {
             setDirty(prev => { const s = new Set(prev); for (const k of done) s.delete(k); return s; });
             setBusy(false);
@@ -664,25 +667,23 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
     }
     // Per-day state: edited here, or sent and not yet reported back.
     function status(k) {
-        if (dirty.has(k)) return <span class="ro-tag">changed</span>;
-        if (asText(draft[k]) !== asText(reported(k))) return <span class="ro-tag">waiting for device</span>;
+        if (dirty.has(k)) return <span class="ro-tag">{t("changed")}</span>;
+        if (asText(draft[k]) !== asText(reported(k))) return <span class="ro-tag">{t("waiting for device")}</span>;
         return null;
     }
 
     return (
         <div style="margin-bottom:18px">
-            <h4 style="margin:0 0 4px">Weekly schedule</h4>
+            <h4 style="margin:0 0 4px">{t("Weekly schedule")}</h4>
             <p class="tab-hint">
-                From each start time the thermostat holds that temperature until the next one.
-                It runs this program while the schedule is on (system mode auto), on the hub's
-                clock &mdash; set the hub's timezone in Settings.
+                {t("From each start time the thermostat holds that temperature until the next one. It runs this program while the schedule is on (system mode auto), on the hub's clock — set the hub's timezone in Settings.")}
             </p>
             <div style="overflow-x:auto">
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Day</th>
-                            {grid ? Array.from({ length: n }, (_, i) => <th key={i}>Period {i + 1}</th>) : <th colSpan={n}>Schedule</th>}
+                            <th>{t("Day")}</th>
+                            {grid ? Array.from({ length: n }, (_, i) => <th key={i}>{t("Period {n}", { n: i + 1 })}</th>) : <th colSpan={n}>{t("Schedule")}</th>}
                             <th></th>
                         </tr>
                     </thead>
@@ -693,14 +694,14 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
                                 {typeof draft[k] === "string" ? (
                                     <td colSpan={n}>
                                         <input type="text" value={draft[k]} disabled={busy}
-                                               aria-label={`${dayLabel(k)} schedule`}
+                                               aria-label={t("{day} schedule", { day: dayLabel(k) })}
                                                onInput={e => editText(k, e.currentTarget.value)}
                                                style={SCHED_INPUT + "width:100%;min-width:260px"} />
                                         {exposeMap[k]?.description &&
                                             <div class="tab-hint" style="white-space:pre-wrap;margin:2px 0 0">{exposeMap[k].description}</div>}
                                     </td>
                                 ) : draft[k].map((r, i) => (
-                                    <PeriodCell key={i} row={r} label={`${dayLabel(k)} period ${i + 1}`} unit={unit} disabled={busy}
+                                    <PeriodCell key={i} row={r} label={t("{day} period {n}", { day: dayLabel(k), n: i + 1 })} unit={unit} disabled={busy}
                                                 min={saswell ? TEMP_MIN : undefined} max={saswell ? TEMP_MAX : undefined}
                                                 step={saswell ? TEMP_STEP : "any"} onEdit={(field, v) => edit(k, i, field, v)} />
                                 ))}
@@ -711,10 +712,10 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
                 </table>
             </div>
             <div class="btn-strip" style="margin-top:8px">
-                <button class="small" onClick={copyMondayToWeekdays} disabled={busy}>Copy Monday to Tue–Fri</button>
-                <button class="small" onClick={undo} disabled={busy || !dirty.size}>Undo changes</button>
+                <button class="small" onClick={copyMondayToWeekdays} disabled={busy}>{t("Copy Monday to Tue–Fri")}</button>
+                <button class="small" onClick={undo} disabled={busy || !dirty.size}>{t("Undo changes")}</button>
                 <button class="primary small" onClick={save} disabled={busy || !dirty.size}>
-                    {busy ? "Saving…" : dirty.size ? `Save ${dirty.size} day${dirty.size === 1 ? "" : "s"}` : "Save"}
+                    {busy ? t("Saving…") : dirty.size ? tn(dirty.size, "Save {n} day", "Save {n} days") : t("Save")}
                 </button>
             </div>
         </div>
@@ -751,29 +752,31 @@ function ProgramCard({ ieee, attrs }) {
             showToast(...attrSetToast("program", undefined, await setDeviceAttr(ieee, "program", programValue(draft))));
             setDirty(false);
         } catch (e) {
-            showToast("Schedule not sent: " + e.message, "err");
+            showToast(t("Schedule not sent: {error}", { error: e.message }), "err");
         } finally { setBusy(false); }
     }
     return (
         <div style="margin-bottom:18px">
-            <h4 style="margin:0 0 4px">Weekly schedule</h4>
+            <h4 style="margin:0 0 4px">{t("Weekly schedule")}</h4>
             <p class="tab-hint">
-                From each start time the thermostat holds that temperature until the next one. It follows the schedule
-                while <code>system_mode</code> is heat and <code>preset</code> is program
-                {attrs.preset !== "program" && <b>{attrs.preset ? ` (now it is ${attrs.preset})` : " (not reported yet)"}</b>}.
-                {!reported && " The thermostat has not reported its schedule yet: fill in all the periods to set one."}
+                {tx("From each start time the thermostat holds that temperature until the next one. It follows the schedule while {mode} is heat and {preset} is program{now}.", {
+                    mode: <code>system_mode</code>,
+                    preset: <code>preset</code>,
+                    now: attrs.preset !== "program" && <b>{attrs.preset ? t(" (now it is {preset})", { preset: attrs.preset }) : t(" (not reported yet)")}</b>,
+                })}
+                {!reported && t(" The thermostat has not reported its schedule yet: fill in all the periods to set one.")}
             </p>
             <div style="overflow-x:auto">
                 <table class="data-table">
                     <thead>
-                        <tr><th>Day</th>{Array.from({ length: PERIODS }, (_, i) => <th key={i}>Period {i + 1}</th>)}</tr>
+                        <tr><th>{t("Day")}</th>{Array.from({ length: PERIODS }, (_, i) => <th key={i}>{t("Period {n}", { n: i + 1 })}</th>)}</tr>
                     </thead>
                     <tbody>
                         {PROGRAM_GROUPS.map(({ key, label }) => (
                             <tr key={key}>
-                                <td style="white-space:nowrap">{label}</td>
+                                <td style="white-space:nowrap">{t(label)}</td>
                                 {draft[key].map((r, i) => (
-                                    <PeriodCell key={i} row={r} label={`${label} period ${i + 1}`} unit="°C" disabled={busy}
+                                    <PeriodCell key={i} row={r} label={t("{day} period {n}", { day: t(label), n: i + 1 })} unit="°C" disabled={busy}
                                                 min={PROGRAM_MIN} max={PROGRAM_MAX} step={TEMP_STEP}
                                                 onEdit={(field, v) => edit(key, i, field, v)} />
                                 ))}
@@ -783,9 +786,9 @@ function ProgramCard({ ieee, attrs }) {
                 </table>
             </div>
             <div class="btn-strip" style="margin-top:8px">
-                <button class="small" onClick={copyWeekdays} disabled={busy}>Copy Mon–Fri to Sat and Sun</button>
-                <button class="small" onClick={undo} disabled={busy || !dirty}>Undo changes</button>
-                <button class="primary small" onClick={save} disabled={busy || !dirty}>{busy ? "Saving…" : "Save"}</button>
+                <button class="small" onClick={copyWeekdays} disabled={busy}>{t("Copy Mon–Fri to Sat and Sun")}</button>
+                <button class="small" onClick={undo} disabled={busy || !dirty}>{t("Undo changes")}</button>
+                <button class="primary small" onClick={save} disabled={busy || !dirty}>{busy ? t("Saving…") : t("Save")}</button>
             </div>
         </div>
     );
@@ -794,7 +797,7 @@ function ProgramCard({ ieee, attrs }) {
 // Number("") is 0, so an empty box must never reach a device as a number. A number input also reads "" for text it cannot read.
 const typedNumber = v => (String(v).trim() === "" ? NaN : Number(v));
 const endpoint = v => { const n = typedNumber(v); return Number.isInteger(n) && n >= 1 && n <= 240 ? n : null; };
-const BAD_ENDPOINT = "Enter an endpoint 1–240";
+const BAD_ENDPOINT = msg("Enter an endpoint 1–240");
 
 // Access bitmask from `exposes[n].access` — z2m convention.
 // Server emits these in `hap_json_encode_device_info` via
@@ -824,7 +827,7 @@ function AttrRow({ ieee, k, v, expose }) {
                     <span class="ro-val">{formatReadonly(v)}</span>
                     {expose?.unit && <span class="ro-unit"> {expose.unit}</span>}
                 </td>
-                <td><span class="ro-tag">read-only</span></td>
+                <td><span class="ro-tag">{t("read-only")}</span></td>
             </tr>
         );
     }
@@ -867,7 +870,7 @@ function AttrBoolRow({ ieee, k, v }) {
         }
         catch (err) {
             setLocalV(null);         // revert on failure
-            showToast("Set failed: " + err.message, "err");
+            showToast(t("Set failed: {error}", { error: err.message }), "err");
         }
         finally { setBusy(false); }
     }
@@ -880,7 +883,7 @@ function AttrBoolRow({ ieee, k, v }) {
                     <span class="toggle-slider"></span>
                 </label>
             </td>
-            <td><span class="ro-tag">{shown ? "on" : "off"}</span></td>
+            <td><span class="ro-tag" translate="no">{shown ? "on" : "off"}</span></td>
         </tr>
     );
 }
@@ -892,14 +895,14 @@ function AttrTextRow({ ieee, k, v, isNumeric, unit, help }) {
     useEffect(() => setVal(shown), [shown]);
     async function save() {
         const parsed = isNumeric ? typedNumber(val) : val;
-        if (isNumeric && !Number.isFinite(parsed)) { showToast(`Enter a number for ${k}`, "err"); return; }
+        if (isNumeric && !Number.isFinite(parsed)) { showToast(t("Enter a number for {name}", { name: k }), "err"); return; }
         setBusy(true);
         try {
             const r = await setDeviceAttr(ieee, k, parsed);
             if (attrSetQueued(r)) setVal(shown);   // queued: the confirmed value until the device confirms
             showToast(...attrSetToast(k, undefined, r));
         }
-        catch (e) { showToast("Set failed: " + e.message, "err"); }
+        catch (e) { showToast(t("Set failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(false); }
     }
     return (
@@ -914,7 +917,7 @@ function AttrTextRow({ ieee, k, v, isNumeric, unit, help }) {
                 {unit && <span class="ro-unit"> {unit}</span>}
                 {help && <div class="tab-hint" style="white-space:pre-wrap;margin:2px 0 0">{help}</div>}
             </td>
-            <td><button class="small" onClick={save} disabled={busy}>Set</button></td>
+            <td><button class="small" onClick={save} disabled={busy}>{t("Set")}</button></td>
         </tr>
     );
 }
@@ -936,7 +939,7 @@ function AttrEnumRow({ ieee, k, v, values }) {
         }
         catch (err) {
             setLocalV(null);
-            showToast("Set failed: " + err.message, "err");
+            showToast(t("Set failed: {error}", { error: err.message }), "err");
         }
         finally { setBusy(false); }
     }
@@ -952,7 +955,7 @@ function AttrEnumRow({ ieee, k, v, values }) {
                     {values.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                 </select>
             </td>
-            <td><span class="ro-tag">enum</span></td>
+            <td><span class="ro-tag">{t("enum")}</span></td>
         </tr>
     );
 }
@@ -969,16 +972,16 @@ function CommandsTab({ d, ieee }) {
     if (!cmds.length) {
         return (
             <div class="tab-panel">
-                <p class="tab-hint">Write-only commands the device accepts. Sent via <code>device.attr.set</code>.</p>
-                <p class="empty-text">This device exposes no write-only commands.</p>
+                <p class="tab-hint">{tx("Write-only commands the device accepts. Sent via {command}.", { command: <code>device.attr.set</code> })}</p>
+                <p class="empty-text">{t("This device exposes no write-only commands.")}</p>
             </div>
         );
     }
     return (
         <div class="tab-panel">
-            <p class="tab-hint">Write-only commands the device accepts. Sent via <code>device.attr.set</code>.</p>
+            <p class="tab-hint">{tx("Write-only commands the device accepts. Sent via {command}.", { command: <code>device.attr.set</code> })}</p>
             <table class="data-table dev-states">
-                <thead><tr><th>Command</th><th>Value</th><th></th></tr></thead>
+                <thead><tr><th>{t("Command")}</th><th>{t("Value")}</th><th></th></tr></thead>
                 <tbody>
                     {cmds.map(e => (
                         <CommandRow key={e.name} ieee={ieee} expose={e} />
@@ -1001,20 +1004,20 @@ function CommandRow({ ieee, expose }) {
         const parsed = type === "numeric" ? typedNumber(raw)
                      : type === "binary"  ? !!raw
                      : raw;
-        if (type === "numeric" && !Number.isFinite(parsed)) { showToast(`Enter a number for ${name}`, "err"); return; }
+        if (type === "numeric" && !Number.isFinite(parsed)) { showToast(t("Enter a number for {name}", { name }), "err"); return; }
         setBusy(true);
-        try { await setDeviceAttr(ieee, name, parsed); showToast("Sent " + name, "ok"); }
-        catch (e) { showToast("Send failed: " + e.message, "err"); }
+        try { await setDeviceAttr(ieee, name, parsed); showToast(t("Sent {name}", { name }), "ok"); }
+        catch (e) { showToast(t("Send failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(false); }
     }
     if (type === "binary") {
         return (
             <tr>
                 <td><code class="mono">{name}</code></td>
-                <td><span class="ro-tag">trigger</span></td>
+                <td><span class="ro-tag">{t("trigger")}</span></td>
                 <td>
                     <button class="small" disabled={busy}
-                            onClick={() => send(true)}>Trigger</button>
+                            onClick={() => send(true)}>{t("Trigger")}</button>
                 </td>
             </tr>
         );
@@ -1029,7 +1032,7 @@ function CommandRow({ ieee, expose }) {
                         {values.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                     </select>
                 </td>
-                <td><button class="small" onClick={() => send()} disabled={busy}>Send</button></td>
+                <td><button class="small" onClick={() => send()} disabled={busy}>{t("Send")}</button></td>
             </tr>
         );
     }
@@ -1051,7 +1054,7 @@ function CommandRow({ ieee, expose }) {
                 )}
                 {unit && <span class="ro-unit"> {unit}</span>}
             </td>
-            <td><button class="small" onClick={() => send()} disabled={busy}>Send</button></td>
+            <td><button class="small" onClick={() => send()} disabled={busy}>{t("Send")}</button></td>
         </tr>
     );
 }
@@ -1070,61 +1073,59 @@ function GroupsTab({ ieee }) {
 
     async function load() {
         try { const r = await deviceGroupsList(ieee); setGroups(r?.groups || []); }
-        catch (e) { setGroups([]); showToast("Load groups failed: " + e.message, "err"); }
+        catch (e) { setGroups([]); showToast(t("Load groups failed: {error}", { error: e.message }), "err"); }
     }
     useEffect(() => { setGroups(null); load(); }, [ieee]);
 
     async function add() {
         const g = typedNumber(gid), e1 = endpoint(ep);
-        if (!Number.isInteger(g) || g < 1 || g > 65535) { showToast("Enter a group id 1–65535", "err"); return; }
-        if (e1 === null) { showToast(BAD_ENDPOINT, "err"); return; }
+        if (!Number.isInteger(g) || g < 1 || g > 65535) { showToast(t("Enter a group id 1–65535"), "err"); return; }
+        if (e1 === null) { showToast(t(BAD_ENDPOINT), "err"); return; }
         setBusy(true);
-        try { const r = await deviceGroupsAdd(ieee, e1, g); setGroups(r?.groups || []); setGid(""); showToast(`Added to group ${g}`, "ok"); }
-        catch (e) { showToast("Add failed: " + e.message, "err"); }
+        try { const r = await deviceGroupsAdd(ieee, e1, g); setGroups(r?.groups || []); setGid(""); showToast(t("Added to group {group}", { group: g }), "ok"); }
+        catch (e) { showToast(t("Add failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(false); }
     }
     async function remove(g) {
         const e1 = endpoint(ep);
-        if (e1 === null) { showToast(BAD_ENDPOINT, "err"); return; }
+        if (e1 === null) { showToast(t(BAD_ENDPOINT), "err"); return; }
         setBusy(true);
-        try { const r = await deviceGroupsRemove(ieee, e1, g); setGroups(r?.groups || []); showToast(`Removed from group ${g}`, "ok"); }
-        catch (e) { showToast("Remove failed: " + e.message, "err"); }
+        try { const r = await deviceGroupsRemove(ieee, e1, g); setGroups(r?.groups || []); showToast(t("Removed from group {group}", { group: g }), "ok"); }
+        catch (e) { showToast(t("Remove failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(false); }
     }
     async function refreshFromDevice() {
         const e1 = endpoint(ep);
-        if (e1 === null) { showToast(BAD_ENDPOINT, "err"); return; }
+        if (e1 === null) { showToast(t(BAD_ENDPOINT), "err"); return; }
         setBusy(true);
-        try { const r = await deviceGroupsRefresh(ieee, e1); setGroups(r?.groups || []); showToast("Refreshed from device", "ok"); }
-        catch (e) { showToast("Refresh failed: " + e.message, "err"); }
+        try { const r = await deviceGroupsRefresh(ieee, e1); setGroups(r?.groups || []); showToast(t("Refreshed from device"), "ok"); }
+        catch (e) { showToast(t("Refresh failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(false); }
     }
     return (
         <div class="tab-panel">
-            <h4 style="margin-bottom:8px;font-size:var(--text-sm)">ZCL group membership</h4>
+            <h4 style="margin-bottom:8px;font-size:var(--text-sm)">{t("ZCL group membership")}</h4>
             <p class="field-hint" style="margin-bottom:12px">
-                Join this device to a Zigbee group so a hardware zone-remote drives it
-                directly (e.g. MiBoxer FUT089Z zones = groups 101–108). This is native ZCL
-                membership on the device — separate from the <strong>Collections</strong> page
-                in the sidebar, which is gateway fan-out (one command re-sent to each member).
+                {tx("Join this device to a Zigbee group so a hardware zone-remote drives it directly (e.g. MiBoxer FUT089Z zones = groups 101–108). This is native ZCL membership on the device — separate from the {collections} page in the sidebar, which is gateway fan-out (one command re-sent to each member).",
+                    { collections: <strong>{t("Collections")}</strong> })}
             </p>
             <div class="group-chips" style="margin-bottom:12px">
-                {groups === null ? <span class="muted">Loading…</span>
-                 : groups.length === 0 ? <span class="muted">Not in any group (tracked).</span>
+                {groups === null ? <span class="muted">{t("Loading…")}</span>
+                 : groups.length === 0 ? <span class="muted">{t("Not in any group (tracked).")}</span>
                  : groups.map(g => (
                      <span key={g} class="chip">{g}
-                         <button title="Remove" disabled={busy} onClick={() => remove(g)}>×</button>
+                         <button title={t("Remove")} disabled={busy} onClick={() => remove(g)}>×</button>
                      </span>))}
             </div>
-            <label style="margin-right:10px">EP <input type="number" value={ep} min="1" max="240"
+            <label style="margin-right:10px">{t("EP")}{" "}<input type="number" value={ep} min="1" max="240"
                    style="width:60px" onInput={(e) => setEp(e.currentTarget.value)} /></label>
-            <label style="margin-right:10px">Group ID <input type="number" value={gid} min="1" max="65535"
+            <label style="margin-right:10px">{t("Group ID")}{" "}<input type="number" value={gid} min="1" max="65535"
                    placeholder="101" style="width:90px"
                    onInput={(e) => setGid(e.currentTarget.value)} /></label>
-            <button class="primary small" disabled={busy} onClick={add}>Add</button>
+            <button class="primary small" disabled={busy} onClick={add}>{t("Add")}</button>
             <button class="small" style="margin-left:6px" disabled={busy}
-                    onClick={refreshFromDevice} title="Query the device's real ZCL group table">Refresh from device</button>
-            <span class="field-hint" style="margin-left:10px">Tracked list; “Refresh” reads the device's real table.</span>
+                    onClick={refreshFromDevice} title={t("Query the device's real ZCL group table")}>{t("Refresh from device")}</button>
+            <span class="field-hint" style="margin-left:10px">{t("Tracked list; “Refresh” reads the device's real table.")}</span>
         </div>
     );
 }
@@ -1135,23 +1136,22 @@ function BindTab({ ieee }) {
     const [cluster, setCluster] = useState("0x0006");
     async function submit(unbind) {
         const src = endpoint(ep);
-        if (src === null) { showToast(BAD_ENDPOINT, "err"); return; }
-        if (!/^\s*(0x)?[0-9a-f]{1,4}\s*$/i.test(cluster)) { showToast("Enter a cluster id in hex, such as 0x0006", "err"); return; }
-        const what = unbind ? "Unbind" : "Bind";
+        if (src === null) { showToast(t(BAD_ENDPOINT), "err"); return; }
+        if (!/^\s*(0x)?[0-9a-f]{1,4}\s*$/i.test(cluster)) { showToast(t("Enter a cluster id in hex, such as 0x0006"), "err"); return; }
         await withToast(() => bindDevice({ ieee, unbind, src_ep: src, cluster: parseInt(cluster, 16) }),
-                        `${what} requested`, `${what} failed`);
+                        unbind ? t("Unbind requested") : t("Bind requested"), unbind ? t("Unbind failed") : t("Bind failed"));
     }
     return (
         <div class="tab-panel">
             <p class="field-hint" style="margin-bottom:12px">
-                Binding tells the device to send this cluster's reports and commands to the hub.
+                {t("Binding tells the device to send this cluster's reports and commands to the hub.")}
             </p>
-            <label style="margin-right:10px">EP <input type="number" value={ep} min="1" max="240"
+            <label style="margin-right:10px">{t("EP")}{" "}<input type="number" value={ep} min="1" max="240"
                    style="width:60px" onInput={(e) => setEp(e.currentTarget.value)} /></label>
-            <label style="margin-right:10px">Cluster <input value={cluster}
+            <label style="margin-right:10px">{t("Cluster")}{" "}<input value={cluster}
                    style="width:80px" onInput={(e) => setCluster(e.currentTarget.value)} /></label>
-            <button class="primary small" onClick={() => submit(false)}>Bind</button>
-            <button class="small" style="margin-left:6px" onClick={() => submit(true)}>Unbind from the hub</button>
+            <button class="primary small" onClick={() => submit(false)}>{t("Bind")}</button>
+            <button class="small" style="margin-left:6px" onClick={() => submit(true)}>{t("Unbind from the hub")}</button>
         </div>
     );
 }
@@ -1169,15 +1169,15 @@ function ThrottleControl({ d, ieee, onSaved }) {
     const [busy, setBusy] = useState(false);
     const save = async () => {
         const n = parseInt(val, 10);
-        if (Number.isNaN(n) || n < 0) { showToast("Enter milliseconds ≥ 0", "err"); return; }
+        if (Number.isNaN(n) || n < 0) { showToast(t("Enter milliseconds ≥ 0"), "err"); return; }
         setBusy(true);
         try {
             await call("device.options.set", { ieee, throttle_ms: n });
             onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
-            showToast(n === 0 ? "Report throttle disabled"
-                              : `Report throttle set to ${n} ms`, "ok");
+            showToast(n === 0 ? t("Report throttle disabled")
+                              : t("Report throttle set to {n} ms", { n }), "ok");
         } catch (_) {
-            showToast("Failed to set throttle", "err");
+            showToast(t("Failed to set throttle"), "err");
         } finally {
             setBusy(false);
         }
@@ -1185,17 +1185,16 @@ function ThrottleControl({ d, ieee, onSaved }) {
     return (
         <div class="opt-throttle">
             <label class="form-row">
-                <span>Report throttle (ms)</span>
+                <span>{t("Report throttle (ms)")}</span>
                 <input type="number" min="0" step="1000" value={val}
-                       placeholder="0 = off" disabled={busy}
+                       placeholder={t("0 = off")} disabled={busy}
                        onInput={e => setVal(e.currentTarget.value)} />
             </label>
             <button class="btn" disabled={busy} onClick={save}>
-                {busy ? "Saving…" : "Save"}
+                {busy ? t("Saving…") : t("Save")}
             </button>
             <p class="tab-hint">
-                Caps state updates to one per N&nbsp;ms (firmware-side). Use for
-                chatty sensors that report every few seconds. 0 disables.
+                {t("Caps state updates to one per N\u00a0ms (firmware-side). Use for chatty sensors that report every few seconds. 0 disables.")}
             </p>
         </div>
     );
@@ -1215,16 +1214,16 @@ function NoMotionControl({ d, ieee, onSaved }) {
     const save = async () => {
         const n = Number(val);
         if (val === "" || !Number.isInteger(n) || n < 0 || n > 65535) {
-            showToast("Enter whole seconds, 0 to 65535", "err");
+            showToast(t("Enter whole seconds, 0 to 65535"), "err");
             return;
         }
         setBusy(true);
         try {
             await call("device.options.set", { ieee, occupancy_timeout: n });
             onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
-            showToast(n === 0 ? "The hub will not clear motion" : `No motion ${n} s after the last motion`, "ok");
+            showToast(n === 0 ? t("The hub will not clear motion") : t("No motion {n} s after the last motion", { n }), "ok");
         } catch (_) {
-            showToast("Failed to set the no motion interval", "err");
+            showToast(t("Failed to set the no motion interval"), "err");
         } finally {
             setBusy(false);
         }
@@ -1232,18 +1231,16 @@ function NoMotionControl({ d, ieee, onSaved }) {
     return (
         <div class="opt-throttle">
             <label class="form-row">
-                <span>No motion interval (s)</span>
+                <span>{t("No motion interval (s)")}</span>
                 <input type="number" min="0" max="65535" step="1" value={val}
                        placeholder={String(dflt)} disabled={busy}
                        onInput={e => setVal(e.currentTarget.value)} />
             </label>
             <button class="btn" disabled={busy} onClick={save}>
-                {busy ? "Saving…" : "Save"}
+                {busy ? t("Saving…") : t("Save")}
             </button>
             <p class="tab-hint">
-                This sensor reports motion but never "no motion", so the hub reports
-                no motion this many seconds after the last motion. Default {dflt} (like
-                zigbee2mqtt); 0 = never.
+                {t("This sensor reports motion but never \"no motion\", so the hub reports no motion this many seconds after the last motion. Default {value} (like zigbee2mqtt); 0 = never.", { value: dflt })}
             </p>
         </div>
     );
@@ -1263,16 +1260,16 @@ function NoMotionSinceControl({ d, ieee, onSaved }) {
     const save = async () => {
         const n = box.current.validity.badInput ? NaN : val === "" ? 0 : Number(val);
         if (!Number.isInteger(n) || n < 0 || n > 65535) {
-            showToast("Enter whole seconds, 0 to 65535", "err");
+            showToast(t("Enter whole seconds, 0 to 65535"), "err");
             return;
         }
         setBusy(true);
         try {
             await call("device.options.set", { ieee, no_occupancy_since: n });
             onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
-            showToast(n === 0 ? "No motion since: off" : `no_occupancy_since = ${n} after ${n} s without motion`, "ok");
+            showToast(n === 0 ? t("No motion since: off") : t("no_occupancy_since = {n} after {n} s without motion", { n }), "ok");
         } catch (_) {
-            showToast("Failed to set no motion since", "err");
+            showToast(t("Failed to set no motion since"), "err");
         } finally {
             setBusy(false);
         }
@@ -1280,21 +1277,19 @@ function NoMotionSinceControl({ d, ieee, onSaved }) {
     return (
         <div class="opt-throttle">
             <label class="form-row">
-                <span>No motion since (s)</span>
+                <span>{t("No motion since (s)")}</span>
                 <input ref={box} type="number" min="0" max="65535" step="1" value={val}
-                       placeholder="off" disabled={busy}
+                       placeholder={t("off##setting")} disabled={busy}
                        onInput={e => setVal(e.currentTarget.value)} />
             </label>
             <button class="btn" disabled={busy} onClick={save}>
-                {busy ? "Saving…" : "Save"}
+                {busy ? t("Saving…") : t("Save")}
             </button>
             <p class="tab-hint">
-                After the sensor reports no motion, the hub sets
-                <code> no_occupancy_since</code> to this many seconds once that long
-                passes without motion, and back to 0 on the next motion (like
-                zigbee2mqtt). For a rule such as
-                <code> ON hall#no_occupancy_since=300 DO light#state=0</code>.
-                Empty or 0 = off.
+                {tx("After the sensor reports no motion, the hub sets {property} to this many seconds once that long passes without motion, and back to 0 on the next motion (like zigbee2mqtt). For a rule such as {rule}. Empty or 0 = off.", {
+                    property: <code>no_occupancy_since</code>,
+                    rule: <code>ON hall#no_occupancy_since=300 DO light#state=0</code>,
+                })}
             </p>
         </div>
     );
@@ -1311,14 +1306,14 @@ function TransitionControl({ d, ieee, onSaved }) {
     const hasBrightness = lightChannels(d.exposes).some(c => c.keys.brightness);
     if (d.transition === undefined || !hasBrightness) return null;
     const save = async () => {
-        if (box.current.validity.badInput) { showToast("Enter seconds, or leave the box empty", "err"); return; }
+        if (box.current.validity.badInput) { showToast(t("Enter seconds, or leave the box empty"), "err"); return; }
         setBusy(true);
         try {
             await call("device.options.set", { ieee, transition: val === "" ? null : Number(val) });
             onSaved().catch(() => {});   // a dropped socket: the reconnect asks anyway
-            showToast(val === "" ? "Transition: none" : `Transition: ${val} s`, "ok");
+            showToast(val === "" ? t("Transition: none") : t("Transition: {n} s", { n: val }), "ok");
         } catch (e) {
-            showToast("Transition: " + e.message, "err");
+            showToast(t("Transition: {error}", { error: e.message }), "err");
         } finally {
             setBusy(false);
         }
@@ -1326,18 +1321,16 @@ function TransitionControl({ d, ieee, onSaved }) {
     return (
         <div class="opt-throttle">
             <label class="form-row">
-                <span>Transition (s)</span>
+                <span>{t("Transition (s)")}</span>
                 <input ref={box} type="number" min="0" max="6553.4" step="0.1" value={val}
-                       placeholder="none" disabled={busy}
+                       placeholder={t("none")} disabled={busy}
                        onInput={e => setVal(e.currentTarget.value)} />
             </label>
             <button class="btn" disabled={busy} onClick={save}>
-                {busy ? "Saving…" : "Save"}
+                {busy ? t("Saving…") : t("Save")}
             </button>
             <p class="tab-hint">
-                How long this light takes to fade to a new brightness or colour, and
-                on / off, when the command names no transition of its own. 0 to
-                6553.4 s, one decimal. Empty = none: the light changes at once.
+                {t("How long this light takes to fade to a new brightness or colour, and on / off, when the command names no transition of its own. 0 to 6553.4 s, one decimal. Empty = none: the light changes at once.")}
             </p>
         </div>
     );
@@ -1362,16 +1355,14 @@ function OptionsTab({ d, ieee, onSaved }) {
             <TransitionControl d={d} ieee={ieee} onSaved={onSaved} />
             <ThrottleControl d={d} ieee={ieee} onSaved={onSaved} />
             <p class="tab-hint">
-                Reference view of this device's configuration exposes
-                (read-only). To change a value, use the matching row on the
-                <strong> States </strong>tab — writable config attributes
-                are exposed there alongside live state.
+                {tx("Reference view of this device's configuration exposes (read-only). To change a value, use the matching row on the {states} tab — writable config attributes are exposed there alongside live state.",
+                    { states: <strong>{t("States")}</strong> })}
             </p>
             {exposes.length === 0 ? (
-                <p class="empty-text">No configurable options for this device.</p>
+                <p class="empty-text">{t("No configurable options for this device.")}</p>
             ) : (
                 <table class="data-table">
-                    <thead><tr><th>Property</th><th>Type</th><th>Access</th><th>Values</th></tr></thead>
+                    <thead><tr><th>{t("Property")}</th><th>{t("Type")}</th><th>{t("Access")}</th><th>{t("Values")}</th></tr></thead>
                     <tbody>
                         {exposes.map((e, i) => (
                             <tr key={i}>

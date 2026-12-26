@@ -2,25 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Small formatter helpers. Kept free of Preact-isms so they're reusable
 // in stores / pages / event handlers.
+import { t } from "./i18n.js";
 
 export function fmtUptime(secs) {
     if (secs == null) return "—";
     secs = Number(secs);
     if (!Number.isFinite(secs)) return "—";
-    if (secs < 60)   return secs + "s";
-    if (secs < 3600) return Math.floor(secs / 60) + "m " + (secs % 60) + "s";
+    if (secs < 60)   return t("{s}s", { s: secs });
+    if (secs < 3600) return t("{m}m {s}s", { m: Math.floor(secs / 60), s: secs % 60 });
     const h = Math.floor(secs / 3600);
     const m = Math.floor((secs % 3600) / 60);
-    return h + "h " + m + "m";
+    return t("{h}h {m}m", { h, m });
 }
 
 export function fmtBytes(b) {
     if (b == null) return "—";
     b = Number(b);
     if (!Number.isFinite(b)) return "—";
-    if (b < 1024)     return b + " B";
-    if (b < 1048576)  return (b / 1024).toFixed(1) + " KB";
-    return (b / 1048576).toFixed(1) + " MB";
+    if (b < 1024)     return t("{n} B", { n: b });
+    if (b < 1048576)  return t("{n} KB", { n: (b / 1024).toFixed(1) });
+    return t("{n} MB", { n: (b / 1048576).toFixed(1) });
 }
 
 // Turn a Unix epoch (seconds) into "N ago" / "just now" / "—".
@@ -35,8 +36,8 @@ export function fmtSince(ts) {
     const n = Number(ts);
     if (!Number.isFinite(n) || n < 1577836800) return "—";
     const delta = Math.max(0, Math.floor(Date.now() / 1000) - n);
-    if (delta < 5) return "just now";
-    return fmtUptime(delta) + " ago";
+    if (delta < 5) return t("just now");
+    return t("{time} ago", { time: fmtUptime(delta) });
 }
 
 // Turn a direct "seconds ago" count into the same display as fmtSince.
@@ -45,16 +46,16 @@ export function fmtSince(ts) {
 export function fmtAgo(sec) {
     if (sec == null) return "—";
     const delta = Math.max(0, Math.floor(Number(sec)));
-    if (delta < 5) return "just now";
-    return fmtUptime(delta) + " ago";
+    if (delta < 5) return t("just now");
+    return t("{time} ago", { time: fmtUptime(delta) });
 }
 
 // A rule's last_skip code (rules.status) as a short phrase.
 export function fmtSkip(code) {
     if (!code) return "";
-    if (code === "unchanged") return "last report: no change";
-    if (code === "condition_false") return "last report: condition not met";
-    if (code.startsWith("action_error:")) return `last run: ${code.slice(13)} failed`;
+    if (code === "unchanged") return t("last report: no change");
+    if (code === "condition_false") return t("last report: condition not met");
+    if (code.startsWith("action_error:")) return t("last run: {action} failed", { action: code.slice(13) });
     return code;
 }
 
@@ -66,9 +67,10 @@ export function hex16(n) {
 // script.reload's answer as the Scripts page's Apply toast (spec 2026-10-05 §3.10, §5.4): {loaded, total}, or
 // {queued: true} when the hub was still restarting scripts after 5 s. The hub logs why a script failed.
 export function reloadText(r) {
-    if (!r || r.queued) return "The hub is still restarting scripts";
-    const failed = r.total - r.loaded;
-    return `Scripts restarted: ${r.loaded} of ${r.total} started` + (failed > 0 ? `. ${failed} failed: see Log.` : "");
+    if (!r || r.queued) return t("The hub is still restarting scripts");
+    const v = { loaded: r.loaded, total: r.total, failed: r.total - r.loaded };
+    return v.failed > 0 ? t("Scripts restarted: {loaded} of {total} started. {failed} failed: see Log.", v)
+        : t("Scripts restarted: {loaded} of {total} started", v);
 }
 
 // The toast's kind for the same answer: an error when a script did not start (as ZHAC Cloud shows it),
@@ -91,8 +93,8 @@ export function attrSetQueued(r) {
 }
 // The toast for that answer: neutral "Sent — shown once the device confirms" when queued, green "Set k = v" when done.
 export function attrSetToast(k, v, r) {
-    if (attrSetQueued(r)) return ["Sent — shown once the device confirms", "info"];
-    return ["Set " + k + (v === undefined ? "" : " = " + v), "ok"];
+    if (attrSetQueued(r)) return [t("Sent — shown once the device confirms"), "info"];
+    return [v === undefined ? t("Set {k}", { k }) : t("Set {k} = {v}", { k, v }), "ok"];
 }
 
 // status.tick into the last status: a field the tick leaves out keeps its value, except scripts_held. The firmware
@@ -106,9 +108,8 @@ export function mergeTick(prev, tick) {
 
 // status.scripts_held (the boot-loop guard): the script loading at the last crash, "" when unknown.
 export function heldText(name) {
-    return "Scripts are not running: the hub restarted twice in a row while they were starting" +
-        (name ? `, the last time while loading "${name}". Fix or delete that script, then press Apply.`
-              : ". Fix or delete the script that crashed it, then press Apply.");
+    return name ? t("Scripts are not running: the hub restarted twice in a row while they were starting, the last time while loading \"{name}\". Fix or delete that script, then press Apply.", { name })
+        : t("Scripts are not running: the hub restarted twice in a row while they were starting. Fix or delete the script that crashed it, then press Apply.");
 }
 
 // The Hub I/O device (and any future firmware-local one) is not a Zigbee node:

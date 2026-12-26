@@ -10,6 +10,7 @@
 //   - Tab / Shift-Tab cycle inside `.modal-box`; nothing outside the box
 //     is reachable by keyboard while the modal is open.
 import { useEffect, useRef } from "preact/hooks";
+import { t } from "../i18n.js";
 
 let modalSeq = 0;
 
@@ -84,9 +85,9 @@ export function Modal({ open, title, children, onClose, footer }) {
         return () => {
             document.removeEventListener("keydown", onKey);
             // Restore focus to the trigger element if it's still in the DOM.
-            const t = triggerRef.current;
-            if (t && typeof t.focus === "function" && document.contains(t)) {
-                try { t.focus(); } catch (_) {}
+            const el = triggerRef.current;
+            if (el && typeof el.focus === "function" && document.contains(el)) {
+                try { el.focus(); } catch (_) {}
             }
             triggerRef.current = null;
         };
@@ -108,7 +109,7 @@ export function Modal({ open, title, children, onClose, footer }) {
                 {title && <h3 id={titleIdRef.current}>{title}</h3>}
                 <div class="modal-body">{children}</div>
                 <div class="modal-footer">
-                    {footer ?? <button onClick={onClose}>Close</button>}
+                    {footer ?? <button onClick={onClose}>{t("Close")}</button>}
                 </div>
             </div>
         </div>

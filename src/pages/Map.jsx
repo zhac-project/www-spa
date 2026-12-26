@@ -8,6 +8,7 @@ import { netmap, startScan, livemap, loadLive } from "../stores/netmap.js";
 import { navigate, hrefFor } from "../stores/ui.js";
 import { fmtAgo, hex16 } from "../utils.js";
 import { mergeLinks, buildTree, layout, scanAge, displayName, lqiBand, viaName } from "../netmap.js";
+import { t, tn, msg } from "../i18n.js";
 
 const WIDE = { w: 880, h: 580 }, NARROW = { w: 360, h: 460 };   // graph box: landscape, portrait on phones
 
@@ -23,7 +24,8 @@ function useBox() {
     }, []);
     return narrow ? NARROW : WIDE;
 }
-const TYPE_LABEL = { coordinator: "Coordinator", router: "Router", end_device: "End device", unknown: "Unknown type" };
+const TYPE_LABEL = { coordinator: msg("Coordinator"), router: msg("Router"), end_device: msg("End device"), unknown: msg("Unknown type") };
+const typeText = (type) => (TYPE_LABEL[type] ? t(TYPE_LABEL[type]) : type);
 const R = { coordinator: 24, router: 14, end_device: 8, unknown: 8 };
 
 function openDevice(e, ieee) {
@@ -40,24 +42,24 @@ export function MapPage() {
     const map = live ? lv.map : scanned;
     return (
         <div class="page netmap">
-            <section class="card netmap-bar" aria-label={live ? "Live view" : "Scan"}>
-                <div class="netmap-source" role="group" aria-label="Map source">
-                    <button aria-pressed={!live} onClick={() => setSrc("scan")}>Scan</button>
-                    <button aria-pressed={live} onClick={() => setSrc("live")}>Live</button>
+            <section class="card netmap-bar" aria-label={live ? t("Live view") : t("Scan##map")}>
+                <div class="netmap-source" role="group" aria-label={t("Map source")}>
+                    <button aria-pressed={!live} onClick={() => setSrc("scan")}>{t("Scan##map")}</button>
+                    <button aria-pressed={live} onClick={() => setSrc("live")}>{t("Live##map")}</button>
                 </div>
                 {live
                     ? <LiveControls map={lv.map} receivedAt={lv.receivedAt} loading={lv.loading} />
                     : <ScanControls scanning={scanning} progress={progress} map={scanned} receivedAt={receivedAt} />}
                 <span class="toolbar-spacer" />
-                <ul class="netmap-legend" aria-label="Link quality">
-                    <li><span class="lq good" />Good ≥ 150</li>
-                    <li><span class="lq fair" />Fair 80–149</li>
-                    <li><span class="lq poor" />Poor &lt; 80</li>
-                    <li><span class="lq other" />Not parent/child</li>
+                <ul class="netmap-legend" aria-label={t("Link quality")}>
+                    <li><span class="lq good" />{t("Good ≥ 150")}</li>
+                    <li><span class="lq fair" />{t("Fair 80–149")}</li>
+                    <li><span class="lq poor" />{t("Poor < 80")}</li>
+                    <li><span class="lq other" />{t("Not parent/child")}</li>
                 </ul>
             </section>
             {!live && !map && !scanning && <EmptyCard />}
-            {live && !map && <p class="muted">Asking the hub…</p>}
+            {live && !map && <p class="muted">{t("Asking the hub…")}</p>}
             {map && (
                 <div class="netmap-cols">
                     <GraphCard map={map} faded={live ? lv.loading : scanning} />
@@ -75,8 +77,8 @@ export function MapPage() {
 function useTick() {
     const [, tick] = useState(0);
     useEffect(() => {
-        const t = setInterval(() => tick((x) => x + 1), 30000);
-        return () => clearInterval(t);
+        const timer = setInterval(() => tick((x) => x + 1), 30000);
+        return () => clearInterval(timer);
     }, []);
 }
 
@@ -85,7 +87,7 @@ function ScanControls({ scanning, progress, map, receivedAt }) {
     return (
         <>
             <button class="primary" disabled={scanning} onClick={startScan}>
-                {scanning ? "Scanning…" : "Scan network"}
+                {scanning ? t("Scanning…##map") : t("Scan network")}
             </button>
             {scanning ? <Progress p={progress} /> : map && <Summary map={map} receivedAt={receivedAt} />}
         </>
@@ -98,13 +100,14 @@ function LiveControls({ map, receivedAt, loading }) {
     const unseen = map ? (map.not_seen || []).length : 0;
     return (
         <>
-            <button class="primary" disabled={loading} onClick={loadLive}>{loading ? "Refreshing…" : "Refresh"}</button>
+            <button class="primary" disabled={loading} onClick={loadLive}>{loading ? t("Refreshing…") : t("Refresh")}</button>
             <div class="netmap-summary">
-                <strong>Live view: what the hub already hears, nothing is sent</strong>
+                <strong>{t("Live view: what the hub already hears, nothing is sent")}</strong>
                 {map && (
                     <span class="muted">
-                        Updated {fmtAgo(age.sec)}{age.clockSet ? "" : " (hub clock not set)"} · {Math.max(0, map.nodes.length - 1)} devices on the map
-                        {unseen ? `, ${unseen} not placed` : ""}{map.truncated ? " · map cut short: too many devices" : ""}
+                        {age.clockSet ? t("Updated {ago}", { ago: fmtAgo(age.sec) }) : t("Updated {ago} (hub clock not set)", { ago: fmtAgo(age.sec) })}
+                        {" · "}{tn(Math.max(0, map.nodes.length - 1), "{n} devices on the map", "{n} devices on the map")}
+                        {unseen ? ", " + t("{unseen} not placed", { unseen }) : ""}{map.truncated ? " · " + t("map cut short: too many devices") : ""}
                     </span>
                 )}
             </div>
@@ -120,11 +123,12 @@ function Summary({ map, receivedAt }) {
     return (
         <div class="netmap-summary">
             <strong>
-                Last scan {fmtAgo(age.sec)}{age.clockSet ? "" : " (hub clock not set)"} · took {(map.duration_ms / 1000).toFixed(1)} s
+                {age.clockSet ? t("Last scan {ago} · took {sec} s", { ago: fmtAgo(age.sec), sec: (map.duration_ms / 1000).toFixed(1) })
+                    : t("Last scan {ago} (hub clock not set) · took {sec} s", { ago: fmtAgo(age.sec), sec: (map.duration_ms / 1000).toFixed(1) })}
             </strong>
             <span class="muted">
-                {routers.length} routers asked{failed ? `, ${failed} gave no reply` : ""} · {map.nodes.length - 1} devices on the map
-                {unseen ? `, ${unseen} not seen` : ""}{map.truncated ? " · map cut short: too many devices" : ""}
+                {tn(routers.length, "{n} routers asked", "{n} routers asked")}{failed ? ", " + t("{failed} gave no reply", { failed }) : ""}{" · "}{tn(map.nodes.length - 1, "{n} devices on the map", "{n} devices on the map")}
+                {unseen ? ", " + t("{unseen} not seen", { unseen }) : ""}{map.truncated ? " · " + t("map cut short: too many devices") : ""}
             </span>
         </div>
     );
@@ -135,12 +139,12 @@ function Progress({ p }) {
     const pct = total ? Math.round((done / total) * 100) : 0;
     return (
         <div class="netmap-progress">
-            <strong>{p?.current ? `Asking ${p.current}… ` : "Starting… "}{done} / {total} routers</strong>
-            <div class="ota-progress" role="progressbar" aria-label="Scan progress"
+            <strong>{p?.current ? t("Asking {name}… {done} / {total} routers", { name: p.current, done, total }) : t("Starting… {done} / {total} routers", { done, total })}</strong>
+            <div class="ota-progress" role="progressbar" aria-label={t("Scan progress")}
                  aria-valuemin="0" aria-valuemax={total} aria-valuenow={done}>
                 <div class="ota-progress-bar" style={{ width: pct + "%" }} />
             </div>
-            <span class="muted">More routers can turn up as the scan goes. You can leave this page: the hub keeps scanning.</span>
+            <span class="muted">{t("More routers can turn up as the scan goes. You can leave this page: the hub keeps scanning.")}</span>
         </div>
     );
 }
@@ -148,12 +152,11 @@ function Progress({ p }) {
 function EmptyCard() {
     return (
         <section class="card netmap-empty">
-            <h3>No scan yet</h3>
+            <h3>{t("No scan yet")}</h3>
             <p class="muted">
-                A scan asks every router for its neighbours and draws who hears whom.
-                It adds a little radio traffic and takes about 1–2 s per router.
+                {t("A scan asks every router for its neighbours and draws who hears whom. It adds a little radio traffic and takes about 1–2 s per router.")}
             </p>
-            <button class="primary" onClick={startScan}>Scan network</button>
+            <button class="primary" onClick={startScan}>{t("Scan network")}</button>
         </section>
     );
 }
@@ -234,16 +237,16 @@ function GraphCard({ map, faded }) {
     return (
         <section class="card netmap-graph" aria-labelledby="nm-g">
             <div class="toolbar">
-                <h3 id="nm-g">Graph</h3>
+                <h3 id="nm-g">{t("Graph")}</h3>
                 <span class="toolbar-spacer" />
-                <span class="muted netmap-hint">Drag to move · scroll or pinch to zoom · tap a device</span>
-                <button aria-label="Zoom in" onClick={() => zoom(1 / 1.3)}>+</button>
-                <button aria-label="Zoom out" onClick={() => zoom(1.3)}>−</button>
-                <button onClick={() => { setView({ x: 0, y: 0, w: W, h: H }); setMoved({}); }}>Fit</button>
+                <span class="muted netmap-hint">{t("Drag to move · scroll or pinch to zoom · tap a device")}</span>
+                <button aria-label={t("Zoom in")} onClick={() => zoom(1 / 1.3)}>+</button>
+                <button aria-label={t("Zoom out")} onClick={() => zoom(1.3)}>−</button>
+                <button onClick={() => { setView({ x: 0, y: 0, w: W, h: H }); setMoved({}); }}>{t("Fit")}</button>
             </div>
             <div class={"netmap-svgbox" + (faded ? " faded" : "")}>
                 <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="img"
-                     aria-label={`Network graph: ${map.nodes.length} devices`}
+                     aria-label={tn(map.nodes.length, "Network graph: {n} devices", "Network graph: {n} devices")}
                      onWheel={onWheel} onPointerDown={onDown} onPointerMove={onMove}
                      onPointerUp={onUp} onPointerCancel={onUp}>
                     {edges.map((e) => {
@@ -269,7 +272,7 @@ function GraphCard({ map, faded }) {
                                 <title>{nodeTip(n, byId)}</title>
                                 {n.failed && <circle class="ring" r={r + 6} />}
                                 <circle r={r} />
-                                <text y={r + 15}>{displayName(n)}{n.failed ? " · no reply" : ""}</text>
+                                <text y={r + 15}>{displayName(n)}{n.failed ? " · " + t("no reply") : ""}</text>
                             </g>
                         );
                     })}
@@ -278,12 +281,12 @@ function GraphCard({ map, faded }) {
                     <NodeInfo node={byId.get(sel)} edges={edges} byId={byId} onClose={() => setSel(null)} />
                 )}
             </div>
-            <ul class="netmap-legend nodes" aria-label="Node types">
-                <li><span class="dot coordinator" />Coordinator</li>
-                <li><span class="dot router" />Router</li>
-                <li><span class="dot end_device" />End device</li>
-                <li><span class="dot router failed" />No reply</li>
-                <li><span class="dot unknown" />Not known to this hub</li>
+            <ul class="netmap-legend nodes" aria-label={t("Node types")}>
+                <li><span class="dot coordinator" />{t("Coordinator")}</li>
+                <li><span class="dot router" />{t("Router")}</li>
+                <li><span class="dot end_device" />{t("End device")}</li>
+                <li><span class="dot router failed" />{t("No reply")}</li>
+                <li><span class="dot unknown" />{t("Not known to this hub")}</li>
             </ul>
         </section>
     );
@@ -292,7 +295,7 @@ function GraphCard({ map, faded }) {
 // The tooltip of a node: "garage_sensor · End device · via living_room_strip" (via: the passive map's next hop, never an edge).
 function nodeTip(n, byId) {
     const via = viaName(n, byId);
-    return [displayName(n), TYPE_LABEL[n.type] || n.type, n.failed && "no reply", via && `via ${via}`].filter(Boolean).join(" · ");
+    return [displayName(n), typeText(n.type), n.failed && t("no reply"), via && t("via {name}", { name: via })].filter(Boolean).join(" · ");
 }
 
 function NodeInfo({ node, edges, byId, onClose }) {
@@ -301,13 +304,13 @@ function NodeInfo({ node, edges, byId, onClose }) {
         <div class="netmap-info" role="dialog" aria-label={displayName(node)}>
             <div class="netmap-info-head">
                 <strong>{displayName(node)}</strong>
-                <button aria-label="Close" onClick={onClose}>×</button>
+                <button aria-label={t("Close")} onClick={onClose}>×</button>
             </div>
             <span class="muted">
-                {TYPE_LABEL[node.type] || node.type}{node.model ? " · " + node.model : ""}{node.failed ? " · no reply" : ""}
+                {typeText(node.type)}{node.model ? " · " + node.model : ""}{node.failed ? " · " + t("no reply") : ""}
             </span>
-            {node.via && <span class="muted">via {viaName(node, byId)}</span>}
-            <span class="muted mono">nwk {hex16(node.nwk)} · {node.ieee}</span>
+            {node.via && <span class="muted">{t("via {name}", { name: viaName(node, byId) })}</span>}
+            <span class="muted mono" translate="no">nwk {hex16(node.nwk)} · {node.ieee}</span>
             <ul>
                 {mine.map((e) => {
                     const other = byId.get(e.a === node.ieee ? e.b : e.a);
@@ -321,7 +324,7 @@ function NodeInfo({ node, edges, byId, onClose }) {
             </ul>
             {node.known && node.type !== "coordinator" && (
                 <a class="netmap-open" href={hrefFor("device", { ieee: node.ieee })}
-                   onClick={(e) => openDevice(e, node.ieee)}>Open device</a>
+                   onClick={(e) => openDevice(e, node.ieee)}>{t("Open device")}</a>
             )}
         </div>
     );
@@ -332,9 +335,9 @@ function TreeCard({ map }) {
     if (!root) return null;
     return (
         <section class="card netmap-tree" aria-labelledby="nm-t">
-            <h3 id="nm-t">By parent</h3>
+            <h3 id="nm-t">{t("By parent")}</h3>
             <ul class="nm-tree">
-                <li class="nm-row root"><span class="dot coordinator" />{displayName(root)}<span class="muted"> · coordinator</span></li>
+                <li class="nm-row root"><span class="dot coordinator" />{displayName(root)}<span class="muted">{" · " + t("coordinator##tree")}</span></li>
                 {root.children.map((c) => <TreeRow key={c.ieee} n={c} depth={1} />)}
             </ul>
         </section>
@@ -348,9 +351,9 @@ function TreeRow({ n, depth }) {
                 <span class={`dot ${n.type}${n.failed ? " failed" : ""}${n.known ? "" : " unknown"}`} />
                 {n.known
                     ? <a href={hrefFor("device", { ieee: n.ieee })} onClick={(e) => openDevice(e, n.ieee)}>{displayName(n)}</a>
-                    : <span class="nm-name muted">Not known to this hub · <span class="mono">{n.ieee}</span></span>}
-                {n.failed && <span class="badge badge-err">No reply</span>}
-                {n.via && <span class="muted">via {n.via}</span>}
+                    : <span class="nm-name muted">{t("Not known to this hub")} · <span class="mono">{n.ieee}</span></span>}
+                {n.failed && <span class="badge badge-err">{t("No reply")}</span>}
+                {n.via && <span class="muted">{t("via {name}", { name: n.via })}</span>}
                 <LqiBar lqi={n.lqi} />
             </li>
             {n.children.map((c) => <TreeRow key={c.ieee} n={c} depth={depth + 1} />)}
@@ -375,17 +378,17 @@ function NotSeenCard({ map, live }) {
     const now = Date.now() / 1000;
     return (
         <section class="card netmap-notseen" aria-labelledby="nm-n">
-            <h3 id="nm-n">{live ? "Not placed" : "Not seen in scan"} · {list.length}</h3>
+            <h3 id="nm-n">{live ? t("Not placed") : t("Not seen in scan")} · {list.length}</h3>
             <p class="muted">
                 {live
-                    ? "The hub's tables don't say how it reaches these; most are heard through a router."
-                    : "No router listed these. Usually a sleeping device whose parent forgot it, or a device that is off."}
+                    ? t("The hub's tables don't say how it reaches these; most are heard through a router.")
+                    : t("No router listed these. Usually a sleeping device whose parent forgot it, or a device that is off.")}
             </p>
             <ul>
                 {list.map((d) => (
                     <li key={d.ieee}>
                         <a href={hrefFor("device", { ieee: d.ieee })} onClick={(e) => openDevice(e, d.ieee)}>{d.name || d.ieee}</a>
-                        <span class="muted">{d.last_seen ? "last seen " + fmtAgo(now - d.last_seen) : "not seen yet"}</span>
+                        <span class="muted">{d.last_seen ? t("last seen {ago}", { ago: fmtAgo(now - d.last_seen) }) : t("not seen yet")}</span>
                     </li>
                 ))}
             </ul>

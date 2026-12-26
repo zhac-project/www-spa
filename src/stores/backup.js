@@ -11,6 +11,8 @@ import { writeScript } from "./scripts.js";
 import { restoreBody, fullBackupError, fullBackupName, uploadRestore } from "../full_backup.js";
 import { renameDevice } from "./devices.js";
 import { importJson } from "../network_import.js";
+import { t } from "../i18n.js";
+
 export { describeBackup, NOT_IN_BACKUP } from "../backup_preview.js";
 
 import { BACKUP_FORMAT } from "../backup_preview.js";
@@ -59,13 +61,13 @@ function saveBlob(blob, filename) {
 // or updates rules and collections by name, writes scripts. Never deletes.
 // Returns counts plus a list of what was skipped and why.
 export async function restoreBackup(b) {
-    if (!b || b.zhac_backup !== BACKUP_FORMAT) throw new Error("This is not a ZHAC backup file.");
+    if (!b || b.zhac_backup !== BACKUP_FORMAT) throw new Error(t("This is not a ZHAC backup file."));
     const out = { names: 0, rules: 0, scripts: 0, collections: 0, skipped: [] };
     const paired = new Set(rows(await call("device.list"), "devices").map((d) => lc(d.ieee)));
 
     for (const d of b.devices || []) {
         if (!d.name) continue;
-        if (!paired.has(lc(d.ieee))) { out.skipped.push(`${d.name}: not paired on this hub`); continue; }
+        if (!paired.has(lc(d.ieee))) { out.skipped.push(t("{name}: not paired on this hub", { name: d.name })); continue; }
         try { await renameDevice(d.ieee, d.name); out.names++; }
         catch (e) { out.skipped.push(`${d.name}: ${e.message}`); }
     }
@@ -80,28 +82,28 @@ export async function restoreBackup(b) {
         return hit?.id;
     };
     const todo = (b.rules || []).map((r) => ({ r, id: claim(here, (x) => x.name === r.name && x.dsl === r.dsl) }));
-    for (const t of todo) if (t.id == null && t.r.name) t.id = claim(here, (x) => x.name === t.r.name);
+    for (const it of todo) if (it.id == null && it.r.name) it.id = claim(here, (x) => x.name === it.r.name);
     const before = new Set(here.map((x) => x.id));
     const done = [];
-    for (const t of todo) {
-        const r = t.r;
+    for (const it of todo) {
+        const r = it.r;
         try {
-            if (t.id != null) await call("rule.update", { id: t.id, name: r.name, dsl: r.dsl });
+            if (it.id != null) await call("rule.update", { id: it.id, name: r.name, dsl: r.dsl });
             // A hub that takes `enabled` creates an Off rule Off, never live; an older
             // one ignores it and the pass below switches it off (review 2026-10-28 R-08).
             else {
-                t.id = (await call("rule.create", { name: r.name, dsl: r.dsl, enabled: r.enabled !== false }))?.id;
-                if (t.id != null) used.add(t.id);
+                it.id = (await call("rule.create", { name: r.name, dsl: r.dsl, enabled: r.enabled !== false }))?.id;
+                if (it.id != null) used.add(it.id);
             }
-            done.push(t);
+            done.push(it);
             out.rules++;
-        } catch (e) { out.skipped.push(`rule "${r.name}": ${e.message}`); }
+        } catch (e) { out.skipped.push(t('rule "{name}": {error}', { name: r.name, error: e.message })); }
     }
     here = rows(await call("rule.list"), "rules");      // updated rules, and older hubs' new ones: apply the saved state
-    for (const t of done) {                             // an older hub does not say which id it created
-        t.id ??= claim(here, (x) => !before.has(x.id) && x.name === t.r.name && x.dsl === t.r.dsl);
-        const now = here.find((x) => x.id === t.id);
-        const want = t.r.enabled !== false;
+    for (const it of done) {                            // an older hub does not say which id it created
+        it.id ??= claim(here, (x) => !before.has(x.id) && x.name === it.r.name && x.dsl === it.r.dsl);
+        const now = here.find((x) => x.id === it.id);
+        const want = it.r.enabled !== false;
         if (now && (now.enabled !== false) !== want) {
             try { await call("rule.enable", { id: now.id, enabled: want }); } catch (_) { /* reported above */ }
         }
@@ -109,7 +111,7 @@ export async function restoreBackup(b) {
 
     for (const s of b.scripts || []) {
         try { await writeScript(s.name, s.src); out.scripts++; }
-        catch (e) { out.skipped.push(`script "${s.name}": ${e.message}`); }
+        catch (e) { out.skipped.push(t('script "{name}": {error}', { name: s.name, error: e.message })); }
     }
 
     let groups = rows(await call("group.list"), "groups");
@@ -124,11 +126,11 @@ export async function restoreBackup(b) {
                     id = groups.find((x) => x.name === g.name)?.id;
                 }
             }
-            if (id == null) throw new Error("the hub did not return its id");
+            if (id == null) throw new Error(t("the hub did not return its id"));
             const members = (g.members || []).filter((m) => paired.has(lc(m.ieee)));
             await call("group.update", { id, members });
             out.collections++;
-        } catch (e) { out.skipped.push(`collection "${g.name}": ${e.message}`); }
+        } catch (e) { out.skipped.push(t('collection "{name}": {error}', { name: g.name, error: e.message })); }
     }
     return out;
 }
@@ -139,7 +141,7 @@ export async function restoreBackup(b) {
 // ---------------------------------------------------------------------------
 function hubHeaders(type) {
     const headers = { "Content-Type": type, "Cache-Control": "no-store" };
-    try { const t = localStorage.getItem("zhac_token"); if (t) headers["X-Api-Key"] = t; } catch (_) {}
+    try { const tok = localStorage.getItem("zhac_token"); if (tok) headers["X-Api-Key"] = tok; } catch (_) {}
     return headers;
 }
 
@@ -187,7 +189,7 @@ export async function downloadNetworkBackup(hostname) {
 // The hub's last core dump (Info › Last crash) as a file named for the crash `id`; the hub answers 404 {"error":"no_dump"} when none is stored.
 export async function downloadCoredump(id) {
     const r = await fetch("/api/system/coredump", { headers: hubHeaders("application/octet-stream"), cache: "no-store" });
-    if (!r.ok) throw new Error(r.status === 404 ? "no crash dump is stored on the hub" : fullBackupError(await r.json().catch(() => null), r.status));
+    if (!r.ok) throw new Error(r.status === 404 ? t("no crash dump is stored on the hub") : fullBackupError(await r.json().catch(() => null), r.status));
     saveBlob(await r.blob(), `zhac-coredump-${id}.bin`);
 }
 

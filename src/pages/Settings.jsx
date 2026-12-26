@@ -24,7 +24,7 @@ import { NetworkImportCard } from "./NetworkImportCard.jsx";
 import { THRESHOLD_FIELDS, thresholdPatch } from "../linkFlags.js";
 import { Modal } from "../components/Modal.jsx";
 import { Spinner } from "../components/Spinner.jsx";
-import { t, LANGS, language, setLanguage } from "../i18n.js";
+import { t, tx, msg, LANGS, language, setLanguage } from "../i18n.js";
 
 export function SettingsPage() {
     const d = status.value || {};
@@ -45,7 +45,7 @@ export function SettingsPage() {
 
     async function useThisClock() {
         const ok = await lendBrowserClock();
-        showToast(ok ? "Hub clock set from this device" : "The hub did not take the time",
+        showToast(ok ? t("Hub clock set from this device") : t("The hub did not take the time"),
                   ok ? "ok" : "err");
     }
 
@@ -66,34 +66,34 @@ export function SettingsPage() {
         try {
             const res = await call("wifi.scan");
             setNets(res?.networks || []);
-        } catch (e) { showToast("Scan failed: " + e.message, "err"); }
+        } catch (e) { showToast(t("Scan failed: {error}", { error: e.message }), "err"); }
         finally { setScanning(false); }
     }
     async function doConnect(e) {
         e.preventDefault();
         try {
             await call("wifi.connect", { ssid, pass });
-            showToast("Connecting…", "ok");
+            showToast(t("Connecting…"), "ok");
             setTimeout(loadWifi, 8000);   // no reboot: show the outcome
         }
-        catch (e) { showToast("Connect failed: " + e.message, "err"); }
+        catch (e) { showToast(t("Connect failed: {error}", { error: e.message }), "err"); }
     }
     async function doForget() {
-        if (!confirm("Forget the WiFi network?")) return;
+        if (!confirm(t("Forget the WiFi network?"))) return;
         try {
             await call("wifi.disconnect");
-            showToast("Forgotten", "ok");
+            showToast(t("Forgotten"), "ok");
             loadWifi();
         }
-        catch (e) { showToast("Failed: " + e.message, "err"); }
+        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
     }
 
     // Zigbee network ------------------------------------------------------
     async function doZigbeeReset() {
         // The hub keeps settings, rules and scripts: only the network and its devices go (PB-06).
-        if (!confirm("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay.")) return;
-        try { await call("zigbee.reset"); showToast("Reset — rebooting", "ok"); }
-        catch (e) { showToast("Failed: " + e.message, "err"); }
+        if (!confirm(t("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay."))) return;
+        try { await call("zigbee.reset"); showToast(t("Reset — rebooting"), "ok"); }
+        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
     }
 
     // Settings toggles / MQTT fields --------------------------------------
@@ -121,8 +121,8 @@ export function SettingsPage() {
     async function writeSettings(patch, successMsg) {
         // The re-read also follows a refusal: a select or switch the hub kept must go back to what it holds,
         // above all the cloud level and the alarm switch (HL-02, HL-03), which the hub only raises once saved.
-        try { await call("settings.set", patch); showToast(successMsg || "Saved", "ok"); }
-        catch (e) { showToast("Failed: " + e.message, "err"); }
+        try { await call("settings.set", patch); showToast(successMsg || t("Saved"), "ok"); }
+        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
         bootstrapStatus().catch(() => {});
     }
 
@@ -135,48 +135,40 @@ export function SettingsPage() {
     return (
         <div class="page">
             {d.start_failure && (
-                <Card title="Not everything started">
+                <Card title={t("Not everything started")}>
                     <p>
-                        Part of the hub did not start: {d.start_failure}. Until it does, some rules, alarm
-                        profiles or device timers do not run. Restart the hub; if this card comes back, report it
-                        with the text above.
+                        {t("Part of the hub did not start: {failure}. Until it does, some rules, alarm profiles or device timers do not run. Restart the hub; if this card comes back, report it with the text above.", { failure: d.start_failure })}
                     </p>
                 </Card>
             )}
             {d.storage_error && (
-                <Card title="Storage error">
+                <Card title={t("Storage error")}>
                     <p>
-                        The hub could not read all of its storage when it started, so devices,
-                        rules or names may be missing. <strong>Nothing was erased.</strong>
-                        {d.auth_storage_error && " Sign-in works only with the token printed on the serial console."}
+                        {t("The hub could not read all of its storage when it started, so devices, rules or names may be missing.")} <strong>{t("Nothing was erased.")}</strong>
+                        {d.auth_storage_error && " " + t("Sign-in works only with the token printed on the serial console.")}
                     </p>
                     <p>
-                        <strong>Restart the hub first.</strong> A read error that lasts one start
-                        often clears at the next. Erase only if this card comes back.
+                        <strong>{t("Restart the hub first.")}</strong> {t("A read error that lasts one start often clears at the next. Erase only if this card comes back.")}
                     </p>
                     <p class="muted">
-                        Erasing clears the device list, rules, names, passwords and Wi-Fi settings.
-                        The Zigbee network is kept, so devices stay paired: after the restart turn on
-                        Permit join, and each device comes back the next time it sends something
-                        (press a button on battery devices). Then restore your last backup for
-                        names, rules and scripts.
+                        {t("Erasing clears the device list, rules, names, passwords and Wi-Fi settings. The Zigbee network is kept, so devices stay paired: after the restart turn on Permit join, and each device comes back the next time it sends something (press a button on battery devices). Then restore your last backup for names, rules and scripts.")}
                     </p>
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                         {d.restart && <RestartHubButton />}
                         <button class="danger small"
                                 onClick={async () => {
-                                    if (!confirm("Erase the hub's storage and restart?\n\nThe device list, rules, names, passwords and Wi-Fi settings are erased and cannot be recovered. The Zigbee network is kept: turn on Permit join after the restart and the devices come back.")) return;
-                                    try { await call("system.storage_reset"); showToast("Erasing — the hub restarts", "ok"); }
-                                    catch (e) { showToast("Erase failed: " + e.message, "err"); }
+                                    if (!confirm(t("Erase the hub's storage and restart?\n\nThe device list, rules, names, passwords and Wi-Fi settings are erased and cannot be recovered. The Zigbee network is kept: turn on Permit join after the restart and the devices come back."))) return;
+                                    try { await call("system.storage_reset"); showToast(t("Erasing — the hub restarts"), "ok"); }
+                                    catch (e) { showToast(t("Erase failed: {error}", { error: e.message }), "err"); }
                                 }}>
-                            Erase storage and restart
+                            {t("Erase storage and restart")}
                         </button>
                     </div>
                 </Card>
             )}
             <div class="cards">
-                <Card title="Appearance">
-                    <div class="theme-radio-group" role="radiogroup" aria-label="Theme">
+                <Card title={t("Appearance")}>
+                    <div class="theme-radio-group" role="radiogroup" aria-label={t("Theme")}>
                         {["system", "light", "dark"].map((m) => (
                             <label key={m} class="theme-radio">
                                 <input
@@ -187,13 +179,13 @@ export function SettingsPage() {
                                     onChange={() => setTheme(m)}
                                 />
                                 <span class="theme-radio-label">
-                                    {m === "system" ? "System" : m === "light" ? "Light" : "Dark"}
+                                    {m === "system" ? t("System##theme") : m === "light" ? t("Light##theme") : t("Dark##theme")}
                                 </span>
                             </label>
                         ))}
                     </div>
                     <div class="muted" style="margin-top:8px;font-size:var(--text-xs)">
-                        System follows your OS/browser preference. Light and Dark override it.
+                        {t("System follows your OS/browser preference. Light and Dark override it.")}
                     </div>
                     <div class="theme-radio-group" role="radiogroup" aria-label={t("Language")} style="margin-top:16px">
                         {Object.entries(LANGS).map(([id, name]) => (
@@ -210,16 +202,16 @@ export function SettingsPage() {
                 </Card>
 
                 {loaded && <EthernetCard />}
-                {hostedWifi && <Card title="WiFi">
+                {hostedWifi && <Card title={t("WiFi")}>
                     <div style="margin-bottom:12px">
                         {wifi == null ? "…" : (
                             wifi.mode === "off"
-                                ? <><Badge kind="warn">{wifi.ready === false ? "Co-processor not answering" : "Not connected"}</Badge>{wifi.ssid ? <>{" "}<strong>{wifi.ssid}</strong></> : null}</>
-                                : <><Badge kind="ok">Connected</Badge>{" "}<strong>{wifi.ssid}</strong> — IP: {wifi.ip} — RSSI: {wifi.rssi} dBm</>
+                                ? <><Badge kind="warn">{wifi.ready === false ? t("Co-processor not answering") : t("Not connected")}</Badge>{wifi.ssid ? <>{" "}<strong>{wifi.ssid}</strong></> : null}</>
+                                : <><Badge kind="ok">{t("Connected")}</Badge>{" "}<strong>{wifi.ssid}</strong>{" "}{t("— IP: {ip} — RSSI: {rssi} dBm", { ip: wifi.ip, rssi: wifi.rssi })}</>
                         )}
                     </div>
                     <button type="button" class="secondary" disabled={scanning} onClick={doScan}>
-                        {scanning ? "Scanning…" : "Scan Networks"}
+                        {scanning ? t("Scanning…") : t("Scan Networks")}
                     </button>
                     {nets.length > 0 && (
                         <div style="margin:8px 0">
@@ -228,83 +220,80 @@ export function SettingsPage() {
                                      onClick={() => setSsid(n.ssid)}
                                      style="cursor:pointer;padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius-control);margin:4px 0;display:flex;justify-content:space-between">
                                     <span>{n.auth !== "open" ? "🔒 " : ""}{n.ssid}</span>
-                                    <span class="muted">{n.rssi} dBm</span>
+                                    <span class="muted">{t("{rssi} dBm", { rssi: n.rssi })}</span>
                                 </div>
                             ))}
                         </div>
                     )}
                     <form onSubmit={doConnect}>
-                        <label>SSID<input type="text" value={ssid}
+                        <label>{t("SSID")}<input type="text" value={ssid}
                                           onInput={(e) => setSsid(e.currentTarget.value)} /></label>
-                        <label>Password<input type="password" value={pass}
+                        <label>{t("Password")}<input type="password" value={pass}
                                               onInput={(e) => setPass(e.currentTarget.value)} /></label>
-                        <button type="submit" class="primary">Connect</button>
+                        <button type="submit" class="primary">{t("Connect")}</button>
                     </form>
                     <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
                     <button type="button" class="danger small" onClick={doForget}>
-                        Forget WiFi
+                        {t("Forget WiFi")}
                     </button>
                 </Card>}
 
-                <Card title="MQTT">
+                <Card title={t("MQTT")}>
                     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
                         <label class="toggle">
-                            <input type="checkbox" aria-label="Enable MQTT client" checked={!!d.mqtt_enabled}
+                            <input type="checkbox" aria-label={t("Enable MQTT client")} checked={!!d.mqtt_enabled}
                                    onChange={(e) => writeSettings({ mqtt_enabled: e.currentTarget.checked },
-                                       e.currentTarget.checked ? "MQTT enabled (reboot required)" : "MQTT disabled (reboot required)")} />
+                                       e.currentTarget.checked ? t("MQTT enabled (reboot required)") : t("MQTT disabled (reboot required)"))} />
                             <span class="toggle-slider" />
                         </label>
-                        <span>Enable MQTT client</span>
+                        <span>{t("Enable MQTT client")}</span>
                     </div>
-                    <label>Broker URL<input type="text" value={brokerUrl}
+                    <label>{t("Broker URL")}<input type="text" value={brokerUrl}
                                             onInput={(e) => setBrokerUrl(e.currentTarget.value)} /></label>
                     {d.mqtt_broker && (
                         <p class="field-hint">
-                            The saved address is shown without its user name and password. They are kept unless
-                            you type a new address.
+                            {t("The saved address is shown without its user name and password. They are kept unless you type a new address.")}
                         </p>
                     )}
                     {cleartext && (
                         <p class="field-hint">
-                            <Badge kind="warn">Unencrypted</Badge> This address sends the broker's user name and
-                            password in clear: anyone on your network can read them, and with them control your
-                            devices through the broker. Use <code>mqtts://</code> instead
-                            {pinSupported ? "; a broker with its own or a self-signed certificate works with its fingerprint below." : "."}
+                            <Badge kind="warn">{t("Unencrypted")}</Badge>{" "}
+                            {pinSupported
+                                ? tx("This address sends the broker's user name and password in clear: anyone on your network can read them, and with them control your devices through the broker. Use {scheme} instead; a broker with its own or a self-signed certificate works with its fingerprint below.", { scheme: <code>mqtts://</code> })
+                                : tx("This address sends the broker's user name and password in clear: anyone on your network can read them, and with them control your devices through the broker. Use {scheme} instead.", { scheme: <code>mqtts://</code> })}
                         </p>
                     )}
                     {pinSupported && (isTlsUrl(brokerUrl) || tlsPin) && (
                         <>
-                            <label>Broker certificate fingerprint (SHA-256, optional)
-                                <input type="text" value={tlsPin} placeholder="AB:CD:EF:…" spellcheck={false}
+                            <label>{t("Broker certificate fingerprint (SHA-256, optional)")}
+                                <input type="text" value={tlsPin} placeholder="AB:CD:EF:…" translate="no" spellcheck={false}
                                        onInput={(e) => setTlsPin(e.currentTarget.value)} />
                             </label>
                             <p class="field-hint">
                                 {pinBad
-                                    ? "Not a SHA-256 fingerprint: 64 hex digits, colons allowed."
-                                    : <>For a broker with its own or a self-signed certificate: the hub then trusts that
-                                      certificate only, whoever signed it. <code>openssl x509 -noout -fingerprint -sha256 -in
-                                      broker.crt</code> prints it. Empty: the usual certificate authorities.</>}
+                                    ? t("Not a SHA-256 fingerprint: 64 hex digits, colons allowed.")
+                                    : tx("For a broker with its own or a self-signed certificate: the hub then trusts that certificate only, whoever signed it. {command} prints it. Empty: the usual certificate authorities.",
+                                         { command: <code>openssl x509 -noout -fingerprint -sha256 -in broker.crt</code> })}
                             </p>
                         </>
                     )}
-                    <label>Root topic<input type="text" value={mqttRoot}
+                    <label>{t("Root topic")}<input type="text" value={mqttRoot}
                                             onInput={(e) => setMqttRoot(e.currentTarget.value)} /></label>
                     {haSupported && (
                         <>
                             <div style="display:flex;align-items:center;gap:10px;margin:10px 0 6px">
                                 <label class="toggle">
-                                    <input type="checkbox" aria-label="Home Assistant discovery" checked={!!d.ha_discovery}
+                                    <input type="checkbox" aria-label={t("Home Assistant discovery")} checked={!!d.ha_discovery}
                                            onChange={(e) => writeSettings({ ha_discovery: e.currentTarget.checked },
-                                               e.currentTarget.checked ? "Home Assistant discovery on" : "Home Assistant discovery off")} />
+                                               e.currentTarget.checked ? t("Home Assistant discovery on") : t("Home Assistant discovery off"))} />
                                     <span class="toggle-slider" />
                                 </label>
-                                <span>Home Assistant discovery</span>
+                                <span>{t("Home Assistant discovery")}</span>
                             </div>
-                            <label>Discovery prefix<input type="text" value={haPrefix} placeholder="homeassistant"
+                            <label>{t("Discovery prefix")}<input type="text" value={haPrefix} placeholder="homeassistant" translate="no"
                                                           onInput={(e) => setHaPrefix(e.currentTarget.value)} /></label>
                             <p class="field-hint">
-                                Devices appear in Home Assistant's MQTT integration on their own. Turning this
-                                off removes them again.
+                                {t("Devices appear in Home Assistant's MQTT integration on their own. Turning this off removes them again.")}
                             </p>
                         </>
                     )}
@@ -312,75 +301,70 @@ export function SettingsPage() {
                             onClick={() => writeSettings({
                                 ...brokerPatch(d, brokerUrl, mqttRoot, tlsPin),
                                 ...(haSupported ? { ha_prefix: haPrefix || "homeassistant" } : {}),
-                            }, "MQTT saved")}>
-                        Save
+                            }, t("MQTT saved"))}>
+                        {t("Save")}
                     </button>
                 </Card>
 
                 {d.ntp_server !== undefined && (
-                    <Card title="Time">
+                    <Card title={t("Time")}>
                         <table class="kv-table"><tbody>
-                            <tr><th>Clock</th><td>{d.clock_set === false ? "not set yet" : "set"}</td></tr>
+                            <tr><th>{t("Clock")}</th><td>{d.clock_set === false ? t("not set yet") : t("set##clock")}</td></tr>
                         </tbody></table>
                         {d.ntp_dhcp_server && (
-                            <p class="field-hint">Your router offers a time server ({d.ntp_dhcp_server}); the hub
-                                asks it first and the one below only if it does not answer. Naming a
-                                server below switches the router's offer off.</p>
+                            <p class="field-hint">{t("Your router offers a time server ({server}); the hub asks it first and the one below only if it does not answer. Naming a server below switches the router's offer off.", { server: d.ntp_dhcp_server })}</p>
                         )}
-                        <label>Time server<input type="text" value={ntp} placeholder="pool.ntp.org"
+                        <label>{t("Time server")}<input type="text" value={ntp} placeholder="pool.ntp.org" translate="no"
                                                   maxLength={63}
                                                   onInput={(e) => setNtp(e.currentTarget.value)} /></label>
                         {d.timezone !== undefined && (
-                            <label>Timezone
+                            <label>{t("Timezone")}
                                 <select value={zone || ""} onChange={(e) => setZone(e.currentTarget.value)}>
                                     {zone === null && <option value="">{d.timezone}</option>}
                                     {ZONE_NAMES.map((z) => <option key={z} value={z}>{zoneLabel(z)}</option>)}
                                 </select>
                             </label>
                         )}
-                        {d.local_time && <p class="field-hint">Hub time now: {d.local_time}</p>}
+                        {d.local_time && <p class="field-hint">{t("Hub time now: {time}", { time: d.local_time })}</p>}
                         <div class="btn-strip" style="margin-top:8px">
                             <button class="primary small"
                                     onClick={() => writeSettings(zone
                                         ? { ntp_server: ntp.trim(), timezone: posixFor(zone) }
-                                        : { ntp_server: ntp.trim() }, "Time settings saved")}>
-                                Save
+                                        : { ntp_server: ntp.trim() }, t("Time settings saved"))}>
+                                {t("Save")}
                             </button>
                             {d.clock_set === false &&
-                                <button class="small" onClick={useThisClock}>Use this device's time</button>}
+                                <button class="small" onClick={useThisClock}>{t("Use this device's time")}</button>}
                         </div>
                         <p class="field-hint">
-                            The boards have no battery-backed clock, and schedules wait until the time is
-                            set. On a network without internet access, name a time server on it, for
-                            example your router. Leave the field empty for the public default.
+                            {t("The boards have no battery-backed clock, and schedules wait until the time is set. On a network without internet access, name a time server on it, for example your router. Leave the field empty for the public default.")}
                         </p>
                     </Card>
                 )}
 
-                <Card title="Zigbee network">
+                <Card title={t("Zigbee network")}>
                     <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                        A new Zigbee network with new keys: every paired device is forgotten and must be paired
-                        again. Settings, rules, scripts and sign-in stay. The hub restarts.
+                        {t("A new Zigbee network with new keys: every paired device is forgotten and must be paired again. Settings, rules, scripts and sign-in stay. The hub restarts.")}
                     </p>
-                    <button class="danger small" onClick={doZigbeeReset}>Factory reset Zigbee</button>
+                    <button class="danger small" onClick={doZigbeeReset}>{t("Factory reset Zigbee")}</button>
                 </Card>
 
-                <Card title="Misc">
-                    <ToggleRow label="Metrics"
+                <Card title={t("Misc")}>
+                    <ToggleRow label={t("Metrics")}
                                checked={!!d.metrics_enabled}
                                onChange={(v) => writeSettings({ metrics_enabled: v })} />
-                    <ToggleRow label="Auth (bearer token)"
+                    <ToggleRow label={t("Auth (bearer token)")}
                                checked={!!d.auth_enabled}
                                onChange={(v) => writeSettings({ auth_enabled: v })} />
-                    <ToggleRow label="Stream logs to MQTT"
+                    <ToggleRow label={t("Stream logs to MQTT")}
                                checked={!!d.log_mqtt_enabled}
                                onChange={(v) => writeSettings({ log_mqtt_enabled: v })} />
                     {d.ota_extra_feeds !== undefined && (
                         <>
-                            <ToggleRow label="More update sources" style=";margin-bottom:2px"
+                            <ToggleRow label={t("More update sources")} style=";margin-bottom:2px"
                                        checked={!!d.ota_extra_feeds}
                                        onChange={(v) => writeSettings({ ota_extra_feeds: v })} />
-                            <p class="field-hint" style="margin:0 0 8px">IKEA (plain http) and LEDVANCE; off by default.</p>
+                            <p class="field-hint" style="margin:0 0 8px">{t("IKEA (plain http) and LEDVANCE; off by default.")}</p>
                         </>
                     )}
                     {d.metrics_mqtt_enabled !== undefined && <MetricsMqttRows d={d} write={writeSettings} />}
@@ -393,7 +377,7 @@ export function SettingsPage() {
                             <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
                             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                                 <RestartHubButton />
-                                <span class="field-hint">Devices stay paired.</span>
+                                <span class="field-hint">{t("Devices stay paired.")}</span>
                             </div>
                         </>
                     )}
@@ -411,14 +395,12 @@ export function SettingsPage() {
 
                 {loaded && <NetworkImportCard status={d} />}
 
-                <Card title="OTA">
+                <Card title={t("OTA")}>
                     <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                        Firmware updates live on the dedicated OTA page, which
-                        validates the URL, prompts before flashing, and shows
-                        progress.
+                        {t("Firmware updates live on the dedicated OTA page, which validates the URL, prompts before flashing, and shows progress.")}
                     </p>
                     <button class="primary small"
-                            onClick={() => navigate("ota")}>Open OTA page</button>
+                            onClick={() => navigate("ota")}>{t("Open OTA page")}</button>
                 </Card>
 
                 {d.remote_available && <RemoteCard d={d} write={writeSettings} />}
@@ -443,8 +425,8 @@ function BackupCard({ status }) {
             const b = await createBackup(status);
             const day = b.created.slice(0, 10);
             downloadJson(b, `zhac-backup-${status.hostname || "hub"}-${day}.json`);
-            showToast(`Backup saved: ${b.devices.length} devices, ${b.rules.length} rules, ${b.scripts.length} scripts`, "ok");
-        } catch (e) { showToast("Backup failed: " + e.message, "err"); }
+            showToast(t("Backup saved: {devices} devices, {rules} rules, {scripts} scripts", { devices: b.devices.length, rules: b.rules.length, scripts: b.scripts.length }), "ok");
+        } catch (e) { showToast(t("Backup failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(false); }
     }
 
@@ -454,7 +436,7 @@ function BackupCard({ status }) {
         if (!file) return;
         let b;
         try { b = JSON.parse(await file.text()); }
-        catch (_) { showToast("That file is not valid JSON", "err"); return; }
+        catch (_) { showToast(t("That file is not valid JSON"), "err"); return; }
         // Preview before anything changes: what the file holds, what would
         // be skipped here, and what a backup never contains.
         let lines;
@@ -462,32 +444,30 @@ function BackupCard({ status }) {
             const paired = await call("device.list").then((d) => (Array.isArray(d) ? d : (d?.devices || [])).map((x) => x.ieee)).catch(() => []);
             lines = describeBackup(b, paired);
         } catch (err) { showToast(err.message, "err"); return; }
-        if (!confirm(`Restore "${file.name}" into this hub?\n\n${lines.join("\n\n")}`)) return;
+        if (!confirm(`${t('Restore "{file}" into this hub?', { file: file.name })}\n\n${lines.join("\n\n")}`)) return;
         setBusy(true);
-        try { setResult(await restoreBackup(b)); showToast("Restore finished", "ok"); }
-        catch (err) { showToast("Restore failed: " + err.message, "err"); }
+        try { setResult(await restoreBackup(b)); showToast(t("Restore finished"), "ok"); }
+        catch (err) { showToast(t("Restore failed: {error}", { error: err.message }), "err"); }
         finally { setBusy(false); }
     }
 
     return (
-        <Card title="Backup">
+        <Card title={t("Backup")}>
             <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                Device names, rules, Lua scripts and collections, as one file. {NOT_IN_BACKUP}{" "}
-                After moving to a new board, pair the devices again, then restore: names and
-                automations come back.
+                {t("Device names, rules, Lua scripts and collections, as one file.")} {t(NOT_IN_BACKUP)}{" "}
+                {t("After moving to a new board, pair the devices again, then restore: names and automations come back.")}
             </p>
             <div class="btn-strip">
-                <button class="primary small" disabled={busy} onClick={doBackup}>Download backup</button>
+                <button class="primary small" disabled={busy} onClick={doBackup}>{t("Download backup")}</button>
                 <button class="small" disabled={busy} onClick={() => fileRef.current && fileRef.current.click()}>
-                    Restore from file…
+                    {t("Restore from file…")}
                 </button>
                 <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={doRestore} />
             </div>
             {result && (
                 <p class="field-hint" style="margin-top:8px">
-                    Restored {result.names} names, {result.rules} rules, {result.scripts} scripts,{" "}
-                    {result.collections} collections.
-                    {result.skipped.length > 0 && <> Skipped: {result.skipped.join("; ")}.</>}
+                    {t("Restored {names} names, {rules} rules, {scripts} scripts, {collections} collections.", { names: result.names, rules: result.rules, scripts: result.scripts, collections: result.collections })}
+                    {result.skipped.length > 0 && <>{" "}{t("Skipped: {list}.", { list: result.skipped.join("; ") })}</>}
                 </p>
             )}
             {status.full_backup && <FullBackup />}
@@ -507,12 +487,12 @@ function FullBackup() {
     const pwOk = n >= 8 && n <= 63;
 
     async function download() {
-        if (pw !== pw2) { showToast("The passwords don't match", "err"); return; }
+        if (pw !== pw2) { showToast(t("The passwords don't match"), "err"); return; }
         setBusy("download");
         try {
             const size = await downloadFullBackup(pw);
-            showToast(`Full backup saved (${Math.round(size / 1024)} KB). It holds the network keys: keep it safe`, "ok");
-        } catch (e) { showToast("Full backup failed: " + e.message, "err"); }
+            showToast(t("Full backup saved ({size} KB). It holds the network keys: keep it safe", { size: Math.round(size / 1024) }), "ok");
+        } catch (e) { showToast(t("Full backup failed: {error}", { error: e.message }), "err"); }
         finally { setBusy(""); }
     }
 
@@ -520,13 +500,7 @@ function FullBackup() {
         const file = e.currentTarget.files && e.currentTarget.files[0];
         e.currentTarget.value = "";
         if (!file) return;
-        if (!confirm(`Replace everything on this hub with "${file.name}"?\n\n` +
-                     "The Zigbee network, devices, rules, scripts, settings and sign-in all come from the " +
-                     "backup; what this hub holds now is lost.\n\n" +
-                     "Keep the hub the backup came from switched off for good: two hubs running one network " +
-                     "break it.\n\n" +
-                     "The hub restarts to finish, in about a minute. Sign in with the backup's password if it " +
-                     "differs.")) return;
+        if (!confirm(t("Replace everything on this hub with \"{file}\"?\n\nThe Zigbee network, devices, rules, scripts, settings and sign-in all come from the backup; what this hub holds now is lost.\n\nKeep the hub the backup came from switched off for good: two hubs running one network break it.\n\nThe hub restarts to finish, in about a minute. Sign in with the backup's password if it differs.", { file: file.name }))) return;
         setRun({ pct: 0 });
         const stay = (ev) => { ev.preventDefault(); ev.returnValue = ""; };   // leaving now cancels the restore
         addEventListener("beforeunload", stay);
@@ -548,34 +522,31 @@ function FullBackup() {
         <>
             <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
             <p id="full-backup" class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                <b>Full backup:</b> the whole hub (the Zigbee network with its keys, devices, rules, scripts,
-                settings and sign-in) as one file, encrypted with the password below. Restored on this hub or a
-                new one, the devices keep working without pairing again.
+                {tx("{title} the whole hub (the Zigbee network with its keys, devices, rules, scripts, settings and sign-in) as one file, encrypted with the password below. Restored on this hub or a new one, the devices keep working without pairing again.", { title: <b>{t("Full backup:")}</b> })}
             </p>
-            <label class="login-field"><span>Backup password</span>
-                <input type="password" value={pw} autocomplete="new-password" placeholder="8-63 characters"
+            <label class="login-field"><span>{t("Backup password")}</span>
+                <input type="password" value={pw} autocomplete="new-password" placeholder={t("8-63 characters")}
                        onInput={(e) => setPw(e.currentTarget.value)} /></label>
-            <label class="login-field"><span>Repeat password</span>
+            <label class="login-field"><span>{t("Repeat password")}</span>
                 <input type="password" value={pw2} autocomplete="new-password"
                        onInput={(e) => setPw2(e.currentTarget.value)} /></label>
             <div class="btn-strip">
                 <button class="primary small" disabled={!!busy || !pwOk || !pw2} onClick={download}>
-                    {busy === "download" ? "Preparing…" : "Download full backup"}
+                    {busy === "download" ? t("Preparing…") : t("Download full backup")}
                 </button>
                 <button class="small" disabled={!!busy || !pwOk}
                         onClick={() => fileRef.current && fileRef.current.click()}>
-                    Restore full backup…
+                    {t("Restore full backup…")}
                 </button>
                 <input ref={fileRef} type="file" accept=".zhacbak" hidden onChange={restore} />
             </div>
             <p class="field-hint" style="margin-top:6px">
-                To restore, type the backup's password, then pick the file. A lost password cannot be recovered.
-                The hub's page pauses for the seconds a download takes.
+                {t("To restore, type the backup's password, then pick the file. A lost password cannot be recovered. The hub's page pauses for the seconds a download takes.")}
             </p>
             {/* No way out while it runs: no Close, Escape and the backdrop do nothing. */}
-            <Modal open={!!run} title="Restoring the full backup"
-                   footer={run?.err ? <button onClick={() => setRun(null)}>Close</button>
-                         : run?.late || run?.back ? <button onClick={() => location.reload()}>Reload</button> : false}>
+            <Modal open={!!run} title={t("Restoring the full backup")}
+                   footer={run?.err ? <button onClick={() => setRun(null)}>{t("Close")}</button>
+                         : run?.late || run?.back ? <button onClick={() => location.reload()}>{t("Reload")}</button> : false}>
                 <RestoreState run={run} />
                 {run?.note && !run.err && <p class="field-hint">{run.note}</p>}
             </Modal>
@@ -585,23 +556,24 @@ function FullBackup() {
 
 function RestoreState({ run }) {
     if (!run) return null;
-    if (run.err) return <p>Restore failed: {run.err}</p>;
-    if (run.late) return <p>The hub has not come back in 3 minutes. Check its power and network, then reload this page.</p>;
-    if (run.back) return <p>The hub is back with the backup in place. Reload this page, and sign in with the backup's password if it asks.</p>;
+    if (run.err) return <p>{t("Restore failed: {error}", { error: run.err })}</p>;
+    if (run.late) return <p>{t("The hub has not come back in 3 minutes. Check its power and network, then reload this page.")}</p>;
+    if (run.back) return <p>{t("The hub is back with the backup in place. Reload this page, and sign in with the backup's password if it asks.")}</p>;
     if (run.restarting) return (
         <>
-            <p>The backup is on the hub. It is restarting to put it in place, usually within a minute;
-               {run.note ? " this window says when it is back." : " this page reloads by itself when the hub is back."}</p>
-            <Spinner label="Waiting for the hub…" />
+            <p>{run.note
+                ? t("The backup is on the hub. It is restarting to put it in place, usually within a minute; this window says when it is back.")
+                : t("The backup is on the hub. It is restarting to put it in place, usually within a minute; this page reloads by itself when the hub is back.")}</p>
+            <Spinner label={t("Waiting for the hub…")} />
         </>
     );
     return (
         <>
-            <p>Sending the backup: the hub checks and writes it as it arrives. Keep this page open.</p>
-            <div class="ota-progress" role="progressbar" aria-label="Restore progress"
+            <p>{t("Sending the backup: the hub checks and writes it as it arrives. Keep this page open.")}</p>
+            <div class="ota-progress" role="progressbar" aria-label={t("Restore progress")}
                  aria-valuemin="0" aria-valuemax="100" aria-valuenow={run.pct}>
                 <div class="ota-progress-bar" style={{ width: run.pct + "%" }} />
-                <div class="ota-progress-label">{run.pct < 100 ? run.pct + " %" : "Checking the file…"}</div>
+                <div class="ota-progress-label">{run.pct < 100 ? run.pct + " %" : t("Checking the file…")}</div>
             </div>
         </>
     );
@@ -618,20 +590,20 @@ function EthernetCard() {
     }, []);
     const n = net || {};
     const rows = [
-        ["Link",     n.link_up ? `${n.speed_mbps || "?"} Mbit/s, ${n.duplex || "?"} duplex` : "down"],
-        ["Address",  n.ip || "—"],
-        ["Gateway",  n.gateway || "—"],
-        ["Hostname", n.hostname ? n.hostname + ".local" : "—"],
-        ["MAC",      n.mac || "—"],
+        [t("Link##ethernet"), n.link_up ? t("{speed} Mbit/s, {duplex} duplex", { speed: n.speed_mbps || "?", duplex: n.duplex || "?" }) : t("down##link")],
+        [t("Address"),  n.ip || "—"],
+        [t("Gateway"),  n.gateway || "—"],
+        [t("Hostname"), n.hostname ? n.hostname + ".local" : "—"],
+        [t("MAC"),      n.mac || "—"],
     ];
     return (
-        <Card title="Ethernet">
+        <Card title={t("Ethernet")}>
             {net == null ? "…" : (
                 <table class="kv-table"><tbody>
                     {rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
                 </tbody></table>
             )}
-            <p class="field-hint">The address comes from your router (DHCP).</p>
+            <p class="field-hint">{t("The address comes from your router (DHCP).")}</p>
         </Card>
     );
 }
@@ -641,18 +613,19 @@ function EthernetCard() {
 // ---------------------------------------------------------------------------
 
 const STATE_BADGE = {
-    DISABLED:        { kind: null,   label: "Disabled" },
-    IDLE_NO_WIFI:    { kind: "warn", label: "No WiFi" },
-    CONNECTING:      { kind: "warn", label: "Connecting" },
-    AUTHENTICATING:  { kind: "warn", label: "Authenticating" },
-    READY:           { kind: "ok",   label: "Connected" },
-    BACKOFF:         { kind: "warn", label: "Reconnecting" },
+    DISABLED:        { kind: null,   label: msg("Disabled") },
+    IDLE_NO_WIFI:    { kind: "warn", label: msg("No WiFi") },
+    CONNECTING:      { kind: "warn", label: msg("Connecting") },
+    AUTHENTICATING:  { kind: "warn", label: msg("Authenticating") },
+    READY:           { kind: "ok",   label: msg("Connected") },
+    BACKOFF:         { kind: "warn", label: msg("Reconnecting") },
 };
 
 function RemoteStateBadge({ state }) {
-    const entry = STATE_BADGE[state] || { kind: null, label: state || "—" };
-    if (!entry.kind) return <span class="muted">{entry.label}</span>;
-    return <Badge kind={entry.kind}>{entry.label}</Badge>;
+    const entry = STATE_BADGE[state] || { kind: null };
+    const label = entry.label ? t(entry.label) : state || "—";
+    if (!entry.kind) return <span class="muted">{label}</span>;
+    return <Badge kind={entry.kind}>{label}</Badge>;
 }
 
 function RemoteCard({ d, write }) {
@@ -663,71 +636,71 @@ function RemoteCard({ d, write }) {
 
     useEffect(() => {
         let alive = true;
-        let t;
+        let timer;
 
         async function tick() {
             try {
                 const res = await call("remote.status");
                 if (alive) setSt(res);
             } catch (_) {}
-            if (alive) t = setTimeout(tick, 5000);
+            if (alive) timer = setTimeout(tick, 5000);
         }
 
         tick();
-        return () => { alive = false; clearTimeout(t); };
+        return () => { alive = false; clearTimeout(timer); };
     }, []);
 
     async function doConnect() {
         try {
             await call("remote.connect", { url, token, device_id: deviceId });
-            showToast("Remote connect requested", "ok");
-        } catch (e) { showToast("Connect failed: " + e.message, "err"); }
+            showToast(t("Remote connect requested"), "ok");
+        } catch (e) { showToast(t("Connect failed: {error}", { error: e.message }), "err"); }
     }
 
     async function doDisconnect() {
         try {
             await call("remote.disconnect", { forget: false });
-            showToast("Disconnected", "ok");
-        } catch (e) { showToast("Disconnect failed: " + e.message, "err"); }
+            showToast(t("Disconnected"), "ok");
+        } catch (e) { showToast(t("Disconnect failed: {error}", { error: e.message }), "err"); }
     }
 
     async function doForget() {
-        if (!confirm("Forget remote credentials and disconnect?")) return;
+        if (!confirm(t("Forget remote credentials and disconnect?"))) return;
         try {
             await call("remote.disconnect", { forget: true });
-            showToast("Credentials forgotten", "ok");
-        } catch (e) { showToast("Failed: " + e.message, "err"); }
+            showToast(t("Credentials forgotten"), "ok");
+        } catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
     }
 
     return (
-        <Card title="Remote">
-            <label>URL
-                <input type="text" value={url} placeholder="wss://example.com/zhac"
+        <Card title={t("Remote")}>
+            <label>{t("URL")}
+                <input type="text" value={url} placeholder="wss://example.com/zhac" translate="no"
                        autocomplete="off"
                        onInput={(e) => setUrl(e.currentTarget.value)} />
             </label>
-            <label>Token
-                <input type="password" value={token} placeholder="(paste token)"
+            <label>{t("Token")}
+                <input type="password" value={token} placeholder={t("(paste token)")}
                        autocomplete="off"
                        onInput={(e) => setToken(e.currentTarget.value)} />
             </label>
-            <label>Device ID <span class="muted" style="font-weight:normal;font-size:var(--text-xs)">(optional — defaults to base MAC)</span>
-                <input type="text" value={deviceId} placeholder="leave blank to use base MAC"
+            <label>{t("Device ID")}{" "}<span class="muted" style="font-weight:normal;font-size:var(--text-xs)">{t("(optional — defaults to base MAC)")}</span>
+                <input type="text" value={deviceId} placeholder={t("leave blank to use base MAC")}
                        autocomplete="off"
                        onInput={(e) => setDeviceId(e.currentTarget.value)} />
             </label>
             <div class="btn-strip" style="margin-top:8px">
-                <button class="primary small" onClick={doConnect}>Connect</button>
-                <button class="secondary small" onClick={doDisconnect}>Disconnect</button>
-                <button class="danger small" onClick={doForget}>Forget credentials</button>
+                <button class="primary small" onClick={doConnect}>{t("Connect")}</button>
+                <button class="secondary small" onClick={doDisconnect}>{t("Disconnect")}</button>
+                <button class="danger small" onClick={doForget}>{t("Forget credentials")}</button>
             </div>
             {d.remote_level !== undefined && (
                 <>
                     <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
-                    <label>Cloud control
+                    <label>{t("Cloud control")}
                         <select value={d.remote_level}
                                 onChange={(e) => write(levelPatch(e.currentTarget.value), cloudLevelToast(e.currentTarget.value))}>
-                            {CLOUD_LEVELS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                            {CLOUD_LEVELS.map((l) => <option key={l.id} value={l.id}>{t(l.label)}</option>)}
                         </select>
                     </label>
                 </>
@@ -735,25 +708,24 @@ function RemoteCard({ d, write }) {
             {d.remote_alarm !== undefined && (
                 <>
                     <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
-                    <ToggleRow label="Allow the cloud to disarm the alarm"
+                    <ToggleRow label={t("Allow the cloud to disarm the alarm")}
                                checked={!!d.remote_alarm}
                                style=";min-height:44px;margin-bottom:0"
                                onChange={(v) => write(alarmPatch(v),
-                                   v ? "The cloud may disarm the alarm" : "The cloud may not disarm the alarm")} />
-                    <p class="field-hint" style="margin:0 0 4px;line-height:1.45">{ALARM_HINT}</p>
+                                   v ? t("The cloud may disarm the alarm") : t("The cloud may not disarm the alarm"))} />
+                    <p class="field-hint" style="margin:0 0 4px;line-height:1.45">{t(ALARM_HINT)}</p>
                 </>
             )}
             {d.remote_scripts !== undefined && (
                 <>
                     <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
-                    <ToggleRow label="Allow script changes from the cloud"
+                    <ToggleRow label={t("Allow script changes from the cloud")}
                                checked={!!d.remote_scripts}
                                style=";min-height:44px;margin-bottom:0"
                                onChange={(v) => write({ remote_scripts: v },
-                                   v ? "Script changes from the cloud are allowed" : "Script changes from the cloud are off")} />
+                                   v ? t("Script changes from the cloud are allowed") : t("Script changes from the cloud are off"))} />
                     <p class="field-hint" style="margin:0 0 4px;line-height:1.45">
-                        When on, people with Owner or Admin access to this hub in ZHAC Cloud can save, run and restart
-                        Lua scripts, and restart the hub. Only this page can turn it on.
+                        {t("When on, people with Owner or Admin access to this hub in ZHAC Cloud can save, run and restart Lua scripts, and restart the hub. Only this page can turn it on.")}
                     </p>
                 </>
             )}
@@ -764,17 +736,17 @@ function RemoteCard({ d, write }) {
                 <>
                     <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
                     <dl class="info-dl">
-                        <dt>State</dt>
+                        <dt>{t("State")}</dt>
                         <dd><RemoteStateBadge state={st.state} /></dd>
-                        <dt>Connected since</dt>
+                        <dt>{t("Connected since")}</dt>
                         <dd>{st.connected_since ? fmtSince(st.connected_since) : "—"}</dd>
-                        <dt>Last event</dt>
+                        <dt>{t("Last event")}</dt>
                         <dd>{st.last_event_at ? fmtSince(st.last_event_at) : "—"}</dd>
-                        <dt>RTT</dt>
-                        <dd>{st.rtt_ms != null ? st.rtt_ms + " ms" : "—"}</dd>
-                        <dt>TX drops</dt>
+                        <dt>{t("RTT")}</dt>
+                        <dd>{st.rtt_ms != null ? t("{ms} ms", { ms: st.rtt_ms }) : "—"}</dd>
+                        <dt>{t("TX drops")}</dt>
                         <dd>{st.tx_drops ?? "—"}</dd>
-                        <dt>Auth fails</dt>
+                        <dt>{t("Auth fails")}</dt>
                         <dd>{st.auth_fails ?? "—"}</dd>
                     </dl>
                 </>
@@ -791,21 +763,20 @@ function LogToCloud({ level, st, write }) {
     return (
         <>
             <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
-            <ToggleRow label="Log to cloud"
+            <ToggleRow label={t("Log to cloud")}
                        checked={on}
                        style=";min-height:44px;margin-bottom:0"
                        onChange={(v) => write({ log_to_cloud: v ? "warnings" : "off" }, levelToast(v ? "warnings" : "off", true))} />
             <p class="field-hint" style="margin:0 0 4px;line-height:1.45">
-                Sends this hub's log lines to ZHAC Cloud, where the owner and admins can read them. Only this page can
-                turn it on.
+                {t("Sends this hub's log lines to ZHAC Cloud, where the owner and admins can read them. Only this page can turn it on.")}
             </p>
             {on && (
-                <div class="log-levels" role="radiogroup" aria-label="Log to cloud level">
+                <div class="log-levels" role="radiogroup" aria-label={t("Log to cloud level")}>
                     {LOG_LEVELS.map((l) => (
                         <label key={l.id} class={"log-level" + (level === l.id ? " checked" : "")}>
                             <input type="radio" name="log-level" value={l.id} checked={level === l.id}
                                    onChange={() => write({ log_to_cloud: l.id }, levelToast(l.id, false))} />
-                            <span><b>{l.name}</b> <span class="muted">{l.meaning}</span></span>
+                            <span><b>{t(l.name)}</b> <span class="muted">{t(l.meaning)}</span></span>
                         </label>
                     ))}
                 </div>
@@ -831,16 +802,17 @@ function MetricsMqttRows({ d, write }) {
     const missing = [!d.metrics_enabled && "Metrics", !d.mqtt_enabled && "MQTT"].filter(Boolean);
     return (
         <>
-            <ToggleRow label="Stream metrics to MQTT"
+            <ToggleRow label={t("Stream metrics to MQTT")}
                        checked={!!d.metrics_mqtt_enabled}
                        disabled={missing.length > 0 && !d.metrics_mqtt_enabled}
                        onChange={(v) => write({ metrics_mqtt_enabled: v })} />
             <p class="field-hint" style="margin:-4px 0 8px">
-                {missing.length
-                    ? `Needs ${missing.join(" and ")} turned on.`
-                    : `To ${d.mqtt_root_topic || "zhac"}/bridge/metrics${d.ha_discovery ? ", with Home Assistant sensors on the hub" : ""}.`}
+                {missing.length === 2 ? t("Needs Metrics and MQTT turned on.")
+                    : missing.length ? (d.metrics_enabled ? t("Needs MQTT turned on.") : t("Needs Metrics turned on."))
+                    : d.ha_discovery ? t("To {root}/bridge/metrics, with Home Assistant sensors on the hub.", { root: d.mqtt_root_topic || "zhac" })
+                    : t("To {root}/bridge/metrics.", { root: d.mqtt_root_topic || "zhac" })}
             </p>
-            <label>Metrics interval, seconds (1–60)
+            <label>{t("Metrics interval, seconds (1–60)")}
                 <input type="number" min="1" max="60" step="1" value={secs}
                        onInput={(e) => setSecs(e.currentTarget.value)} />
             </label>
@@ -848,9 +820,9 @@ function MetricsMqttRows({ d, write }) {
                     onClick={() => {
                         const s = Math.min(60, Math.max(1, Math.round(Number(secs))));
                         setSecs(String(s));
-                        write({ metrics_mqtt_interval_s: s }, `Metrics every ${s} s`);
+                        write({ metrics_mqtt_interval_s: s }, t("Metrics every {s} s", { s }));
                     }}>
-                Save interval
+                {t("Save interval")}
             </button>
         </>
     );
@@ -868,31 +840,30 @@ function WeakLinkCard({ limits }) {
         let patch;
         try { patch = thresholdPatch(limits, Object.fromEntries(THRESHOLD_FIELDS.map((f) => [f.key, shown(f.key)]))); }
         catch (e) { setErr(e.message); return; }
-        if (!patch) { showToast("Nothing changed", "ok"); return; }
+        if (!patch) { showToast(t("Nothing changed"), "ok"); return; }
         setBusy(true);
         try {
             await call("settings.set", patch);
-            showToast("Saved", "ok");
+            showToast(t("Saved"), "ok");
             await bootstrapStatus().catch(() => {});
             setEdits({});
         } catch (e) { setErr(e.message); }   // the hub's own words; what was typed stays, to be corrected
         finally { setBusy(false); }
     }
     return (
-        <Card title="Weak-link flags">
+        <Card title={t("Weak-link flags")}>
             <p class="field-hint" style="margin:0 0 8px">
-                A device gets a "weak link" badge when it passes one of these limits. 0 turns a flag off. The two signal limits
-                apply to devices the hub hears directly: a device behind a relay is judged by its relay's own flag.
+                {t("A device gets a \"weak link\" badge when it passes one of these limits. 0 turns a flag off. The two signal limits apply to devices the hub hears directly: a device behind a relay is judged by its relay's own flag.")}
             </p>
             {THRESHOLD_FIELDS.map((f) => (
-                <label key={f.key}>{f.label}
+                <label key={f.key}>{t(f.label)}
                     <input type="number" step="1" value={shown(f.key)}
                            onInput={(e) => setEdits((v) => ({ ...v, [f.key]: e.currentTarget.value }))} />
-                    <span class="field-hint" style="display:block">Allowed: {f.range}</span>
+                    <span class="field-hint" style="display:block">{t("Allowed: {range}", { range: t(f.range) })}</span>
                 </label>
             ))}
             {err && <p class="error-text" role="alert">{err}</p>}
-            <button class="primary small" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
+            <button class="primary small" disabled={busy} onClick={save}>{busy ? t("Saving…") : t("Save")}</button>
         </Card>
     );
 }
@@ -918,21 +889,21 @@ function RestartHubButton() {
 
     useEffect(() => {
         if (state !== "back") return;
-        const t = setTimeout(() => setState("idle"), 4000);
-        return () => clearTimeout(t);
+        const timer = setTimeout(() => setState("idle"), 4000);
+        return () => clearTimeout(timer);
     }, [state]);
 
     async function doRestart() {
-        if (!confirm("Restart the hub now? Devices stay paired; it's back in about 10 seconds.")) return;
+        if (!confirm(t("Restart the hub now? Devices stay paired; it's back in about 10 seconds."))) return;
         try { await call("system.restart"); }
-        catch (e) { showToast("Restart failed: " + e.message, "err"); return; }
+        catch (e) { showToast(t("Restart failed: {error}", { error: e.message }), "err"); return; }
         sawDown.current = false;
         setState("restarting");
     }
 
     return (
         <button type="button" class="secondary small" disabled={state !== "idle"} onClick={doRestart}>
-            {state === "restarting" ? "Restarting…" : state === "back" ? "Hub is back" : "Restart hub"}
+            {state === "restarting" ? t("Restarting…") : state === "back" ? t("Hub is back") : t("Restart hub")}
         </button>
     );
 }
@@ -946,22 +917,22 @@ function ApiTokenRow({ token }) {
     const [shown, setShown] = useState(false);
     async function copy() {
         const ok = await copyText(token);
-        showToast(ok ? "Token copied" : "Clipboard unavailable — reveal + copy manually", ok ? "ok" : "err");
+        showToast(ok ? t("Token copied") : t("Clipboard unavailable — reveal + copy manually"), ok ? "ok" : "err");
     }
     return (
         <div class="field-hint" style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span>API token:</span>
+            <span>{t("API token:")}</span>
             <code class="mono">{shown ? token : "•".repeat(12)}</code>
             <button type="button" class="small"
                     onClick={() => setShown(v => !v)}>
-                {shown ? "Hide" : "Show"}
+                {shown ? t("Hide") : t("Show")}
             </button>
-            <button type="button" class="small" onClick={copy}>Copy</button>
+            <button type="button" class="small" onClick={copy}>{t("Copy")}</button>
             <button type="button" class="small" onClick={() => {
                 try { localStorage.setItem("zhac_token", token); } catch (_) {}
-                showToast("Token saved to this browser — reconnecting", "ok");
+                showToast(t("Token saved to this browser — reconnecting"), "ok");
                 setTimeout(() => location.reload(), 400);
-            }}>Use here</button>
+            }}>{t("Use here")}</button>
         </div>
     );
 }
@@ -979,10 +950,10 @@ function ChangePasswordCard() {
     async function change() {
         if (busy) return;
         if (next.length < 8 || next.length > 63) {
-            showToast("New password must be 8-63 characters", "err"); return;
+            showToast(t("New password must be 8-63 characters"), "err"); return;
         }
         if (next !== confirm) {
-            showToast("Passwords don't match", "err"); return;
+            showToast(t("Passwords don't match"), "err"); return;
         }
         setBusy(true);
         let tok = "";
@@ -995,38 +966,37 @@ function ChangePasswordCard() {
                 body: JSON.stringify({ current: cur, new: next }),
             });
         } catch (_) {
-            setBusy(false); showToast("Device unreachable", "err"); return;
+            setBusy(false); showToast(t("Device unreachable"), "err"); return;
         }
         setBusy(false);
-        if (r.status === 401) { showToast("Current password is wrong", "err"); return; }
-        if (r.status === 429) { showToast("Too many wrong passwords — wait a minute, then try again", "err"); return; }
-        if (!r.ok)            { showToast("Change failed (" + r.status + ")", "err"); return; }
+        if (r.status === 401) { showToast(t("Current password is wrong"), "err"); return; }
+        if (r.status === 429) { showToast(t("Too many wrong passwords — wait a minute, then try again"), "err"); return; }
+        if (!r.ok)            { showToast(t("Change failed ({status})", { status: r.status }), "err"); return; }
         const data = await r.json().catch(() => null);
         if (data && data.token) {
             try { localStorage.setItem("zhac_token", data.token); } catch (_) {}
         }
-        showToast("Password changed — reconnecting", "ok");
+        showToast(t("Password changed — reconnecting"), "ok");
         setTimeout(() => location.reload(), 400);
     }
 
     return (
-        <Card title="Admin password">
+        <Card title={t("Admin password")}>
             <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                Used to sign in to this WebUI. Changing it signs out every
-                other browser and rotates the API token.
+                {t("Used to sign in to this WebUI. Changing it signs out every other browser and rotates the API token.")}
             </p>
-            <label class="login-field"><span>Current password</span>
+            <label class="login-field"><span>{t("Current password")}</span>
                 <input type="password" value={cur} autocomplete="current-password"
                        onInput={(e) => setCur(e.currentTarget.value)} /></label>
-            <label class="login-field"><span>New password</span>
+            <label class="login-field"><span>{t("New password")}</span>
                 <input type="password" value={next} autocomplete="new-password"
-                       placeholder="8-63 characters"
+                       placeholder={t("8-63 characters")}
                        onInput={(e) => setNext(e.currentTarget.value)} /></label>
-            <label class="login-field"><span>Confirm new password</span>
+            <label class="login-field"><span>{t("Confirm new password")}</span>
                 <input type="password" value={confirm} autocomplete="new-password"
                        onInput={(e) => setConfirm(e.currentTarget.value)} /></label>
             <button class="primary small" disabled={busy || !next || !confirm}
-                    onClick={change}>{busy ? "Saving…" : "Change password"}</button>
+                    onClick={change}>{busy ? t("Saving…") : t("Change password")}</button>
         </Card>
     );
 }
@@ -1043,26 +1013,26 @@ function ApiTokenSetupRow() {
     let saved = "";
     try { saved = localStorage.getItem("zhac_token") || ""; } catch (_) {}
     function save() {
-        const t = val.trim();
-        if (!t) { showToast("Paste a token first", "err"); return; }
-        try { localStorage.setItem("zhac_token", t); } catch (_) {}
-        showToast("Token saved — reconnecting", "ok");
+        const token = val.trim();
+        if (!token) { showToast(t("Paste a token first"), "err"); return; }
+        try { localStorage.setItem("zhac_token", token); } catch (_) {}
+        showToast(t("Token saved — reconnecting"), "ok");
         setTimeout(() => location.reload(), 400);
     }
     function clearTok() {
         try { localStorage.removeItem("zhac_token"); } catch (_) {}
-        showToast("Token cleared — reconnecting", "ok");
+        showToast(t("Token cleared — reconnecting"), "ok");
         setTimeout(() => location.reload(), 400);
     }
     return (
         <div class="field-hint" style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span>This browser's token:</span>
-            <code class="mono">{saved ? "saved ✓" : "not set"}</code>
-            <input type="password" value={val} placeholder="paste API token"
+            <span>{t("This browser's token:")}</span>
+            <code class="mono">{saved ? t("saved ✓") : t("not set")}</code>
+            <input type="password" value={val} placeholder={t("paste API token")}
                    onInput={(e) => setVal(e.currentTarget.value)}
                    style="flex:1;min-width:160px" />
-            <button type="button" class="small" onClick={save}>Save</button>
-            <button type="button" class="small" onClick={clearTok}>Clear</button>
+            <button type="button" class="small" onClick={save}>{t("Save")}</button>
+            <button type="button" class="small" onClick={clearTok}>{t("Clear")}</button>
         </div>
     );
 }

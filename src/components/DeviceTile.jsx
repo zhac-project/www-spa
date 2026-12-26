@@ -4,7 +4,7 @@
 // by utils/deviceTiles.js (switches and lights you can use, the numbers and states the device reported).
 // Presentation only: it shows what the hub reports and sends what the device page sends (setDeviceAttr).
 // The whole tile opens the device page: the name is the link, stretched over the tile by CSS, and the controls sit above it.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { setDeviceAttr } from "../stores/devices.js";
 import { navigate, showToast, hrefFor } from "../stores/ui.js";
 import { attrSetQueued, attrSetToast } from "../utils.js";
@@ -16,7 +16,7 @@ import { ToggleRow } from "./ToggleRow.jsx";
 // A press the hub has not confirmed yet (null = none); a report from the hub ends it.
 const usePending = (reported) => {
     const s = useState(null);
-    useEffect(() => s[1](null), [reported]);
+    useLayoutEffect(() => s[1](null), [reported]);   // before the paint: a later one could drop a press made right after it
     return s;
 };
 

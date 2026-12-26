@@ -133,6 +133,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Devices, tiles: a press on a switch right after its tile appeared could show the old state.** The command went to the hub,
+  but the switch went back until the hub reported.
 - **A saved device option stays as saved:** the Options tab no longer shows the old value after a tab switch.
 - **Log: Clear stays cleared;** the next refresh no longer brings the old lines back.
 - **Groups: members show by name** and are no longer offered in "Add device" again.

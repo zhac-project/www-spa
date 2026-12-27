@@ -22,4 +22,10 @@ jobs:
       - run: npm run build
       # The node and headless-Chrome tests (review 2026-12-16 R20: CI built the UI and ran none). The runner has
       # Chrome; without one the browser tests skip themselves and say so.
-      - run: npm test
+      # The log can only be read signed in; an annotation can be read by anyone: so the failed tests are named there too.
+      - run: |
+          set -o pipefail
+          npm test 2>&1 | tee test.log || {
+            sed -n '/failing tests:/,$p' test.log | grep -E '^✖ |Error' | head -10 | sed 's/^/::error::/'
+            exit 1
+          }

@@ -189,8 +189,9 @@ async function states() {
 
 test("a push before the fresh answer keeps the other values, and a device that is gone says so", { skip }, async () => {
     await states();
-    await ev(`window.__hook.push("attr.bulk", [{ ieee: "${PLUG}", attrs: { power: 4321 } }])`);
-    await until(`document.querySelector(".dev-states").textContent.includes("4321")`, "the pushed value");
+    // pushed again until it shows: the page can have the device's values before the device list, and until then a push finds no row
+    await until(`(window.__hook.push("attr.bulk", [{ ieee: "${PLUG}", attrs: { power: 4321 } }]),
+        document.querySelector(".dev-states").textContent.includes("4321"))`, "the pushed value");
     await ev(`(window.__hook.hold = "device.get")`);
     await reconnect();
     await until(`window.__hook.held.length === 1`, "the page to ask again");

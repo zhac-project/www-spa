@@ -138,6 +138,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **With a wide system font (DejaVu Sans on some Linux desktops) the header and the Settings page keep to the screen.** On a window
+  just over 1024 px the menu squeezed the connection light away; on a phone the file fields of the network import went past the edge.
 - **Devices, tiles: a press on a switch right after its tile appeared could show the old state.** The command went to the hub,
   but the switch went back until the hub reported.
 - **A saved device option stays as saved:** the Options tab no longer shows the old value after a tab switch.

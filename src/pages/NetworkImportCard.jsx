@@ -82,7 +82,7 @@ export function NetworkImportCard({ status }) {
                     <option value="zha">{t("ZHA (Home Assistant) or zigpy")}</option>
                 </select>
             </label>
-            <div key={source} style="display:grid;gap:10px;margin-top:10px">
+            <div key={source} style="display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px">
                 <label class="login-field">
                     <span>{z2m ? t("Network backup: coordinator_backup.json") : t("Network backup: the JSON file ZHA's Download backup saves")}</span>
                     <input type="file" accept=".json,application/json" onChange={pick("backup")} />

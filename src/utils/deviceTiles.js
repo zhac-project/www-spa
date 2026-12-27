@@ -10,6 +10,7 @@
 import { lightChannels } from "../light.js";
 import { gangLabel } from "../timer.js";
 import { fmtSince } from "../utils.js";
+import { t } from "../i18n.js";
 
 const ACCESS_STATE = 0x01, ACCESS_SET = 0x02;
 const STATUS_LINE = new Set(["battery", "linkquality"]);   // the tile's status line shows these
@@ -63,10 +64,10 @@ export function tileStatus(d, attrs, detail) {
     const onBattery = pct != null || power === "battery";
     const seen = fmtSince(d?.last_seen);
     return [
-        pct != null ? `Battery ${Math.round(pct)} %` : null,
+        pct != null ? t("Battery {n} %", { n: Math.round(pct) }) : null,
         d?.lqi != null && !d.local ? `LQI ${d.lqi}` : null,
-        seen !== "\u2014" ? `seen ${seen}` : null,
-        !onBattery && power === "mains" ? "mains" : onBattery && pct == null ? "battery" : null,
+        seen !== "\u2014" ? t("seen {ago}", { ago: seen }) : null,
+        !onBattery && power === "mains" ? t("mains") : onBattery && pct == null ? t("battery") : null,
     ].filter(Boolean);
 }
 

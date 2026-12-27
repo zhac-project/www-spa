@@ -10,6 +10,7 @@
 // (RULES_DSL.md), an address survives a rename, and action refs cannot hold
 // spaces while names can. The Rules page shows names in place of addresses.
 
+import { msg, t, tn } from "./i18n.js";
 import { isChannelOf } from "./utils.js";
 
 // Access bits as exposes report them (z2m convention).
@@ -49,60 +50,63 @@ export const RECIPES = [
         // is lost). Sensors that never report "no motion" get one from the
         // hub's no-motion interval (device options).
         id: "motion_light",
-        title: "Light on with motion, off a few minutes after it stops",
-        fields: [dev("sensor", "Motion sensor", "occupancy"),
-                 { ...dev("light", "Light or plug", "state", true), timer: true },
-                 { key: "minutes", label: "Off after no motion for (minutes)", kind: "minutes", def: 5, min: 1, max: 120 }],
+        title: msg("Light on with motion, off a few minutes after it stops"),
+        fields: [dev("sensor", msg("Motion sensor"), "occupancy"),
+                 { ...dev("light", msg("Light or plug"), "state", true), timer: true },
+                 { key: "minutes", label: msg("Off after no motion for (minutes)"), kind: "minutes", def: 5, min: 1, max: 120 }],
         rules: (v, ctx) => [
             { name: ctx.name,
               dsl: `ON ${on(v.sensor, "occupancy")}=1 DO zigbee.set ${v.light} state 1 ; zigbee.set ${v.light} off_in 0 ENDON` },
             { name: `${ctx.name} (motion stopped)`,
               dsl: `ON ${on(v.sensor, "occupancy")}=0 DO zigbee.set ${v.light} off_in ${v.minutes} ENDON` },
         ],
-        describe: (v, n) => `When ${n(v.sensor)} sees motion, turn ${n(v.light)} on, and turn it off ${v.minutes} minute${v.minutes == 1 ? "" : "s"} after the motion stops.`,
+        describe: (v, n) => tn(Number(v.minutes), "When {sensor} sees motion, turn {light} on, and turn it off {n} minute after the motion stops.",
+            "When {sensor} sees motion, turn {light} on, and turn it off {n} minutes after the motion stops.",
+            { sensor: n(v.sensor), light: n(v.light) }),
         test: v => ({ ieee: v.light, key: "state", value: true }),
     },
     {
         id: "motion_follow",
-        title: "Light follows motion (on while there is motion)",
-        fields: [dev("sensor", "Motion sensor", "occupancy"), dev("light", "Light or plug", "state", true)],
+        title: msg("Light follows motion (on while there is motion)"),
+        fields: [dev("sensor", msg("Motion sensor"), "occupancy"), dev("light", msg("Light or plug"), "state", true)],
         rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.sensor, "occupancy")} DO zigbee.set ${v.light} state %value% ENDON` }],
-        describe: (v, n) => `${n(v.light)} is on while ${n(v.sensor)} sees motion and goes off when the sensor stops seeing it (that delay is the sensor's own, usually a minute or two).`,
+        describe: (v, n) => t("{light} is on while {sensor} sees motion and goes off when the sensor stops seeing it (that delay is the sensor's own, usually a minute or two).",
+            { light: n(v.light), sensor: n(v.sensor) }),
         test: v => ({ ieee: v.light, key: "state", value: true }),
     },
     {
         id: "button_toggle",
-        title: "Button toggles a light",
-        fields: [dev("button", "Button or switch", "action"), dev("light", "Light or plug", "state", true)],
+        title: msg("Button toggles a light"),
+        fields: [dev("button", msg("Button or switch"), "action"), dev("light", msg("Light or plug"), "state", true)],
         rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.button, "action")}="single" DO zigbee.toggle ${v.light} state ENDON` }],
-        describe: (v, n) => `Each single press of ${n(v.button)} turns ${n(v.light)} on if it is off, and off if it is on.`,
+        describe: (v, n) => t("Each single press of {button} turns {light} on if it is off, and off if it is on.", { button: n(v.button), light: n(v.light) }),
         test: v => ({ ieee: v.light, key: "state", value: true }),
     },
     {
         id: "door_light",
-        title: "Light on when a door opens",
-        fields: [dev("door", "Door or window sensor", "contact"), dev("light", "Light or plug", "state", true)],
+        title: msg("Light on when a door opens"),
+        fields: [dev("door", msg("Door or window sensor"), "contact"), dev("light", msg("Light or plug"), "state", true)],
         rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.door, "contact")}=0 DO zigbee.set ${v.light} state 1 ENDON` }],
-        describe: (v, n) => `When ${n(v.door)} opens, turn ${n(v.light)} on.`,
+        describe: (v, n) => t("When {door} opens, turn {light} on.", { door: n(v.door), light: n(v.light) }),
         test: v => ({ ieee: v.light, key: "state", value: true }),
     },
     {
         id: "scheduled_off",
-        title: "Switch something off at the same time every day",
-        fields: [dev("light", "Light or plug", "state", true), { key: "time", label: "At", kind: "time", def: "22:30" }],
+        title: msg("Switch something off at the same time every day"),
+        fields: [dev("light", msg("Light or plug"), "state", true), { key: "time", label: msg("At"), kind: "time", def: "22:30" }],
         rules: (v, ctx) => {
             const [h, m] = v.time.split(":").map(Number);
             return [{ name: ctx.name, dsl: `ON Time#Cron=0 ${m} ${h} * * * DO zigbee.set ${v.light} state 0 ENDON` }];
         },
-        describe: (v, n) => `Every day at ${v.time}, turn ${n(v.light)} off. Needs the hub's clock (Settings → Time).`,
+        describe: (v, n) => t("Every day at {time}, turn {light} off. Needs the hub's clock (Settings → Time).", { time: v.time, light: n(v.light) }),
         test: v => ({ ieee: v.light, key: "state", value: false }),
     },
     {
         id: "leak_valve",
-        title: "Water leak: close the valve and raise an alert",
-        fields: [dev("sensor", "Leak sensor", "water_leak"), dev("valve", "Valve or pump plug", "state", true)],
+        title: msg("Water leak: close the valve and raise an alert"),
+        fields: [dev("sensor", msg("Leak sensor"), "water_leak"), dev("valve", msg("Valve or pump plug"), "state", true)],
         rules: (v, ctx) => [{ name: ctx.name, dsl: `ON ${on(v.sensor, "water_leak")}=1 DO zigbee.set ${v.valve} state 0 ; publish home/alert water_leak ENDON` }],
-        describe: (v, n) => `When ${n(v.sensor)} reports water, switch ${n(v.valve)} off and publish "water_leak" on MQTT topic home/alert.`,
+        describe: (v, n) => t('When {sensor} reports water, switch {valve} off and publish "water_leak" on MQTT topic home/alert.', { sensor: n(v.sensor), valve: n(v.valve) }),
         test: v => ({ ieee: v.valve, key: "state", value: false }),
     },
 ];

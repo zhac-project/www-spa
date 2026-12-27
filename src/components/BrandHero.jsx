@@ -13,9 +13,9 @@ export function BrandHero({ darkLogo = false }) {
     return (
         <div class={darkLogo ? "brand-hero brand-hero-swap" : "brand-hero"}>
             <img class="brand-hero-mark" src={markUrl} alt="" width="64" height="64" />
-            <span class="brand brand-hero-word">ZHAC</span>
+            <span class="brand brand-hero-word" translate="no">ZHAC</span>
             {darkLogo && (
-                <img class="brand-hero-dark" loading="lazy" src={darkLogoUrl} alt="ZHAC"
+                <img class="brand-hero-dark" loading="lazy" src={darkLogoUrl} alt="ZHAC" translate="no"
                      width="160" height="163" />
             )}
         </div>

@@ -7,30 +7,32 @@
 // rename devices like hall_light), IEEE addresses in Lua (Info tab).
 // Every rule template is checked by the real DSL parser (see CHANGELOG).
 
+import { msg } from "./i18n.js";
+
 export const RULE_TEMPLATES = [
-    { name: "Light on with motion",
+    { name: msg("Light on with motion"),
       dsl: "ON MOTION_SENSOR#occupancy=1 DO zigbee.set LIGHT state 1 ENDON" },
-    { name: "Light follows motion (on and off)",
+    { name: msg("Light follows motion (on and off)"),
       dsl: "ON MOTION_SENSOR#occupancy DO zigbee.set LIGHT state %value% ENDON" },
-    { name: "Lamp on when the door opens",
+    { name: msg("Lamp on when the door opens"),
       dsl: "ON DOOR_SENSOR#contact=0 DO zigbee.set LAMP state 1 ENDON" },
-    { name: "Button toggles a light",
+    { name: msg("Button toggles a light"),
       dsl: "ON BUTTON#action=\"single\" DO zigbee.toggle LIGHT state ENDON" },
-    { name: "Lights off at 22:30",
+    { name: msg("Lights off at 22:30"),
       dsl: "ON Time#Cron=0 30 22 * * * DO zigbee.set LIGHT state 0 ENDON" },
-    { name: "Water leak: close the valve and alert",
+    { name: msg("Water leak: close the valve and alert"),
       dsl: "ON LEAK_SENSOR#water_leak=1 DO zigbee.set WATER_VALVE state 0 ; publish home/alert water_leak ENDON" },
-    { name: "Too hot: MQTT alert above 28 °C",
+    { name: msg("Too hot: MQTT alert above 28 °C"),
       dsl: "ON TEMP_SENSOR#temperature>2800 DO publish home/alert too_hot ENDON" },
-    { name: "Device stopped answering: MQTT alert",
+    { name: msg("Device stopped answering: MQTT alert"),
       dsl: "ON Offline#PLUG DO publish home/alert PLUG_offline ENDON" },
-    { name: "Hub input toggles a relay (Settings › I/O)",
+    { name: msg("Hub input toggles a relay (Settings › I/O)"),
       dsl: "ON Hub I/O#button=1 DO gpio.toggle relay ENDON" },
 ];
 
 export const SCRIPT_TEMPLATES = [
     { name: "motion_light",
-      title: "Motion light that turns off after 30 s",
+      title: msg("Motion light that turns off after 30 s"),
       src: `-- The light stays on while there is motion and goes off 30 s after the last.
 local MOTION = "0xMOTION_SENSOR_IEEE"   -- Devices -> the sensor -> Info -> IEEE
 local LIGHT  = "0xLIGHT_IEEE"
@@ -49,7 +51,7 @@ zhac.on_attr_change(MOTION, "occupancy", function(_, _, occupied)
 end)
 ` },
     { name: "heating_schedule",
-      title: "Radiator valve: warm by day, cool at night",
+      title: msg("Radiator valve: warm by day, cool at night"),
       src: `-- Setpoints at fixed times. Cron is 6 fields: sec min hour day month weekday.
 local VALVE = "0xVALVE_IEEE"            -- Devices -> the valve -> Info -> IEEE
 
@@ -62,7 +64,7 @@ zhac.on_cron("0 30 22 * * *", function()
 end)
 ` },
     { name: "leak_alarm",
-      title: "Leak alarm that ignores 5 s splashes",
+      title: msg("Leak alarm that ignores 5 s splashes"),
       src: `-- Alert only if the sensor is still wet after 5 s.
 local LEAK  = "0xLEAK_SENSOR_IEEE"
 local SIREN = "0xSIREN_IEEE"
@@ -78,7 +80,7 @@ zhac.on_attr_change(LEAK, "water_leak", function(_, _, wet)
 end)
 ` },
     { name: "power_watchdog",
-      title: "Warn when a plug draws more than 2 kW",
+      title: msg("Warn when a plug draws more than 2 kW"),
       src: `-- Float values reach Lua x100: 200000 means 2000.00 W.
 local PLUG = "0xPLUG_IEEE"
 

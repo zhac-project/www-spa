@@ -6,6 +6,7 @@
 // the hub words it), and saves the shortcuts as ordinary rules. Words, templates and rule text: src/alarm.js.
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { msg, t, tn, tx, locale } from "../i18n.js";
 import { call, on, onOpen } from "../ws/client.js";
 import { devices, deviceDetails, loadDetails, sameIeee } from "../stores/devices.js";
 import { createRule } from "../stores/rules.js";
@@ -14,14 +15,14 @@ import { isLocal } from "../utils.js";
 import { Card } from "../components/Card.jsx";
 import { ALARM_IEEE, alarmCandidate, STATES, CLASSES, ROLES, WD_MODES, WD_LEVELS, stateLabel, stateKind, countdownLabel, leftNow,
          fmtLeft, classLabel, isSensor, suits, outputKind, newOutput, withValue, proposeId, templatesFor, newProfile,
-         running, notGuarding, configToSend, settable, ruleRef, valueChoices, reactionRule, buttonRule, profilesDiffer, afterGet } from "../alarm.js";
+         running, notGuarding, configToSend, settable, ruleRef, valueChoices, reactionRule, buttonRule, profilesDiffer, afterGet,
+         stateWord, roleLabel } from "../alarm.js";
 
 const rowOf = (ieee) => devices.value.find((d) => sameIeee(d.ieee, ieee));
 const nameOf = (ieee) => { const d = rowOf(ieee); return (d && (d.name || d.friendly)) || ieee; };
 const exposesOf = (ieee) => { const d = rowOf(ieee); return (d && deviceDetails.value[d.ieee]?.exposes) || []; };
 const others = () => devices.value.filter(alarmCandidate);   // not the hub's own Alarm and Hub I/O; its Hub Sound can be an output
-const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const SAVE_OFF = "Save is off while an alarm is running: disarm it or wait until it ends.";
+const SAVE_OFF = msg("Save is off while an alarm is running: disarm it or wait until it ends.");
 
 // alarm.config.set with the hub's config as it is now, changed by `change`. `change` puts this tab's copy of one
 // part in place (the edited profile, or the whole keypads list) and the rest goes back as the hub has it, so a
@@ -93,7 +94,7 @@ export function SafetyPage() {
             const reply = await load();
             if (!reply || turn !== opening.current) return;
             const fresh = (reply.config.profiles || []).find((x) => x.id === p.id);
-            if (!fresh) { showToast(`${p.name} was deleted elsewhere`, "err"); return; }
+            if (!fresh) { showToast(t("{name} was deleted elsewhere", { name: p.name }), "err"); return; }
             p = fresh;
         }
         setEdit({ p, isNew, key: Date.now() });
@@ -102,19 +103,18 @@ export function SafetyPage() {
     useLayoutEffect(() => { if (!edit && opener.current?.isConnected) opener.current.focus(); }, [!edit]);
 
     if (err === "unknown cmd") {
-        return <div class="page"><p class="empty-text">This hub's firmware has no alarm panel. Update it on the OTA page.</p></div>;
+        return <div class="page"><p class="empty-text">{t("This hub's firmware has no alarm panel. Update it on the OTA page.")}</p></div>;
     }
     const profiles = cfg?.profiles || [];
     return (
         <div class="page safety-page">
             <div class="toolbar">
-                <h2>Safety</h2>
+                <h2>{t("Safety")}</h2>
                 <span class="toolbar-spacer" />
-                <button class="primary" disabled={!st || busy} onClick={disarmAll}>Disarm</button>
-                <AddMenu button={addButton} cfg={cfg} disabled={!cfg || !!edit} onPick={(t, from) => open(newProfile(t, cfg), true, from)} />
+                <button class="primary" disabled={!st || busy} onClick={disarmAll}>{t("Disarm")}</button>
+                <AddMenu button={addButton} cfg={cfg} disabled={!cfg || !!edit} onPick={(tpl, from) => open(newProfile(tpl, cfg), true, from)} />
             </div>
-            <p class="field-hint" style="margin: -4px 0 12px">Disarm switches off the intrusion profiles and silences any
-                other alarm. A flood or fire profile stays armed.</p>
+            <p class="field-hint" style="margin: -4px 0 12px">{t("Disarm switches off the intrusion profiles and silences any other alarm. A flood or fire profile stays armed.")}</p>
             {err && <p class="error-text">{err}</p>}
             {cfg && (
                 <div class="safety-grid">
@@ -126,7 +126,7 @@ export function SafetyPage() {
                     ))}
                 </div>
             )}
-            {cfg && !ready && <p class="field-hint">Reading what your devices can do…</p>}
+            {cfg && !ready && <p class="field-hint">{t("Reading what your devices can do…")}</p>}
             {cfg && ready && edit && (
                 <ProfileEditor key={edit.key} edit={edit} setEdit={setEdit} profiles={profiles} st={st} saved={load}
                                deleted={() => { opener.current = addButton.current; }} />
@@ -171,18 +171,18 @@ function AddMenu({ cfg, disabled, onPick, button }) {
         <div class="safety-menu-wrap" ref={wrap} onKeyDown={keys}>
             <button ref={button} class="safety-add" aria-haspopup="menu" aria-expanded={open} disabled={disabled}
                     onClick={() => { setOpen(!open); button.current?.focus(); }}>
-                + Add profile
+                {t("+ Add profile")}
                 <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7.5l5 5 5-5" /></svg>
             </button>
             {open && (
-                <div class="safety-menu" role="menu" aria-label="Profile templates"
+                <div class="safety-menu" role="menu" aria-label={t("Profile templates")}
                      onMouseDown={(e) => { if (!e.target.closest("[role=menuitem]")) e.preventDefault(); }}>
-                    {templatesFor(cfg).map((t) => (
-                        <Fragment key={t.key}>
-                            {t.key === "custom" && <div class="safety-menu-sep" role="separator" />}
-                            <button role="menuitem" tabindex={-1} onClick={() => { setOpen(false); onPick(t, button.current); }}>
-                                <ClassIcon cls={t.profile.class} />{t.label}<span class="muted">{classLabel(t.profile.class)}</span>
+                    {templatesFor(cfg).map((tpl) => (
+                        <Fragment key={tpl.key}>
+                            {tpl.key === "custom" && <div class="safety-menu-sep" role="separator" />}
+                            <button role="menuitem" tabindex={-1} onClick={() => { setOpen(false); onPick(tpl, button.current); }}>
+                                <ClassIcon cls={tpl.profile.class} />{t(tpl.label)}<span class="muted">{classLabel(tpl.profile.class)}</span>
                             </button>
                         </Fragment>
                     ))}
@@ -206,8 +206,8 @@ function ProfileCard({ p, s, at, warn, editing, locked, onEdit, reload }) {
     useEffect(() => {
         if (!counting) return;
         setNow(Date.now());
-        const t = setInterval(() => setNow(Date.now()), 1000);
-        return () => clearInterval(t);
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
     }, [counting, at]);
 
     async function send(cmd, args = {}) {
@@ -229,31 +229,33 @@ function ProfileCard({ p, s, at, warn, editing, locked, onEdit, reload }) {
                 <span class="toolbar-spacer" />
                 {state && <span class={`badge badge-${stateKind(state)} alarm-state`} role="status">{stateLabel(state)}</span>}
             </div>
-            <p class="muted">{classLabel(p.class)} · {count((p.sensors || []).length, "sensor")} · {count((p.outputs || []).length, "output")}</p>
+            <p class="muted">{classLabel(p.class)} · {tn((p.sensors || []).length, "{n} sensor", "{n} sensors")} · {tn((p.outputs || []).length, "{n} output", "{n} outputs")}</p>
             <table class="kv-table"><tbody>
-                {s?.since > 0 && <tr><th>Since</th><td>{new Date(s.since * 1000).toLocaleString()}</td></tr>}
+                {s?.since > 0 && <tr><th>{t("Since")}</th><td>{new Date(s.since * 1000).toLocaleString(locale())}</td></tr>}
                 {counting && <tr><th>{countdownLabel(state)}</th><td><strong class="safety-count">{fmtLeft(leftNow(s.left, at, now))}</strong></td></tr>}
-                {s?.cause && <tr><th>Set off by</th><td>{s.sensor || nameOf(s.cause)}</td></tr>}
-                {s?.bypassed?.length > 0 && <tr><th>Not guarded until disarm</th><td>{s.bypassed.map(nameOf).join(", ")}</td></tr>}
+                {s?.cause && <tr><th>{t("Set off by")}</th><td>{s.sensor || nameOf(s.cause)}</td></tr>}
+                {s?.bypassed?.length > 0 && <tr><th>{t("Not guarded until disarm")}</th><td>{s.bypassed.map(nameOf).join(", ")}</td></tr>}
             </tbody></table>
-            {warn && <p class="alarm-refusal"><strong>Not guarding.</strong> Arm it to watch its sensors.</p>}
+            {warn && <p class="alarm-refusal"><strong>{t("Not guarding.")}</strong> {t("Arm it to watch its sensors.")}</p>}
             {err && <p class="error-text" role="alert">{err}</p>}
             <div class="btn-strip">
-                {state === "disarmed" && <button disabled={busy} aria-label={`Arm: ${p.name}`} onClick={() => arm(false)}>Arm</button>}
-                {(state === "pending" || state === "triggered") && <button disabled={busy} aria-label={`Silence: ${p.name}`} onClick={() => send("alarm.silence")}>Silence</button>}
-                {state && state !== "disarmed" && <button disabled={busy} aria-label={`Disarm: ${p.name}`} onClick={() => send("alarm.disarm")}>Disarm</button>}
+                {state === "disarmed" && <button disabled={busy} aria-label={t("Arm: {name}", { name: p.name })} onClick={() => arm(false)}>{t("Arm")}</button>}
+                {(state === "pending" || state === "triggered") && <button disabled={busy} aria-label={t("Silence: {name}", { name: p.name })} onClick={() => send("alarm.silence")}>{t("Silence")}</button>}
+                {state && state !== "disarmed" && <button disabled={busy} aria-label={t("Disarm: {name}", { name: p.name })} onClick={() => send("alarm.disarm")}>{t("Disarm")}</button>}
                 <span class="toolbar-spacer" />
-                <button disabled={locked} aria-label={`Edit: ${p.name}`} onClick={(e) => onEdit(e.currentTarget)}>Edit</button>
+                <button disabled={locked} aria-label={t("Edit: {name}", { name: p.name })} onClick={(e) => onEdit(e.currentTarget)}>{t("Edit")}</button>
             </div>
             {open && (
                 <div class="alarm-refusal" role="alert">
-                    <p><strong>Not armed.</strong> {open.length === 1 ? "This door or window is" : "These doors or windows are"} open:{" "}
-                        {open.map((o) => o.name || nameOf(o.ieee)).join(", ")}.</p>
+                    <p><strong>{t("Not armed.")}</strong> {open.length === 1
+                        ? t("This door or window is open: {names}.", { names: open.map((o) => o.name || nameOf(o.ieee)).join(", ") })
+                        : t("These doors or windows are open: {names}.", { names: open.map((o) => o.name || nameOf(o.ieee)).join(", ") })}</p>
                     <div class="btn-strip">
-                        <button class="danger small" disabled={busy} aria-label={`Arm anyway: ${p.name}`} onClick={() => arm(true)}>Arm anyway</button>
-                        <button class="small" onClick={() => setOpen(null)}>Cancel</button>
+                        <button class="danger small" disabled={busy} aria-label={t("Arm anyway: {name}", { name: p.name })} onClick={() => arm(true)}>{t("Arm anyway")}</button>
+                        <button class="small" onClick={() => setOpen(null)}>{t("Cancel")}</button>
                     </div>
-                    <p class="field-hint">Arming anyway leaves {open.length === 1 ? "it" : "them"} unguarded until the next disarm.</p>
+                    <p class="field-hint">{open.length === 1 ? t("Arming anyway leaves it unguarded until the next disarm.")
+                        : t("Arming anyway leaves them unguarded until the next disarm.")}</p>
                 </div>
             )}
         </Card>
@@ -266,7 +268,7 @@ function AddPicker({ label, list, onPick }) {
         <label style="max-width: 360px">{label}
             <select value="" disabled={list.length === 0}
                     onChange={(e) => { const d = list.find((x) => x.ieee === e.currentTarget.value); if (d) onPick(d); }}>
-                <option value="">{list.length ? "— choose —" : "— no device fits —"}</option>
+                <option value="">{list.length ? t("— choose —") : t("— no device fits —")}</option>
                 {list.map((d) => <option key={d.ieee} value={d.ieee}>{d.name || d.friendly || d.ieee}</option>)}
             </select>
         </label>
@@ -290,7 +292,7 @@ function Tone({ label, expose: e, value, onChange }) {
             {e.type === "numeric"
                 ? <input type="number" min={e.value_min} max={e.value_max} value={value ?? ""} style="width:80px" onInput={set} />
                 : <select value={value ?? ""} onChange={set}>
-                      <option value="">the siren's own</option>
+                      <option value="">{t("the siren's own")}</option>
                       {(e.values || []).map((v) => <option key={v} value={String(v)}>{String(v)}</option>)}
                   </select>}
         </label>
@@ -344,65 +346,60 @@ function ProfileEditor({ edit, setEdit, profiles, st, saved, deleted }) {
         const all = c.profiles || [];
         const kept = !isNew && all.some((x) => x.id === p.id);
         return { ...c, profiles: kept ? all.map((x) => (x.id === p.id ? p : x)) : [...all, p] };
-    }, `Saved: ${p.name}`, saveButton);
-    const remove = () => confirm(`Delete the profile ${p.name}?\n\nRules that name ${p.id} stop working.`) &&
-        write((c) => ({ ...c, profiles: (c.profiles || []).filter((x) => x.id !== p.id) }), `Deleted: ${p.name}`, deleteButton);
+    }, t("Saved: {name}", { name: p.name }), saveButton);
+    const remove = () => confirm(t("Delete the profile {name}?\n\nRules that name {id} stop working.", { name: p.name, id: p.id })) &&
+        write((c) => ({ ...c, profiles: (c.profiles || []).filter((x) => x.id !== p.id) }), t("Deleted: {name}", { name: p.name }), deleteButton);
 
     return (
         <div class="card alarm-card alarm-wide safety-editor" ref={box}>
-            <h3>{isNew ? "New profile" : "Edit profile"}: {p.name}</h3>
+            <h3>{isNew ? t("New profile: {name}", { name: p.name }) : t("Edit profile: {name}", { name: p.name })}</h3>
             {/* While a save is out its fields are off: what is typed then would be lost with the editor that closes on success. */}
             <fieldset class="safety-set" disabled={busy}>
                 <div class="safety-fields">
-                    <label>Name<input ref={first} type="text" value={p.name}
+                    <label>{t("Name")}<input ref={first} type="text" value={p.name}
                                       onInput={(e) => { const name = e.currentTarget.value; put(isNew && !idTyped ? { name, id: proposeId(name, profiles) } : { name }); }} /></label>
                     {isNew
-                        ? <label>Id<input type="text" class="mono" value={p.id} spellcheck={false} autocomplete="off"
+                        ? <label>{t("Id")}<input type="text" class="mono" value={p.id} spellcheck={false} autocomplete="off"
                                           onInput={(e) => { setIdTyped(true); put({ id: e.currentTarget.value }); }} /></label>
-                        : <div class="safety-fixed"><span>Id</span><span class="safety-fixed-val mono">{p.id}</span></div>}
+                        : <div class="safety-fixed"><span>{t("Id")}</span><span class="safety-fixed-val mono">{p.id}</span></div>}
                     {isNew
-                        ? <label>Class
+                        ? <label>{t("Class##alarm")}
                               <select value={p.class} onChange={(e) => put({ class: e.currentTarget.value, role: "" })}>
                                   {CLASSES.map((c) => <option key={c} value={c}>{classLabel(c)}</option>)}
                               </select>
                           </label>
-                        : <div class="safety-fixed"><span>Class</span><span class="safety-fixed-val"><ClassIcon cls={p.class} />{classLabel(p.class)}</span></div>}
-                    <label>Keypad button
+                        : <div class="safety-fixed"><span>{t("Class##alarm")}</span><span class="safety-fixed-val"><ClassIcon cls={p.class} />{classLabel(p.class)}</span></div>}
+                    <label>{t("Keypad button")}
                         <select value={intrusion ? p.role || "" : ""} disabled={!intrusion} onChange={(e) => put({ role: e.currentTarget.value })}>
-                            {ROLES.map((r) => <option key={r} value={r}>{r || "none"}</option>)}
+                            {ROLES.map((r) => <option key={r} value={r}>{r ? roleLabel(r) : t("none##keypad button")}</option>)}
                         </select>
                     </label>
                 </div>
-                <p class="field-hint">The id and the class are fixed once the profile is saved: rules, MQTT and Home Assistant
-                    refer to the id. A keypad button is for intrusion profiles only.</p>
+                <p class="field-hint">{t("The id and the class are fixed once the profile is saved: rules, MQTT and Home Assistant refer to the id. A keypad button is for intrusion profiles only.")}</p>
 
                 <div class="safety-fields" style="margin-top: 10px">
-                    <label>Arm delay, seconds<input type="number" min="0" max="300" value={p.arm_delay} onInput={num("arm_delay")} /></label>
-                    <label>Trigger delay, seconds<input type="number" min="0" max="300" value={p.trigger_delay} onInput={num("trigger_delay")} /></label>
-                    <label>Alarm time, seconds<input type="number" min="10" max="1800" value={p.siren_time} onInput={num("siren_time")} /></label>
+                    <label>{t("Arm delay, seconds")}<input type="number" min="0" max="300" value={p.arm_delay} onInput={num("arm_delay")} /></label>
+                    <label>{t("Trigger delay, seconds")}<input type="number" min="0" max="300" value={p.trigger_delay} onInput={num("trigger_delay")} /></label>
+                    <label>{t("Alarm time, seconds")}<input type="number" min="10" max="1800" value={p.siren_time} onInput={num("siren_time")} /></label>
                 </div>
-                <p class="field-hint">The arm delay is the time before the profile is armed. The trigger delay is the time to
-                    disarm after a delayed sensor goes off. When the alarm time ends the outputs stop and the profile stays armed.</p>
+                <p class="field-hint">{t("The arm delay is the time before the profile is armed. The trigger delay is the time to disarm after a delayed sensor goes off. When the alarm time ends the outputs stop and the profile stays armed.")}</p>
 
-                <p style="margin-top: 14px"><Check label="Notify when it is armed or disarmed" checked={p.notify_arm} onChange={(v) => put({ notify_arm: v })} /></p>
-                <p class="field-hint">An alarm always notifies: a push to the ZHAC app when the hub is linked to ZHAC Cloud, and
-                    a Telegram message when the hub's bot is set up.</p>
+                <p style="margin-top: 14px"><Check label={t("Notify when it is armed or disarmed")} checked={p.notify_arm} onChange={(v) => put({ notify_arm: v })} /></p>
+                <p class="field-hint">{t("An alarm always notifies: a push to the ZHAC app when the hub is linked to ZHAC Cloud, and a Telegram message when the hub's bot is set up.")}</p>
 
-                <h4>Sensors</h4>
+                <h4>{t("Sensors")}</h4>
                 {list("sensors").map((s, i) => (
                     <div key={s.ieee} class="alarm-row">
                         <span class="alarm-name">{nameOf(s.ieee)}</span>
-                        <Check label="delayed" checked={s.entry} onChange={(v) => editRow("sensors", i, { entry: v })} />
-                        <button class="danger small" onClick={() => drop("sensors", i)}>Remove</button>
+                        <Check label={t("delayed")} checked={s.entry} onChange={(v) => editRow("sensors", i, { entry: v })} />
+                        <button class="danger small" onClick={() => drop("sensors", i)}>{t("Remove")}</button>
                     </div>
                 ))}
-                {list("sensors").length === 0 && <p class="empty-text">No sensors yet.</p>}
-                <AddPicker label="Add a sensor" list={sensorChoices} onPick={(d) => add("sensors", { ieee: d.ieee, entry: false })} />
-                <p class="field-hint">A delayed sensor starts the trigger delay, which gives time to disarm (a front door); any
-                    other sets the alarm off at once. An open door or window stops arming. A leak, smoke or gas sensor that is
-                    still active sets the alarm off once the profile is armed.</p>
+                {list("sensors").length === 0 && <p class="empty-text">{t("No sensors yet.")}</p>}
+                <AddPicker label={t("Add a sensor")} list={sensorChoices} onPick={(d) => add("sensors", { ieee: d.ieee, entry: false })} />
+                <p class="field-hint">{t("A delayed sensor starts the trigger delay, which gives time to disarm (a front door); any other sets the alarm off at once. An open door or window stops arming. A leak, smoke or gas sensor that is still active sets the alarm off once the profile is armed.")}</p>
 
-                <h4>Outputs</h4>
+                <h4>{t("Outputs")}</h4>
                 {list("outputs").map((o, i) => {
                     const ex = exposesOf(o.ieee);
                     const tone = ex.find((e) => e.name === "melody") || ex.find((e) => e.name === "ringtone");
@@ -410,40 +407,37 @@ function ProfileEditor({ edit, setEdit, profiles, st, saved, deleted }) {
                     return (
                         <div key={o.ieee} class="alarm-row">
                             <span class="alarm-name">{nameOf(o.ieee)}</span>
-                            <Pick label="Signal" value={o.kind} values={["warning", "alarm", "state"]}
+                            <Pick label={t("Signal##alarm output")} value={o.kind} values={["warning", "alarm", "state"]}
                                   onChange={(k) => setRow("outputs", i, newOutput(o.ieee, k, p.class))} />
                             {o.kind === "warning" && <>
-                                <Pick label="Mode" value={o.mode} values={WD_MODES} onChange={(v) => editRow("outputs", i, { mode: v })} />
-                                <Pick label="Level" value={o.level} values={WD_LEVELS} onChange={(v) => editRow("outputs", i, { level: v })} />
-                                <Check label="strobe" checked={o.strobe} onChange={(v) => editRow("outputs", i, { strobe: v })} />
+                                <Pick label={t("Mode##siren")} value={o.mode} values={WD_MODES} onChange={(v) => editRow("outputs", i, { mode: v })} />
+                                <Pick label={t("Level##siren")} value={o.level} values={WD_LEVELS} onChange={(v) => editRow("outputs", i, { level: v })} />
+                                <Check label={t("strobe")} checked={o.strobe} onChange={(v) => editRow("outputs", i, { strobe: v })} />
                             </>}
-                            {o.kind === "alarm" && tone && <Tone label="Melody" expose={tone} value={o.melody} onChange={(v) => editRow("outputs", i, { melody: v })} />}
-                            {o.kind === "alarm" && vol && <Tone label="Volume" expose={vol} value={o.volume} onChange={(v) => editRow("outputs", i, { volume: v })} />}
+                            {o.kind === "alarm" && tone && <Tone label={t("Melody")} expose={tone} value={o.melody} onChange={(v) => editRow("outputs", i, { melody: v })} />}
+                            {o.kind === "alarm" && vol && <Tone label={t("Volume")} expose={vol} value={o.volume} onChange={(v) => editRow("outputs", i, { volume: v })} />}
                             {o.kind === "state" && <>
-                                <Pick label="Set to" value={o.value} values={["on", "off"]} onChange={(v) => setRow("outputs", i, withValue(o, v))} />
-                                <Check label="leave it so" checked={o.keep} onChange={(v) => editRow("outputs", i, { keep: v })} />
+                                <Pick label={t("Set to")} value={o.value} values={["on", "off"]} onChange={(v) => setRow("outputs", i, withValue(o, v))} />
+                                <Check label={t("leave it so")} checked={o.keep} onChange={(v) => editRow("outputs", i, { keep: v })} />
                             </>}
-                            <button class="danger small" onClick={() => drop("outputs", i)}>Remove</button>
+                            <button class="danger small" onClick={() => drop("outputs", i)}>{t("Remove")}</button>
                         </div>
                     );
                 })}
-                {list("outputs").length === 0 && <p class="empty-text">No outputs yet.</p>}
-                <AddPicker label="Add an output" list={unused("outputs", (ex) => outputKind(ex) !== "")}
+                {list("outputs").length === 0 && <p class="empty-text">{t("No outputs yet.")}</p>}
+                <AddPicker label={t("Add an output")} list={unused("outputs", (ex) => outputKind(ex) !== "")}
                            onPick={(d) => add("outputs", newOutput(d.ieee, outputKind(exposesOf(d.ieee)), p.class))} />
-                <p class="field-hint">Signal <code>warning</code>: a Zigbee (IAS) siren, with its mode, level and strobe.
-                    <code> alarm</code>: a Tuya siren, with its melody and volume. <code>state</code>: a switch, a plug or a
-                    valve, set on or off. The outputs act in this order for the alarm time, and stop when it ends or on
-                    disarm. One that is left so is set once and never switched back: a valve closed by a leak stays closed
-                    until you open it.</p>
+                <p class="field-hint">{tx("Signal {warning}: a Zigbee (IAS) siren, with its mode, level and strobe. {alarm}: a Tuya siren, with its melody and volume. {state}: a switch, a plug or a valve, set on or off. The outputs act in this order for the alarm time, and stop when it ends or on disarm. One that is left so is set once and never switched back: a valve closed by a leak stays closed until you open it.",
+                    { warning: <code>warning</code>, alarm: <code>alarm</code>, state: <code>state</code> })}</p>
             </fieldset>
 
             {err && <p class="error-text" role="alert">{err}</p>}
-            {off && <p class="field-hint">{SAVE_OFF}</p>}
+            {off && <p class="field-hint">{t(SAVE_OFF)}</p>}
             <div class="btn-strip" style="margin-top: 16px">
-                <button ref={saveButton} class="primary" disabled={busy || off} onClick={save}>Save</button>
-                <button disabled={busy} onClick={() => setEdit(null)}>Cancel</button>
+                <button ref={saveButton} class="primary" disabled={busy || off} onClick={save}>{t("Save")}</button>
+                <button disabled={busy} onClick={() => setEdit(null)}>{t("Cancel")}</button>
                 <span class="toolbar-spacer" />
-                {!isNew && <button ref={deleteButton} class="danger" disabled={busy || off} onClick={remove}>Delete profile</button>}
+                {!isNew && <button ref={deleteButton} class="danger" disabled={busy || off} onClick={remove}>{t("Delete profile")}</button>}
             </div>
         </div>
     );
@@ -465,54 +459,50 @@ function KeypadsCard({ cfg, st, saved }) {
         try {
             await saveConfig((c) => (pads ? { ...c, keypads: pads } : c), codes);
             setPads(null); setCodes(null);
-            showToast("Keypads and codes saved", "ok");
+            showToast(t("Keypads and codes saved"), "ok");
             saved();
         } catch (e) { setErr(e.message); }
         setBusy(false);
     }
 
     return (
-        <Card title="Keypads and codes" className="alarm-card">
-            <h4>Keypads and key fobs</h4>
+        <Card title={t("Keypads and codes")} className="alarm-card">
+            <h4>{t("Keypads and key fobs")}</h4>
             {list.map((k, i) => (
                 <div key={k.ieee} class="alarm-row">
                     <span class="alarm-name">{nameOf(k.ieee)}</span>
-                    <Check label="trusted: disarms without a code" checked={k.trusted} onChange={(v) => edit(i, { trusted: v })} />
-                    <button class="danger small" onClick={() => setPads(list.filter((_, j) => j !== i))}>Remove</button>
+                    <Check label={t("trusted: disarms without a code")} checked={k.trusted} onChange={(v) => edit(i, { trusted: v })} />
+                    <button class="danger small" onClick={() => setPads(list.filter((_, j) => j !== i))}>{t("Remove")}</button>
                 </div>
             ))}
-            {list.length === 0 && <p class="empty-text">No keypads yet.</p>}
-            <AddPicker label="Add a keypad" list={others().filter((d) => !isLocal(d) && !list.some((x) => sameIeee(x.ieee, d.ieee)))}
+            {list.length === 0 && <p class="empty-text">{t("No keypads yet.")}</p>}
+            <AddPicker label={t("Add a keypad")} list={others().filter((d) => !isLocal(d) && !list.some((x) => sameIeee(x.ieee, d.ieee)))}
                        onPick={(d) => setPads([...list, { ieee: d.ieee, trusted: false }])} />
-            <p class="field-hint">A keypad's arm buttons arm the intrusion profile set for that button (away, home,
-                night); no code is asked. To disarm, a keypad needs one of the codes below, unless it is trusted (a key
-                fob). Its disarm also silences a sounding flood or fire profile. Its panic, emergency and fire buttons set
-                the alarm off even when disarmed.</p>
+            <p class="field-hint">{t("A keypad's arm buttons arm the intrusion profile set for that button (away, home, night); no code is asked. To disarm, a keypad needs one of the codes below, unless it is trusted (a key fob). Its disarm also silences a sounding flood or fire profile. Its panic, emergency and fire buttons set the alarm off even when disarmed.")}</p>
 
-            <h4>Codes</h4>
-            <p>{n ? `${n} code${n === 1 ? "" : "s"} set.` : "No codes set: only a trusted keypad can disarm."} The hub never shows them.</p>
+            <h4>{t("Codes")}</h4>
+            <p>{n ? tn(n, "{n} code set.", "{n} codes set.") : t("No codes set: only a trusted keypad can disarm.")}{" "}{t("The hub never shows them.")}</p>
             {codes == null
-                ? <div class="btn-strip"><button class="small" onClick={() => setCodes([""])}>Replace the codes…</button></div>
+                ? <div class="btn-strip"><button class="small" onClick={() => setCodes([""])}>{t("Replace the codes…")}</button></div>
                 : <>
                     {codes.map((c, i) => (
                         <div key={i} class="alarm-row">
                             <input type="password" class="field-input alarm-code" inputmode="numeric" autocomplete="new-password" maxLength={8}
-                                   placeholder="4–8 digits" aria-label={`New code ${i + 1}`} value={c}
+                                   placeholder={t("4–8 digits")} aria-label={t("New code {num}", { num: i + 1 })} value={c}
                                    onInput={(e) => setCodes(codes.map((x, j) => (j === i ? e.currentTarget.value : x)))} />
-                            <button class="danger small" onClick={() => setCodes(codes.filter((_, j) => j !== i))}>Remove</button>
+                            <button class="danger small" onClick={() => setCodes(codes.filter((_, j) => j !== i))}>{t("Remove")}</button>
                         </div>
                     ))}
                     <div class="btn-strip">
-                        <button class="small" onClick={() => setCodes([...codes, ""])}>Add a code</button>
-                        <button class="small" onClick={() => setCodes(null)}>Keep the stored codes</button>
+                        <button class="small" onClick={() => setCodes([...codes, ""])}>{t("Add a code")}</button>
+                        <button class="small" onClick={() => setCodes(null)}>{t("Keep the stored codes")}</button>
                     </div>
-                    <p class="field-hint">Save replaces every stored code with these. Saved with none, the codes are
-                        cleared and only a trusted keypad can disarm.</p>
+                    <p class="field-hint">{t("Save replaces every stored code with these. Saved with none, the codes are cleared and only a trusted keypad can disarm.")}</p>
                   </>}
 
             {err && <p class="error-text" role="alert">{err}</p>}
-            {off && <p class="field-hint">{SAVE_OFF}</p>}
-            <div class="btn-strip" style="margin-top: 16px"><button class="primary" disabled={busy || off} onClick={save}>Save</button></div>
+            {off && <p class="field-hint">{t(SAVE_OFF)}</p>}
+            <div class="btn-strip" style="margin-top: 16px"><button class="primary" disabled={busy || off} onClick={save}>{t("Save")}</button></div>
         </Card>
     );
 }
@@ -521,8 +511,8 @@ function ShortcutsCard({ profiles }) {
     // The Alarm device by its current name (or its address), as the rules must name it.
     const alarm = ruleRef(rowOf(ALARM_IEEE) || { ieee: ALARM_IEEE }, devices.value);
     return (
-        <Card title="Rule shortcuts" className="alarm-card">
-            <p class="field-hint">Each makes an ordinary rule: change or delete it on the Rules page.</p>
+        <Card title={t("Rule shortcuts")} className="alarm-card">
+            <p class="field-hint">{t("Each makes an ordinary rule: change or delete it on the Rules page.")}</p>
             <div class="safety-two">
                 <div><ReactionForm alarm={alarm} profiles={profiles} /></div>
                 <div><ButtonForm alarm={alarm} profiles={profiles} /></div>
@@ -532,7 +522,7 @@ function ShortcutsCard({ profiles }) {
 }
 
 async function saveRule(rule) {
-    await withToast(() => createRule(rule), `Saved: ${rule.name}`, "Save failed");
+    await withToast(() => createRule(rule), t("Saved: {name}", { name: rule.name }), t("Save failed"));
 }
 
 function RulePreview({ rule }) {
@@ -542,7 +532,7 @@ function RulePreview({ rule }) {
 function DevicePicker({ value, list, onChange }) {
     return (
         <select value={value} onChange={(e) => onChange(e.currentTarget.value)}>
-            <option value="">— choose —</option>
+            <option value="">{t("— choose —")}</option>
             {list.map((d) => <option key={d.ieee} value={d.ieee}>{d.name || d.friendly || d.ieee}</option>)}
         </select>
     );
@@ -569,31 +559,31 @@ function ReactionForm({ alarm, profiles }) {
     const rule = dev && reactionRule({ alarm, profile, state: f.state, device: ruleRef(dev, devices.value), key: f.key, value: f.value.trim() });
     return (
         <>
-            <h4>Add a reaction</h4>
-            <label>When the profile<ProfilePicker value={profile} profiles={profiles} none="— choose —" onChange={(v) => set({ profile: v })} /></label>
-            <label>becomes
+            <h4>{t("Add a reaction")}</h4>
+            <label>{t("When the profile")}<ProfilePicker value={profile} profiles={profiles} none={t("— choose —")} onChange={(v) => set({ profile: v })} /></label>
+            <label>{t("becomes")}
                 <select value={f.state} onChange={(e) => set({ state: e.currentTarget.value })}>
-                    {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    {STATES.map((s) => <option key={s} value={s}>{stateWord(s)}</option>)}
                 </select>
             </label>
-            <label>set the device<DevicePicker value={f.ieee} list={targets} onChange={(v) => set({ ieee: v, key: "", value: "" })} /></label>
+            <label>{t("set the device")}<DevicePicker value={f.ieee} list={targets} onChange={(v) => set({ ieee: v, key: "", value: "" })} /></label>
             {f.ieee && (
-                <label>key
+                <label>{t("key")}
                     <select value={f.key} onChange={(e) => set({ key: e.currentTarget.value, value: "" })}>
-                        <option value="">— choose —</option>
+                        <option value="">{t("— choose —")}</option>
                         {keys.map((e) => <option key={e.name} value={e.name}>{e.name}</option>)}
                     </select>
                 </label>
             )}
             {expose && (
-                <label>to
+                <label>{t("to##value")}
                     <input type="text" list="alarm-reaction-values" value={f.value} spellcheck={false}
-                           placeholder={expose.type === "numeric" ? "a number" : ""} onInput={(e) => set({ value: e.currentTarget.value })} />
+                           placeholder={expose.type === "numeric" ? t("a number") : ""} onInput={(e) => set({ value: e.currentTarget.value })} />
                     <datalist id="alarm-reaction-values">{valueChoices(expose).map((v) => <option key={v} value={v} />)}</datalist>
                 </label>
             )}
             <RulePreview rule={rule} />
-            <div class="btn-strip"><button class="primary small" disabled={!rule} onClick={() => saveRule(rule)}>Save rule</button></div>
+            <div class="btn-strip"><button class="primary small" disabled={!rule} onClick={() => saveRule(rule)}>{t("Save rule")}</button></div>
         </>
     );
 }
@@ -612,26 +602,25 @@ function ButtonForm({ alarm, profiles }) {
     const rule = dev && buttonRule({ button: ruleRef(dev, devices.value), action: f.action.trim(), alarm, profile, target });
     return (
         <>
-            <h4>Arm with a button</h4>
-            <label>When the button<DevicePicker value={f.ieee} list={buttons} onChange={(v) => set({ ieee: v, action: "" })} /></label>
+            <h4>{t("Arm with a button")}</h4>
+            <label>{t("When the button")}<DevicePicker value={f.ieee} list={buttons} onChange={(v) => set({ ieee: v, action: "" })} /></label>
             {f.ieee && (
-                <label>sends the action
+                <label>{t("sends the action")}
                     <input type="text" list="alarm-button-actions" value={f.action} spellcheck={false}
                            onInput={(e) => set({ action: e.currentTarget.value })} />
                     <datalist id="alarm-button-actions">{valueChoices(actionExpose).map((v) => <option key={v} value={v} />)}</datalist>
                 </label>
             )}
-            <label>set the profile<ProfilePicker value={profile} profiles={profiles} none="all of them" onChange={(v) => set({ profile: v })} /></label>
-            <label>to
+            <label>{t("set the profile")}<ProfilePicker value={profile} profiles={profiles} none={t("all of them")} onChange={(v) => set({ profile: v })} /></label>
+            <label>{t("to##state")}
                 <select value={target} onChange={(e) => set({ target: e.currentTarget.value })}>
-                    {(all ? ["disarmed"] : ["armed", "disarmed"]).map((t) => <option key={t} value={t}>{t}</option>)}
+                    {(all ? ["disarmed"] : ["armed", "disarmed"]).map((s) => <option key={s} value={s}>{stateWord(s)}</option>)}
                 </select>
             </label>
-            {target === "disarmed" && <p class="field-hint">Anyone who can press the button can then disarm: no code is
-                asked.{all && " All of them: the intrusion profiles are disarmed and any other alarm is silenced."}</p>}
-            {target === "armed" && <p class="field-hint">The button does not arm while a door or window is open.</p>}
+            {target === "disarmed" && <p class="field-hint">{t("Anyone who can press the button can then disarm: no code is asked.")}{all && " "}{all && t("All of them: the intrusion profiles are disarmed and any other alarm is silenced.")}</p>}
+            {target === "armed" && <p class="field-hint">{t("The button does not arm while a door or window is open.")}</p>}
             <RulePreview rule={rule} />
-            <div class="btn-strip"><button class="primary small" disabled={!rule} onClick={() => saveRule(rule)}>Save rule</button></div>
+            <div class="btn-strip"><button class="primary small" disabled={!rule} onClick={() => saveRule(rule)}>{t("Save rule")}</button></div>
         </>
     );
 }

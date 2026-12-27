@@ -16,46 +16,48 @@ import { fmtUptime, fmtBytes } from "../utils.js";
 import { crashRows } from "../crash.js";
 import { downloadCoredump } from "../stores/backup.js";
 import { LINKS } from "../links.js";
+import { t, tx, msg } from "../i18n.js";
 
 // Same state names the WS `remote.status` command reports (see
 // remote_state_name / RemoteState in zhac-wired-core's api_remote.cpp) --
 // presentation only, no decisions beyond mapping a name to a badge.
 const CLOUD_BADGE = {
-    READY:          { kind: "ok",   label: "Connected" },
-    CONNECTING:     { kind: "warn", label: "Connecting" },
-    AUTHENTICATING: { kind: "warn", label: "Authenticating" },
-    BACKOFF:        { kind: "warn", label: "Reconnecting" },
-    IDLE_NO_WIFI:   { kind: "warn", label: "Disconnected" },
-    DISABLED:       { kind: null,   label: "Off" },
+    READY:          { kind: "ok",   label: msg("Connected") },
+    CONNECTING:     { kind: "warn", label: msg("Connecting") },
+    AUTHENTICATING: { kind: "warn", label: msg("Authenticating") },
+    BACKOFF:        { kind: "warn", label: msg("Reconnecting") },
+    IDLE_NO_WIFI:   { kind: "warn", label: msg("Disconnected") },
+    DISABLED:       { kind: null,   label: msg("Off##state") },
 };
 
 function cloudRow(d) {
     if (d.remote_state == null) return null;
-    const entry = CLOUD_BADGE[d.remote_state] || { kind: "err", label: d.remote_state };
-    return ["Cloud", entry.kind ? <Badge kind={entry.kind}>{entry.label}</Badge> : entry.label];
+    const known = CLOUD_BADGE[d.remote_state];
+    const entry = known ? { kind: known.kind, label: t(known.label) } : { kind: "err", label: d.remote_state };
+    return [t("Cloud"), entry.kind ? <Badge kind={entry.kind}>{entry.label}</Badge> : entry.label];
 }
 
 // reset_reason names from the hub (logcloud::reset_name in zhac-wired-core) -- labels only.
 const RESET_LABEL = {
-    power_on: "Power on",
-    sw:       "Restart",
-    panic:    "Crash",
-    int_wdt:  "Crash (interrupt watchdog)",
-    task_wdt: "Crash (task watchdog)",
-    wdt:      "Watchdog reset",
-    brownout: "Power dip (brownout)",
-    ext:      "Reset button",
-    other:    "Other",
+    power_on: msg("Power on"),
+    sw:       msg("Restart"),
+    panic:    msg("Crash"),
+    int_wdt:  msg("Crash (interrupt watchdog)"),
+    task_wdt: msg("Crash (task watchdog)"),
+    wdt:      msg("Watchdog reset"),
+    brownout: msg("Power dip (brownout)"),
+    ext:      msg("Reset button"),
+    other:    msg("Other"),
 };
 
 // Why the hub last started and, right after a crash, where it crashed (/api/status reset_reason, last_crash).
 function startRows(d) {
     if (!d.reset_reason) return [];
-    const label = RESET_LABEL[d.reset_reason] || d.reset_reason;
+    const label = RESET_LABEL[d.reset_reason] ? t(RESET_LABEL[d.reset_reason]) : d.reset_reason;
     const c = d.last_crash;
     return [
-        ["Started after", c ? <Badge kind="err">{label}</Badge> : label],
-        ...(c ? [["Crash", `${c.task || "?"}: ${c.cause || "?"} (pc ${c.pc || "?"})`]] : []),
+        [t("Started after"), c ? <Badge kind="err">{label}</Badge> : label],
+        ...(c ? [[t("Crash"), `${c.task || "?"}: ${c.cause || "?"} (pc ${c.pc || "?"})`]] : []),
     ];
 }
 
@@ -71,7 +73,7 @@ function KV({ rows }) {
 
 // "Find my hub": the hub beeps and blinks its LED for a few seconds (WS `hub.identify`, offered by status.identify).
 // The hub's own error text ("muted", "no speaker or status LED on this board") shows in the toast.
-const identify = () => withToast(() => call("hub.identify"), "Identify sent", "Identify failed");
+const identify = () => withToast(() => call("hub.identify"), t("Identify sent"), t("Identify failed"));
 
 // The core dump the hub keeps after a crash (WS `system.crash.get` / `.clear`, REST download): shown while one is stored.
 // The hub cannot decode a RISC-V dump itself, and releases publish no .elf: the card asks for the dump in a bug report
@@ -82,19 +84,18 @@ function CrashCard() {
     useEffect(() => onOpen(load), []);   // and again after each reconnect
     if (!crash) return null;
     const clear = async () => {
-        if (!confirm("Clear the crash dump from the hub?\n\nThis cannot be undone. Download it first if you want to decode it.")) return;
-        if (await withToast(() => call("system.crash.clear"), "Crash dump cleared", "Clear failed") === SUCCESS) { load(); bootstrapStatus().catch(() => {}); }   // and the chip card's Crash row (status.last_crash) goes
+        if (!confirm(t("Clear the crash dump from the hub?\n\nThis cannot be undone. Download it first if you want to decode it."))) return;
+        if (await withToast(() => call("system.crash.clear"), t("Crash dump cleared"), t("Clear failed")) === SUCCESS) { load(); bootstrapStatus().catch(() => {}); }   // and the chip card's Crash row (status.last_crash) goes
     };
     return (
-        <Card title="Last crash">
-            <KV rows={crashRows(crash).map(([k, v]) => [k, k === "When" && crash.fresh ? <Badge kind="err">{v}</Badge> : v])} />
-            <p class="field-hint">Attach this file to a bug report, with the firmware version shown on this page. If you have the
-                .elf of the same build:{" "}
+        <Card title={t("Last crash")}>
+            <KV rows={crashRows(crash).map(([k, v]) => [k, k === t("When##crash") && crash.fresh ? <Badge kind="err">{v}</Badge> : v])} />
+            <p class="field-hint">{t("Attach this file to a bug report, with the firmware version shown on this page. If you have the .elf of the same build:")}{" "}
                 <code class="mono">esp-coredump info_corefile -t raw -c &lt;file&gt; zhac-wired-core.elf</code></p>
             <div class="btn-strip">
                 <button type="button" class="secondary small"
-                        onClick={() => withToast(() => downloadCoredump(crash.id), null, "Download failed")}>Download core dump</button>
-                <button type="button" class="danger small" onClick={clear}>Clear</button>
+                        onClick={() => withToast(() => downloadCoredump(crash.id), null, t("Download failed"))}>{t("Download core dump")}</button>
+                <button type="button" class="danger small" onClick={clear}>{t("Clear")}</button>
             </div>
         </Card>
     );
@@ -108,44 +109,44 @@ export function InfoPage() {
 
     const loaded = d.uptime != null;   // the first status has landed
     const memRows = (x) => [
-        ["CPU Core 0",     x.cpu_c0 != null ? x.cpu_c0 + "%" : "—"],
-        ["CPU Core 1",     x.cpu_c1 != null ? x.cpu_c1 + "%" : "—"],
-        ["Heap Free",      fmtBytes(x.heap)],
-        ["Heap Min Free",  fmtBytes(x.heap_min)],
-        ["Internal Free",  fmtBytes(x.int_free)],
-        ["Internal Min",   fmtBytes(x.int_min)],
-        ["Internal Block", fmtBytes(x.int_blk)],
+        [t("CPU Core 0"),     x.cpu_c0 != null ? x.cpu_c0 + "%" : "—"],
+        [t("CPU Core 1"),     x.cpu_c1 != null ? x.cpu_c1 + "%" : "—"],
+        [t("Heap Free"),      fmtBytes(x.heap)],
+        [t("Heap Min Free"),  fmtBytes(x.heap_min)],
+        [t("Internal Free"),  fmtBytes(x.int_free)],
+        [t("Internal Min"),   fmtBytes(x.int_min)],
+        [t("Internal Block"), fmtBytes(x.int_blk)],
         ["PSRAM",          fmtPair(x.psram_free, x.psram_total)],
-        ["PSRAM Min Free", fmtBytes(x.psram_min)],
-        ["PSRAM Block",    fmtBytes(x.psram_blk)],
-        ["Stack HWM",      fmtBytes(x.stack_hwm) + (x.stack_hwm_task ? ` (${x.stack_hwm_task})` : "")],
+        [t("PSRAM Min Free"), fmtBytes(x.psram_min)],
+        [t("PSRAM Block"),    fmtBytes(x.psram_blk)],
+        [t("Stack HWM"),      fmtBytes(x.stack_hwm) + (x.stack_hwm_task ? ` (${x.stack_hwm_task})` : "")],
     ];
-    const mqttRow = ["MQTT", d.mqtt_connected ? <Badge kind="ok">Connected</Badge> : <Badge kind="warn">Disconnected</Badge>];
+    const mqttRow = ["MQTT", d.mqtt_connected ? <Badge kind="ok">{t("Connected")}</Badge> : <Badge kind="warn">{t("Disconnected")}</Badge>];
     const netRow = ["Ethernet", d.link_up
-        ? <Badge kind="ok">{d.link_speed ? `${d.link_speed} Mbit/s ${d.link_duplex || ""}` : "Link up"}</Badge>
-        : <Badge kind="err">No link</Badge>];
-    const radioRow = ["Zigbee radio",
-        d.zigbee_present === false ? <Badge kind="err">Not present</Badge>
-        : d.zigbee_ok === true     ? <Badge kind="ok">Running</Badge>
-        : d.zigbee_ok === false    ? <Badge kind="err">{d.radio_error === "radio_crashed" ? "Crashed at start" : "Not running"}</Badge>
+        ? <Badge kind="ok">{d.link_speed ? t("{speed} Mbit/s {duplex}", { speed: d.link_speed, duplex: d.link_duplex || "" }) : t("Link up")}</Badge>
+        : <Badge kind="err">{t("No link")}</Badge>];
+    const radioRow = [t("Zigbee radio"),
+        d.zigbee_present === false ? <Badge kind="err">{t("Not present")}</Badge>
+        : d.zigbee_ok === true     ? <Badge kind="ok">{t("Running##radio")}</Badge>
+        : d.zigbee_ok === false    ? <Badge kind="err">{d.radio_error === "radio_crashed" ? t("Crashed at start") : t("Not running")}</Badge>
         : "—"];
 
     const cRow = cloudRow(d);
     const oneRows = [
-        ["Firmware",       d.fw_version || d.fw || "—"],
-        ["Web UI",         __UI_VERSION__],
-        ["Uptime",         d.uptime != null ? fmtUptime(d.uptime) : "—"],
+        [t("Firmware"),       d.fw_version || d.fw || "—"],
+        [t("Web UI"),         __UI_VERSION__],
+        [t("Uptime"),         d.uptime != null ? fmtUptime(d.uptime) : "—"],
         ...startRows(d),
         netRow,
-        ["IP Address",     d.ip  || "—"],
+        [t("IP Address"),     d.ip  || "—"],
         ...(d.ip6 ? [["IPv6", d.ip6]] : []),
-        ...(d.hostname ? [["Hostname", d.hostname + ".local"]] : []),
+        ...(d.hostname ? [[t("Hostname"), d.hostname + ".local"]] : []),
         ["MAC",            d.mac || "—"],
         mqttRow,
         ...(cRow ? [cRow] : []),
         radioRow,
-        ["Devices",        d.device_count != null ? d.device_count : "—"],
-        ["WS Clients",     d.ws_clients != null ? d.ws_clients : "—"],
+        [t("Devices"),        d.device_count != null ? d.device_count : "—"],
+        [t("WS Clients"),     d.ws_clients != null ? d.ws_clients : "—"],
     ];
 
     return (
@@ -158,24 +159,24 @@ export function InfoPage() {
                             {d.identify && (
                                 <div class="btn-strip">
                                     <button type="button" class="secondary small" onClick={identify}
-                                            title="The hub beeps and blinks its LED, so you can find it">Identify</button>
+                                            title={t("The hub beeps and blinks its LED, so you can find it")}>{t("Identify")}</button>
                                 </div>
                             )}
                         </Card>
-                        <Card title="Resources"><KV rows={memRows(d)} /></Card>
+                        <Card title={t("Resources")}><KV rows={memRows(d)} /></Card>
                     </>
                 ) : null}
                 <CrashCard />
-                <Card title="Help">
+                <Card title={t("Help")}>
                     <ul class="help-links">
-                        <li><a href={LINKS.firstSteps} target="_blank" rel="noopener">First 20 minutes</a> — pair a device, write a rule</li>
-                        <li><a href={LINKS.troubleshooting} target="_blank" rel="noopener">Troubleshooting</a> — cannot find the hub, pairing, clock, lost password, updates</li>
-                        <li><a href={LINKS.docs} target="_blank" rel="noopener">Documentation</a> — rules, Lua, REST and MQTT APIs</li>
-                        <li><a href={LINKS.devices} target="_blank" rel="noopener">Supported devices</a></li>
-                        <li><a href={LINKS.deviceRequest} target="_blank" rel="noopener">Ask for a device</a> ·{" "}
-                            <a href={LINKS.bug} target="_blank" rel="noopener">Report a bug</a> ·{" "}
-                            <a href={LINKS.discussions} target="_blank" rel="noopener">Discussions</a></li>
-                        <li><a href={LINKS.releases} target="_blank" rel="noopener">Latest release</a></li>
+                        <li>{tx("{link} — pair a device, write a rule", { link: <a href={LINKS.firstSteps} target="_blank" rel="noopener">{t("First 20 minutes")}</a> })}</li>
+                        <li>{tx("{link} — cannot find the hub, pairing, clock, lost password, updates", { link: <a href={LINKS.troubleshooting} target="_blank" rel="noopener">{t("Troubleshooting")}</a> })}</li>
+                        <li>{tx("{link} — rules, Lua, REST and MQTT APIs", { link: <a href={LINKS.docs} target="_blank" rel="noopener">{t("Documentation")}</a> })}</li>
+                        <li><a href={LINKS.devices} target="_blank" rel="noopener">{t("Supported devices")}</a></li>
+                        <li><a href={LINKS.deviceRequest} target="_blank" rel="noopener">{t("Ask for a device")}</a> ·{" "}
+                            <a href={LINKS.bug} target="_blank" rel="noopener">{t("Report a bug")}</a> ·{" "}
+                            <a href={LINKS.discussions} target="_blank" rel="noopener">{t("Discussions")}</a></li>
+                        <li><a href={LINKS.releases} target="_blank" rel="noopener">{t("Latest release")}</a></li>
                     </ul>
                 </Card>
             </div>

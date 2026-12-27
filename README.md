@@ -27,7 +27,8 @@ The web UI of [ZHAC], served by the hub itself. Preact 10 + Vite 8, one WebSocke
 - **Sign-in** — shown when the hub has authentication on; on first boot it asks you to
   choose the admin password.
 
-Light, dark and system themes; the layout works down to phone width.
+Light, dark and system themes; the layout works down to phone width. English and Ukrainian;
+`docs/TRANSLATING.md` says how to add a language.
 
 ## Development
 
@@ -62,6 +63,7 @@ www-spa/
 │   ├── pages/           (12 pages, 1 file per page)
 │   ├── components/      (shared UI primitives)
 │   ├── editor/          (Lua highlighter for the script editor)
+│   ├── lang/            (one translation file per language)
 │   ├── stores/          (@preact/signals state containers)
 │   ├── ws/              (WS client + envelope/reply matching)
 │   ├── main.jsx
@@ -128,11 +130,6 @@ log messages) is rendered via JSX text nodes. The one
 `dangerouslySetInnerHTML` is the script editor's highlight overlay: the
 output of `src/editor/lua-highlight.js`, which escapes every character of
 the source (`test/lua-highlight.test.mjs`).
-
-## Not yet
-
-- i18n. All strings are hardcoded English. Deferred — wire-up requires
-  picking an i18n approach and adding extraction tooling.
 
 ## License
 

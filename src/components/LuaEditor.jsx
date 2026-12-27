@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { copyText } from "../utils/clipboard.js";
 import { highlightLua } from "../editor/lua-highlight.js";
 import { checkScript } from "../stores/scripts.js";
+import { t, tx } from "../i18n.js";
 
 const INDENT = "    ";
 
@@ -36,12 +37,12 @@ export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
     useEffect(() => {
         if (!src.trim()) { setErr(null); return; }
         let live = true;
-        const t = setTimeout(async () => {
+        const timer = setTimeout(async () => {
             let r;
             try { r = await checkScript(src); } catch (_) { return; }
-            if (live) setErr(r && !r.ok ? { line: Math.max(1, r.line || 1), msg: r.err || "parse error" } : null);
+            if (live) setErr(r && !r.ok ? { line: Math.max(1, r.line || 1), msg: r.err || t("parse error") } : null);
         }, 600);
-        return () => { live = false; clearTimeout(t); };
+        return () => { live = false; clearTimeout(timer); };
     }, [src]);
 
     // A trailing newline needs a character after it, or the overlay is a line short.
@@ -99,9 +100,9 @@ export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
     return (
         <div class="lua-editor-wrap">
             <div class="lua-editor-toolbar">
-                <button type="button" class="small" onClick={() => copyText(src)}>Copy</button>
+                <button type="button" class="small" onClick={() => copyText(src)}>{t("Copy")}</button>
                 <span class="muted">
-                    <code>Esc</code>, <code>Tab</code> leaves the editor
+                    {tx("{esc}, {tab} leaves the editor", { esc: <code>Esc</code>, tab: <code>Tab</code> })}
                 </span>
             </div>
             <div class="lua-editor">
@@ -118,7 +119,7 @@ export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
                         {err && <div class="lua-err-bar" style={{ top: `calc(8px + ${err.line - 1} * 1.5em)` }} />}
                         <code ref={codeRef} dangerouslySetInnerHTML={{ __html: html }} />
                     </pre>
-                    <textarea ref={taRef} aria-label="Lua source" spellcheck={false} wrap="off"
+                    <textarea ref={taRef} aria-label={t("Lua source")} spellcheck={false} wrap="off"
                               autocapitalize="off" autocomplete="off"
                               style={{ height }}
                               value={src}
@@ -128,7 +129,7 @@ export function LuaEditor({ value, onInput, rows = 16, onSave, onRun }) {
                               onScroll={sync} />
                 </div>
             </div>
-            {err && <p class="err-text lua-editor-err" role="status">Line {err.line}: {err.msg}</p>}
+            {err && <p class="err-text lua-editor-err" role="status">{t("Line {line}: {error}", { line: err.line, error: err.msg })}</p>}
         </div>
     );
 }

@@ -796,3 +796,16 @@ test("light_slider_after_off_switches_the_light_on", { skip, timeout: 60000 }, a
     ]);
     assert.equal(await ev(`${tile(LAMP)}.querySelector("input[aria-label='Power, ${LAMP}']").checked`), true, "and the switch follows");
 });
+
+test("a_press_right_after_the_tile_appears_is_kept", { skip, timeout: 60000 }, async () => {
+    await open("table");
+    await ev(`(() => {
+        window.__reply = { ok: true, data: {} };
+        const sel = "input[type=checkbox][aria-label='Power, ${LAMP}']";
+        new MutationObserver((_, o) => { const e = document.querySelector(sel); if (e) { o.disconnect(); window.__was = e.checked; e.click(); } }).observe(document.body, { childList: true, subtree: true });
+    })()`);
+    await click(`[...document.querySelectorAll(".toolbar *")].filter((b) => b.textContent.trim() === "Tiles").at(-1)`);
+    await until(`window.__was !== undefined`, "the press");
+    await sleep(300);
+    assert.equal(await ev(`document.querySelector("input[type=checkbox][aria-label='Power, ${LAMP}']").checked !== window.__was`), true, "the switch shows the press");
+});

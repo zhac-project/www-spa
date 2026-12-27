@@ -10,6 +10,11 @@ across the ZHAC platform.
 
 ### Added
 
+- **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
+  until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
+  hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own
+  error texts, the log, and the words of rules and scripts. The translation is a file of its own that loads only when it is
+  chosen. `docs/TRANSLATING.md` says how to add a language.
 - **Device page: a weekly schedule for the Moes BHT-002 thermostat.** Its `program` (Monday to Friday, Saturday and Sunday,
   four periods each) is now a table of start times and temperatures on the States tab instead of a text box. **Save** sends the
   whole week in one write. A thermostat that has not reported its schedule yet shows blank periods; fill in all of them to set
@@ -133,6 +138,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Devices, tiles: a press on a switch right after its tile appeared could show the old state.** The command went to the hub,
+  but the switch went back until the hub reported.
 - **A saved device option stays as saved:** the Options tab no longer shows the old value after a tab switch.
 - **Log: Clear stays cleared;** the next refresh no longer brings the old lines back.
 - **Groups: members show by name** and are no longer offered in "Add device" again.

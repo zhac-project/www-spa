@@ -835,6 +835,10 @@ textarea {
 /* ── Responsive ────────────────────────────────────────────────────── */
 /* The brand, the 12 links (Map shows on a hub with the network map) and the status light need about 990 px in one row: from 1024 px
  * up (a desktop, unchanged) the header is the full bar, below it folds into the hamburger. */
+/* In a language with longer words the links need about 1200 px: on a smaller desktop they stand closer together. */
+@media (min-width: 1024px) and (max-width: 1239px) {
+    html:not(:lang(en)) nav a { padding-inline: 6px; font-size: 13px; }
+}
 @media (max-width: 1023px) {
     .nav-toggle { display: block; order: 1; }   /* after the .ws-dot, which pushes both to the right edge */
 

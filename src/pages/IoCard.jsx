@@ -6,6 +6,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { showToast } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
+import { t, tx } from "../i18n.js";
 
 const MODES = ["out", "pwm", "in", "adc", "strip"];
 
@@ -56,7 +57,7 @@ export function IoCard() {
             // value / err are runtime state, not config
             const pins = rows.map(({ value, err: _e, ...cfg }) => cfg);
             adopt(await ioFetch("PUT", { pins }));
-            showToast("I/O saved", "ok");
+            showToast(t("I/O saved"), "ok");
         } catch (e) { setErr(e.message); }
         setBusy(false);
     }
@@ -65,87 +66,85 @@ export function IoCard() {
         <Card title="I/O">
             {io == null ? (loadErr ? <p class="error-text">{loadErr}</p> : "…") : <>
                 <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                    Pins you configure here can be driven or read by rules and Lua scripts, and show up as
-                    the "Hub I/O" device. Unconfigured pins are untouched. Saving replaces the whole table.
+                    {t("Pins you configure here can be driven or read by rules and Lua scripts, and show up as the \"Hub I/O\" device. Unconfigured pins are untouched. Saving replaces the whole table.")}
                 </p>
                 {rows.map((r, i) => {
                     const gpios = r.mode === "adc" ? (io.adc_pins || []) : (io.allowed || []);
                     return (
                         <div key={i} class="io-row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px">
-                            <label>GPIO
+                            <label>{t("GPIO")}
                                 <select value={r.gpio} onChange={num(i, "gpio")}>
                                     {r.gpio === "" && <option value="">—</option>}
                                     {[...new Set([...gpios, r.gpio].filter(g => g !== ""))].map(g =>
                                         <option key={g} value={g}>{g}</option>)}
                                 </select>
                             </label>
-                            <label>Mode
+                            <label>{t("Mode")}
                                 <select value={r.mode} onChange={(e) => upd(i, { mode: e.currentTarget.value })}>
                                     {MODES.map(m => <option key={m} value={m}>{m}</option>)}
                                 </select>
                             </label>
-                            <label>Name
+                            <label>{t("Name")}
                                 <input type="text" value={r.name} maxLength={15} size={12}
                                        onInput={(e) => upd(i, { name: e.currentTarget.value })} />
                             </label>
                             <label><input type="checkbox" checked={!!r.invert}
-                                          onChange={(e) => upd(i, { invert: e.currentTarget.checked })} /> invert</label>
+                                          onChange={(e) => upd(i, { invert: e.currentTarget.checked })} /> {t("invert")}</label>
                             {r.mode === "in" && (
-                                <label>Pull
+                                <label>{t("Pull")}
                                     <select value={r.pull || "none"} onChange={(e) => upd(i, { pull: e.currentTarget.value })}>
-                                        <option value="none">none</option>
-                                        <option value="up">up</option>
-                                        <option value="down">down</option>
+                                        <option value="none">{t("none##pull")}</option>
+                                        <option value="up">{t("up##pull")}</option>
+                                        <option value="down">{t("down##pull")}</option>
                                     </select>
                                 </label>
                             )}
                             {(r.mode === "out" || r.mode === "pwm") && (
-                                <label>Boot
+                                <label>{t("Boot")}
                                     <select value={r.boot || "off"} onChange={(e) => upd(i, { boot: e.currentTarget.value })}>
-                                        <option value="off">off</option>
-                                        <option value="on">on</option>
-                                        <option value="last">last</option>
+                                        <option value="off">{t("off##boot")}</option>
+                                        <option value="on">{t("on##boot")}</option>
+                                        <option value="last">{t("last##boot")}</option>
                                     </select>
                                 </label>
                             )}
                             {r.mode === "pwm" && (
-                                <label>Freq (Hz)
+                                <label>{t("Freq (Hz)")}
                                     <input type="number" min="1" max="40000" style="width:90px"
                                            value={r.freq ?? 1000} onInput={num(i, "freq")} />
                                 </label>
                             )}
                             {r.mode === "adc" && <>
-                                <label>Interval (s)
+                                <label>{t("Interval (s)")}
                                     <input type="number" min="0" max="3600" style="width:80px"
                                            value={r.interval ?? 5} onInput={num(i, "interval")} />
                                 </label>
-                                <label>Delta ({io.adc_unit || "raw"})
+                                <label>{t("Delta ({unit})", { unit: io.adc_unit || t("raw") })}
                                     <input type="number" min="0" max="4095" style="width:80px"
                                            value={r.delta ?? 50} onInput={num(i, "delta")} />
                                 </label>
                             </>}
                             {r.mode === "strip" && (
-                                <label>LEDs
+                                <label>{t("LEDs")}
                                     <input type="number" min="1" max="1024" style="width:80px"
                                            value={r.leds ?? 30} onInput={num(i, "leds")} />
                                 </label>
                             )}
                             <span class="muted" style="font-size:var(--text-sm)">
-                                {r.value != null && <>value <code>{String(r.value)}</code> </>}
+                                {r.value != null && <>{tx("value {value}", { value: <code>{String(r.value)}</code> })}{" "}</>}
                                 {r.err && <span class="error-text">{r.err}</span>}
                             </span>
-                            <button class="danger small" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button>
+                            <button class="danger small" onClick={() => setRows(rows.filter((_, j) => j !== i))}>{t("Remove")}</button>
                         </div>
                     );
                 })}
-                {rows.length === 0 && <p class="empty-text">No pins configured.</p>}
+                {rows.length === 0 && <p class="empty-text">{t("No pins configured.")}</p>}
                 {err && <p class="error-text">{err}</p>}
                 <div class="btn-strip" style="margin-top:8px">
-                    <button class="small" onClick={add} disabled={rows.length >= (io.max || 16)}>Add pin</button>
-                    <button class="primary small" onClick={save} disabled={busy}>Save</button>
+                    <button class="small" onClick={add} disabled={rows.length >= (io.max || 16)}>{t("Add pin")}</button>
+                    <button class="primary small" onClick={save} disabled={busy}>{t("Save")}</button>
                 </div>
-                <p class="field-hint">Up to {io.max} pins. ADC readings are in {io.adc_unit || "raw counts"}.
-                    Mind 3.3 V logic and about 20 mA per pin; drive relays through a driver.</p>
+                <p class="field-hint">{t("Up to {max} pins. ADC readings are in {unit}. Mind 3.3 V logic and about 20 mA per pin; drive relays through a driver.", { max: io.max, unit: io.adc_unit || t("raw counts") })}</p>
             </>}
         </Card>
     );

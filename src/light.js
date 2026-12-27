@@ -4,11 +4,13 @@
 // needs, and presentation only (percent <-> the device's 0-254, kelvin <->
 // mired, colour names). The colour itself is the hub's `color_hex`.
 
+import { msg, t } from "./i18n.js";
+
 export const PRESETS = [
-    { name: "Red", hex: "#ff3b30" }, { name: "Orange", hex: "#ff9500" },
-    { name: "Yellow", hex: "#ffd60a" }, { name: "Green", hex: "#34c759" },
-    { name: "Cyan", hex: "#32ade6" }, { name: "Blue", hex: "#0a84ff" },
-    { name: "Violet", hex: "#af52de" }, { name: "Pink", hex: "#ff2d55" },
+    { name: msg("Red"), hex: "#ff3b30" }, { name: msg("Orange"), hex: "#ff9500" },
+    { name: msg("Yellow"), hex: "#ffd60a" }, { name: msg("Green"), hex: "#34c759" },
+    { name: msg("Cyan"), hex: "#32ade6" }, { name: msg("Blue"), hex: "#0a84ff" },
+    { name: msg("Violet"), hex: "#af52de" }, { name: msg("Pink"), hex: "#ff2d55" },
 ];
 
 const ACCESS_SET = 0x02;
@@ -50,7 +52,7 @@ export function lightChannels(exposes) {
             ct: range(`color_temp${s}`, 150, 500),
         });
     }
-    for (const c of out) c.title = out.length === 1 || !c.suffix ? "Light" : `Light ${c.suffix.slice(2)}`;
+    for (const c of out) c.title = out.length === 1 || !c.suffix ? t("Light##lamp") : t("Light {n}##lamp", { n: c.suffix.slice(2) });
     return out;
 }
 
@@ -87,13 +89,13 @@ export const kelvinFromMired = (m) => (Number(m) > 0 ? Math.round(1e6 / Number(m
 export const miredFromKelvin = (k, ct) => Math.min(ct.max, Math.max(ct.min, Math.round(1e6 / Number(k))));
 export const kelvinLabel = (k) => `${Math.round(k / 100) * 100} K`;
 export const whiteName = (k) =>
-    k < 3300 ? "Warm white" : k < 4500 ? "Neutral white" : k < 5800 ? "Cool white" : "Daylight";
+    k < 3300 ? t("Warm white") : k < 4500 ? t("Neutral white") : k < 5800 ? t("Cool white") : t("Daylight");
 // A white's tint for the bulb's glow: warm amber, neutral, cool blue (the same as the web's and the app's).
 export function kelvinCss(k) {
-    const t = Math.max(0, Math.min(1, (k - 2000) / 4500));
+    const f = Math.max(0, Math.min(1, (k - 2000) / 4500));
     const a = [255, 180, 107], m = [255, 244, 229], c = [214, 230, 255];
     const mix = (p, q, u) => p.map((v, i) => Math.round(v + (q[i] - v) * u));
-    return `rgb(${(t < 0.5 ? mix(a, m, t * 2) : mix(m, c, (t - 0.5) * 2)).join(",")})`;
+    return `rgb(${(f < 0.5 ? mix(a, m, f * 2) : mix(m, c, (f - 0.5) * 2)).join(",")})`;
 }
 // The bulb's ink on a lit glow (#rrggbb or kelvinCss' rgb()): dark on a light colour, white on a deep one, by WCAG
 // relative luminance; 0.2 is where both read equally (the web's rule). Anything unreadable gets the dark ink.
@@ -105,8 +107,8 @@ export function inkFor(css) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? "var(--light-ink)" : "var(--light-ink-deep)";
 }
 
-const HUE_NAMES = [[15, "Red"], [45, "Orange"], [70, "Yellow"], [160, "Green"], [200, "Cyan"],
-    [255, "Blue"], [290, "Violet"], [350, "Pink"], [361, "Red"]];
+const HUE_NAMES = [[15, msg("Red")], [45, msg("Orange")], [70, msg("Yellow")], [160, msg("Green")], [200, msg("Cyan")],
+    [255, msg("Blue")], [290, msg("Violet")], [350, msg("Pink")], [361, msg("Red")]];
 // Hue in degrees [0, 360) and saturation 0..1 of a "#rrggbb" (HSV, the value dropped).
 function hueSat(hex) {
     const n = parseInt(hex.slice(1), 16);
@@ -119,8 +121,8 @@ function hueSat(hex) {
 export function colourName(hex) {
     if (!isHex(hex)) return "";
     const { h, s } = hueSat(hex);
-    if (s < 0.12) return "White";
-    return HUE_NAMES.find(([lim]) => h < lim)[1];
+    if (s < 0.12) return t("White");
+    return t(HUE_NAMES.find(([lim]) => h < lim)[1]);
 }
 // One colour at any brightness: the hub shows a pick as the light reports it, at full brightness (the Green preset
 // #34c759 as #45ff74), so a preset is the colour shown when hue and saturation agree within a hair (the presets lie

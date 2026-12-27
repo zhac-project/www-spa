@@ -4,7 +4,7 @@
 // by utils/deviceTiles.js (switches and lights you can use, the numbers and states the device reported).
 // Presentation only: it shows what the hub reports and sends what the device page sends (setDeviceAttr).
 // The whole tile opens the device page: the name is the link, stretched over the tile by CSS, and the controls sit above it.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { setDeviceAttr } from "../stores/devices.js";
 import { navigate, showToast, hrefFor } from "../stores/ui.js";
 import { attrSetQueued, attrSetToast } from "../utils.js";
@@ -12,11 +12,12 @@ import { tileRows, tileStatus } from "../utils/deviceTiles.js";
 import { isOn, pctFromRaw, rawFromPct, writesFor } from "../light.js";
 import { Badge } from "./Badge.jsx";
 import { ToggleRow } from "./ToggleRow.jsx";
+import { t, tn } from "../i18n.js";
 
 // A press the hub has not confirmed yet (null = none); a report from the hub ends it.
 const usePending = (reported) => {
     const s = useState(null);
-    useEffect(() => s[1](null), [reported]);
+    useLayoutEffect(() => s[1](null), [reported]);   // before the paint: a later one could drop a press made right after it
     return s;
 };
 
@@ -36,7 +37,7 @@ function TileToggle({ ieee, row, aria, reported, pending }) {   // `pending`: a 
             showToast(...attrSetToast(row.key, next, r));
         } catch (err) {
             setLocal(null);
-            showToast("Set failed: " + err.message, "err");
+            showToast(t("Set failed: {error}", { error: err.message }), "err");
         } finally { setBusy(false); }
     }
     return <ToggleRow label={row.label} ariaLabel={aria} checked={local ?? reported} disabled={busy} onChange={toggle}
@@ -70,7 +71,7 @@ function TileLight({ ieee, name, row, attrs }) {
         } catch (err) {
             setDrag(null);
             power[1](null);
-            showToast("Set failed: " + err.message, "err");
+            showToast(t("Set failed: {error}", { error: err.message }), "err");
         }
     }
     function commit(e) {
@@ -79,13 +80,13 @@ function TileLight({ ieee, name, row, attrs }) {
         if (waiting.current) clearTimeout(waiting.current.t);
         waiting.current = { t: setTimeout(fire, 250), run: () => send(p) };
     }
-    const who = row.label === "Light" ? name : `${row.label}, ${name}`;
+    const who = row.label === t("Light##lamp") ? name : `${row.label}, ${name}`;
     return (
         <div class="dev-tile-light">
-            <TileToggle ieee={ieee} row={row} aria={`Power, ${who}`} reported={reportedOn} pending={power} />
+            <TileToggle ieee={ieee} row={row} aria={t("Power, {name}", { name: who })} reported={reportedOn} pending={power} />
             <div class="dev-tile-slider">
                 <input type="range" class="light-range" min="1" max="100" step="1" value={pct}
-                       aria-label={`Brightness, ${who}`} aria-valuetext={have || drag != null ? `${pct} %` : "Not reported"}
+                       aria-label={t("Brightness, {name}", { name: who })} aria-valuetext={have || drag != null ? `${pct} %` : t("Not reported")}
                        style={`background:linear-gradient(90deg,var(--blue) 0 ${pct}%,var(--border) ${pct}% 100%)`}
                        onInput={(e) => setDrag(Number(e.currentTarget.value))} onChange={commit} />
                 <span class="dev-tile-val">{have || drag != null ? `${pct} %` : "—"}</span>
@@ -95,6 +96,7 @@ function TileLight({ ieee, name, row, attrs }) {
 }
 
 const shown = (v) => (typeof v === "number" && Number.isFinite(v) ? String(+v.toFixed(2)) : String(v));
+// States stay in English in every language, as the device page shows them.
 const yesNo = (v) => (isOn(v) ? "yes" : "no");
 // A contact sensor's `contact` is true when the contact is made, i.e. the door or window is closed.
 const binaryText = (key, v) => (key === "contact" ? (isOn(v) ? "closed" : "open") : yesNo(v));
@@ -130,13 +132,13 @@ export function DeviceTile({ device, detail }) {
         <article class="card dev-tile">
             <div class="dev-tile-head">
                 <a class="dev-tile-name" href={href} title={name} onClick={(e) => open(e, device.ieee)}>{name}</a>
-                <Badge kind={device.offline ? "err" : "ok"}>{device.offline ? "offline" : "online"}</Badge>
+                <Badge kind={device.offline ? "err" : "ok"}>{device.offline ? t("offline") : t("online")}</Badge>
             </div>
             {status && <div class="dev-tile-status">{status}</div>}
-            {!detail && <div class="dev-tile-row dev-tile-loading">loading…</div>}
+            {!detail && <div class="dev-tile-row dev-tile-loading">{t("loading…")}</div>}
             {rows.map((row) => <TileRow key={row.key} ieee={device.ieee} name={name} row={row} attrs={attrs} />)}
-            {more > 0 && <a class="dev-tile-more" href={href} aria-label={`${more} more value${more === 1 ? "" : "s"}, ${name}`}
-                                  onClick={(e) => open(e, device.ieee)}>+{more} more</a>}
+            {more > 0 && <a class="dev-tile-more" href={href} aria-label={tn(more, "{n} more value, {name}", "{n} more values, {name}", { name })}
+                                  onClick={(e) => open(e, device.ieee)}>{t("+{n} more", { n: more })}</a>}
         </article>
     );
 }

@@ -80,7 +80,8 @@ export async function startHarness({ hook, env = {} }) {
     const { targetId } = await raw("Target.createTarget", { url: "about:blank" });
     ({ sessionId: session } = await raw("Target.attachToTarget", { targetId, flatten: true }));
     await raw("Page.enable", {}, session);
-    await raw("Page.addScriptToEvaluateOnNewDocument", { source: hook }, session);
+    // The tests look for the English texts, and a browser with nothing saved takes the computer's language.
+    await raw("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.getItem("lang") ?? localStorage.setItem("lang", "en"); } catch {}\n${hook}` }, session);
 }
 
 export async function stopHarness() {

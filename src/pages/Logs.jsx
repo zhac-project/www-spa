@@ -8,20 +8,21 @@ import { logs, paused, togglePause, clearLogs, levelFilter,
          setLevelFilter, bootstrapLogs } from "../stores/logs.js";
 import { copyText } from "../utils/clipboard.js";
 import { showToast } from "../stores/ui.js";
+import { t, msg, locale } from "../i18n.js";
 
 const LEVELS = [
-    { v: "",  label: "All" },
-    { v: "D", label: "Debug" },
-    { v: "I", label: "Info" },
-    { v: "W", label: "Warn" },
-    { v: "E", label: "Error" },
-    { v: "V", label: "Verbose" },
+    { v: "",  label: msg("All##level") },
+    { v: "D", label: msg("Debug") },
+    { v: "I", label: msg("Info") },
+    { v: "W", label: msg("Warn") },
+    { v: "E", label: msg("Error##level") },
+    { v: "V", label: msg("Verbose") },
 ];
 
 // One line per entry, same fields the viewer shows plus a clock time --
 // useful once the text is out of the scrolling view and in a paste target.
 function fmtLogLine(l) {
-    const time = l.ts ? new Date(l.ts).toLocaleTimeString() : "—";
+    const time = l.ts ? new Date(l.ts).toLocaleTimeString(locale()) : "—";
     return `${time} [${l.level || "I"}] ${l.tag ? l.tag + ": " : ""}${l.msg}`;
 }
 
@@ -37,7 +38,7 @@ export function LogsPage() {
 
     async function doCopy() {
         const ok = await copyText(visible.map(fmtLogLine).join("\n"));
-        showToast(ok ? "Copied" : "Copy failed", ok ? "ok" : "err");
+        showToast(ok ? t("Copied") : t("Copy failed"), ok ? "ok" : "err");
     }
 
     useEffect(() => {
@@ -65,18 +66,18 @@ export function LogsPage() {
     return (
         <div class="page">
             <div class="toolbar">
-                <button onClick={clearLogs}>Clear</button>
-                <button onClick={togglePause}>{paused.value ? "Resume" : "Pause"}</button>
-                <button onClick={doCopy}>Copy</button>
+                <button onClick={clearLogs}>{t("Clear")}</button>
+                <button onClick={togglePause}>{paused.value ? t("Resume") : t("Pause")}</button>
+                <button onClick={doCopy}>{t("Copy")}</button>
                 <label class="check-label">
                     <input type="checkbox" checked={autoscroll}
                            onChange={(e) => setAutoscroll(e.currentTarget.checked)} />
-                    {" "}Auto-scroll
+                    {" "}{t("Auto-scroll")}
                 </label>
                 <label class="check-label">
-                    Level{" "}
+                    {t("Level")}{" "}
                     <select value={filter} onChange={(e) => setLevelFilter(e.currentTarget.value)}>
-                        {LEVELS.map(l => <option key={l.v} value={l.v}>{l.label}</option>)}
+                        {LEVELS.map(l => <option key={l.v} value={l.v}>{t(l.label)}</option>)}
                     </select>
                 </label>
                 <span class="toolbar-spacer" />

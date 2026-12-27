@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import { scripts, bootstrapScripts, readScript, saveScript,
          deleteScript as delScript, runScript, reloadScripts } from "../stores/scripts.js";
 import { showToast } from "../stores/ui.js";
+import { t, tx } from "../i18n.js";
 import { fmtBytes, reloadText, reloadKind, heldText } from "../utils.js";
 import { status, bootstrapStatus } from "../stores/status.js";
 import { Modal } from "../components/Modal.jsx";
@@ -17,8 +18,11 @@ import { ScriptHelp } from "../components/ScriptHelp.jsx";
 const NAME_RE = /^[a-z][a-z0-9_-]{0,23}$/;
 
 // The hub's codes in words; a compile error arrives as "check:<line>:<message>".
-const saveError = (code) => code === "too_many" ? "the hub already holds as many scripts as it can. Delete one first."
-    : code.replace(/^check:(\d+):/, "line $1: ");
+const saveError = (code) => {
+    if (code === "too_many") return t("the hub already holds as many scripts as it can. Delete one first.");
+    const m = /^check:(\d+):([\s\S]*)$/.exec(code);
+    return m ? t("line {line}: {error}", { line: m[1], error: m[2] }) : code;
+};
 
 export function ScriptsPage() {
     const [editing, setEditing] = useState(null); // { name, src, isNew, was }
@@ -36,7 +40,7 @@ export function ScriptsPage() {
             showToast(reloadText(r), reloadKind(r));
             if (r && !r.queued) bootstrapStatus().catch(() => {});   // a completed pass ends a hold (scripts_held)
         }
-        catch (e) { showToast("Apply failed: " + e.message, "err"); }
+        catch (e) { showToast(t("Apply failed: {error}", { error: e.message }), "err"); }
         finally { setApplying(false); }
     }
 
@@ -47,7 +51,7 @@ export function ScriptsPage() {
             const rsp = await readScript(name);
             const src = (rsp && typeof rsp.src === "string") ? rsp.src : "";
             setEditing({ name, src, isNew: false, was: { name, src } });
-        } catch (e) { showToast("Load failed: " + e.message, "err"); }
+        } catch (e) { showToast(t("Load failed: {error}", { error: e.message }), "err"); }
         finally { setLoading(false); }
     }
 
@@ -59,7 +63,7 @@ export function ScriptsPage() {
     // Escape, the backdrop and Cancel; `was` is what the dialog opened with, or the template chosen since.
     function dismiss() {
         const changed = editing.name !== editing.was.name || editing.src !== editing.was.src;
-        if (!changed || confirm("Discard your changes?")) setEditing(null);
+        if (!changed || confirm(t("Discard your changes?"))) setEditing(null);
     }
 
     async function save() {
@@ -68,46 +72,46 @@ export function ScriptsPage() {
             ? (editing.name || "").trim().toLowerCase()
             : editing.name;
         if (!NAME_RE.test(rawName)) {
-            showToast("Invalid name: lowercase letters, digits, _ or -, max 24, starts with a letter", "err");
+            showToast(t("Invalid name: lowercase letters, digits, _ or -, max 24, starts with a letter"), "err");
             return;
         }
         // The hub writes over a script of the same name without a word, and a template brings its own name.
         if (editing.isNew) {
             // Read now: the list on the page may never have loaded.
             try { await bootstrapScripts(); }
-            catch (e) { showToast("Not saved, could not read the script list: " + e.message, "err"); return; }
-            if (scripts.value.some(s => s.name === rawName) && !confirm(`Replace the script "${rawName}"?`)) return;
+            catch (e) { showToast(t("Not saved, could not read the script list: {error}", { error: e.message }), "err"); return; }
+            if (scripts.value.some(s => s.name === rawName) && !confirm(t('Replace the script "{name}"?', { name: rawName }))) return;
         }
         try {
             await saveScript(rawName, editing.src || "");
-            showToast("Script saved", "ok");
+            showToast(t("Script saved"), "ok");
             setEditing(null);
-        } catch (e) { showToast("Save failed: " + saveError(e.message), "err"); }
+        } catch (e) { showToast(t("Save failed: {error}", { error: saveError(e.message) }), "err"); }
     }
 
     async function remove(name) {
-        if (!confirm(`Delete script "${name}"?`)) return;
-        try { await delScript(name); showToast("Deleted", "ok"); }
-        catch (e) { showToast("Delete failed: " + e.message, "err"); }
+        if (!confirm(t('Delete script "{name}"?', { name }))) return;
+        try { await delScript(name); showToast(t("Deleted"), "ok"); }
+        catch (e) { showToast(t("Delete failed: {error}", { error: e.message }), "err"); }
     }
 
     async function run(name) {
-        try { await runScript(name); showToast(`Ran ${name}`, "ok"); }
-        catch (e) { showToast("Run failed: " + e.message, "err"); }
+        try { await runScript(name); showToast(t("Ran {name}", { name }), "ok"); }
+        catch (e) { showToast(t("Run failed: {error}", { error: e.message }), "err"); }
     }
 
     return (
         <div class="page">
             <div class="toolbar">
                 <button style="min-height:44px"
-                        onClick={() => bootstrapScripts().catch(e => showToast(e.message, "err"))}>Refresh</button>
+                        onClick={() => bootstrapScripts().catch(e => showToast(e.message, "err"))}>{t("Refresh")}</button>
                 {status.value.remote_scripts !== undefined && (
                     <button style="min-height:44px" onClick={apply} disabled={applying}
-                            title="Restart the scripts, so handlers use the saved text">
-                        {applying ? "Applying…" : "Apply"}
+                            title={t("Restart the scripts, so handlers use the saved text")}>
+                        {applying ? t("Applying…") : t("Apply")}
                     </button>
                 )}
-                <button class="primary" style="min-height:44px" onClick={openNew}>+ New Script</button>
+                <button class="primary" style="min-height:44px" onClick={openNew}>{t("+ New Script")}</button>
             </div>
 
             {status.value.scripts_held !== undefined && (
@@ -115,19 +119,19 @@ export function ScriptsPage() {
             )}
 
             {scripts.value.length === 0 ? (
-                <p class="empty-text">No scripts.</p>
+                <p class="empty-text">{t("No scripts.")}</p>
             ) : (
                 <table class="data-table">
-                    <thead><tr><th>Name</th><th>Size</th><th></th></tr></thead>
+                    <thead><tr><th>{t("Name")}</th><th>{t("Size")}</th><th></th></tr></thead>
                     <tbody>
                         {scripts.value.map(s => (
                             <tr key={s.name}>
                                 <td><code class="mono">{s.name}</code></td>
                                 <td>{s.size != null ? fmtBytes(s.size) : "—"}</td>
                                 <td>
-                                    <button class="small" onClick={() => run(s.name)}>Run</button>{" "}
-                                    <button class="small" onClick={() => openEdit(s.name)} disabled={loading}>Edit</button>{" "}
-                                    <button class="small danger" onClick={() => remove(s.name)}>Del</button>
+                                    <button class="small" onClick={() => run(s.name)}>{t("Run")}</button>{" "}
+                                    <button class="small" onClick={() => openEdit(s.name)} disabled={loading}>{t("Edit")}</button>{" "}
+                                    <button class="small danger" onClick={() => remove(s.name)}>{t("Del")}</button>
                                 </td>
                             </tr>
                         ))}
@@ -136,30 +140,29 @@ export function ScriptsPage() {
             )}
 
             <Modal open={!!editing}
-                   title={editing?.isNew ? "New Script" : `Edit — ${editing?.name || ""}`}
+                   title={editing?.isNew ? t("New Script") : t("Edit — {name}", { name: editing?.name || "" })}
                    onClose={dismiss}
                    footer={<>
-                       <button onClick={dismiss}>Cancel</button>
-                       <button class="primary" onClick={save}>Save</button>
+                       <button onClick={dismiss}>{t("Cancel")}</button>
+                       <button class="primary" onClick={save}>{t("Save")}</button>
                    </>}>
                 {editing && (
                     <>
                         {editing.isNew && (
                             <>
-                                <label class="field-label">Start from a template</label>
+                                <label class="field-label">{t("Start from a template")}</label>
                                 <select class="field-input" value=""
                                         onChange={(e) => {
-                                            const t = SCRIPT_TEMPLATES[Number(e.currentTarget.value)];
-                                            if (t) setEditing({ ...editing, name: t.name, src: t.src, was: { name: t.name, src: t.src } });
+                                            const tpl = SCRIPT_TEMPLATES[Number(e.currentTarget.value)];
+                                            if (tpl) setEditing({ ...editing, name: tpl.name, src: tpl.src, was: { name: tpl.name, src: tpl.src } });
                                         }}>
-                                    <option value="">— blank script —</option>
-                                    {SCRIPT_TEMPLATES.map((t, i) => <option key={i} value={i}>{t.title}</option>)}
+                                    <option value="">{t("— blank script —")}</option>
+                                    {SCRIPT_TEMPLATES.map((tpl, i) => <option key={i} value={i}>{t(tpl.title)}</option>)}
                                 </select>
-                                <p class="field-hint">Replace the CAPITALISED IEEE placeholders with your devices'
-                                    addresses (device page → Info).</p>
+                                <p class="field-hint">{t("Replace the CAPITALISED IEEE placeholders with your devices' addresses (device page → Info).")}</p>
                             </>
                         )}
-                        <label class="field-label">Name</label>
+                        <label class="field-label">{t("Name")}</label>
                         <input class="field-input"
                                value={editing.name}
                                readonly={!editing.isNew}
@@ -167,21 +170,21 @@ export function ScriptsPage() {
 
                         <div class="tabs">
                             <button class={"tab" + (tab === "src" ? " active" : "")}
-                                    onClick={() => setTab("src")}>Source</button>
+                                    onClick={() => setTab("src")}>{t("Source##code")}</button>
                             <button class={"tab" + (tab === "help" ? " active" : "")}
-                                    onClick={() => setTab("help")}>Help</button>
+                                    onClick={() => setTab("help")}>{t("Help")}</button>
                         </div>
 
                         {tab === "src" ? (
                             <>
-                                <label class="field-label">Lua source</label>
+                                <label class="field-label">{t("Lua source")}</label>
                                 <LuaEditor value={editing.src || ""} rows={16}
                                            onInput={(v) => setEditing({ ...editing, src: v })}
                                            onSave={save}
                                            onRun={editing.isNew ? null : () => run(editing.name)} />
                                 <p class="field-hint">
-                                    <code>Ctrl-S</code> save · <code>Ctrl-Enter</code> run ·
-                                    switch to <b>Help</b> tab for API reference.
+                                    {tx("{save} save · {run} run · switch to {help} tab for API reference.",
+                                        { save: <code>Ctrl-S</code>, run: <code>Ctrl-Enter</code>, help: <b>{t("Help")}</b> })}
                                 </p>
                             </>
                         ) : (

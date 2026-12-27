@@ -4,6 +4,8 @@
 // The full backup (wired hubs that report `full_backup`): the whole hub as one file the hub encrypts with a
 // password, and restores from. The page only carries bytes; these are its pure helpers (fetches: stores/backup.js).
 
+import { t, msg } from "./i18n.js";
+
 // POST /api/backup/restore's body: u16 LE password length, the password as UTF-8, the file.
 export function restoreBody(password, file) {
     const pw = new TextEncoder().encode(password);
@@ -14,26 +16,26 @@ export function restoreBody(password, file) {
 export const passwordBytes = (password) => new TextEncoder().encode(password).length;
 
 const ERRORS = {
-    password_length:   "The password must be 8 to 63 bytes",
-    busy:              "The hub's storage kept changing; try again in a moment",
-    no_memory:         "The hub has not enough free memory right now: restart the hub, then try again",
-    partition_missing: "This hub's partition table lacks a storage partition",
-    not_a_backup:      "That file is not a ZHAC full backup",
-    wrong_password:    "Wrong password for this backup",
-    incomplete:        "The file is incomplete",
-    damaged:           "The file is damaged",
-    partitions_differ: "This hub's storage layout differs from the backup's",
-    newer_firmware:    "The backup comes from newer firmware: update this hub first",
-    on_trial:          "The hub is still checking its last firmware update: wait a few minutes",
-    update_running:    "A firmware update is running: wait for it to finish",
-    no_space:          "The backup does not fit the hub's spare firmware slot",
-    flash:             "Writing to the hub's flash failed",
-    crypto:            "The hub could not run the encryption",
+    password_length:   msg("The password must be 8 to 63 bytes"),
+    busy:              msg("The hub's storage kept changing; try again in a moment"),
+    no_memory:         msg("The hub has not enough free memory right now: restart the hub, then try again"),
+    partition_missing: msg("This hub's partition table lacks a storage partition"),
+    not_a_backup:      msg("That file is not a ZHAC full backup"),
+    wrong_password:    msg("Wrong password for this backup"),
+    incomplete:        msg("The file is incomplete"),
+    damaged:           msg("The file is damaged"),
+    partitions_differ: msg("This hub's storage layout differs from the backup's"),
+    newer_firmware:    msg("The backup comes from newer firmware: update this hub first"),
+    on_trial:          msg("The hub is still checking its last firmware update: wait a few minutes"),
+    update_running:    msg("A firmware update is running: wait for it to finish"),
+    no_space:          msg("The backup does not fit the hub's spare firmware slot"),
+    flash:             msg("Writing to the hub's flash failed"),
+    crypto:            msg("The hub could not run the encryption"),
     // the network import and export (zb_import.cpp)
-    restarting:          "The hub is restarting onto an imported network: wait a minute, then reload this page",
-    zigbee_not_running:  "Zigbee is not running on the hub right now: restart the hub, then try again",
-    confirm_required:    "The hub asked to confirm the download: reload this page and try again",
-    key_seq_unsupported: "This network's key was changed after it was made (key sequence above 0), and the hub cannot take over such a network yet: pair the devices to this hub instead",
+    restarting:          msg("The hub is restarting onto an imported network: wait a minute, then reload this page"),
+    zigbee_not_running:  msg("Zigbee is not running on the hub right now: restart the hub, then try again"),
+    confirm_required:    msg("The hub asked to confirm the download: reload this page and try again"),
+    key_seq_unsupported: msg("This network's key was changed after it was made (key sequence above 0), and the hub cannot take over such a network yet: pair the devices to this hub instead"),
 };
 
 // The hub's JSON error reply in words.
@@ -41,7 +43,7 @@ export function fullBackupError(j, status) {
     const code = j && j.error;
     if (!code) return `HTTP ${status}`;
     const named = j.partition || j.fw;
-    return (ERRORS[code] || code) + (named ? ` (${named})` : "");
+    return (ERRORS[code] ? t(ERRORS[code]) : code) + (named ? ` (${named})` : "");
 }
 
 // The download's file name from its Content-Disposition, never one with a path in it.
@@ -64,7 +66,7 @@ export function uploadRestore(body, headers, onProgress, Xhr = globalThis.XMLHtt
             if (x.status >= 200 && x.status < 300) return resolve(j || {});
             reject(new Error(fullBackupError(j, x.status)));
         };
-        x.onerror = () => reject(new Error("The connection to the hub broke"));
+        x.onerror = () => reject(new Error(t("The connection to the hub broke")));
         x.send(body);
     });
 }
@@ -73,9 +75,7 @@ export function uploadRestore(body, headers, onProgress, Xhr = globalThis.XMLHtt
 // different sizes (2 MB with 6 MB firmware slots, 704 KB with 7 MB ones): across them the hub keeps its own scripts.
 export function restoreNote(reply) {
     if (!reply || !reply.scripts_skipped) return null;
-    return "The Lua scripts are not restored: the backup comes from a hub with another flash layout, whose " +
-           "scripts partition has another size, so this hub keeps its own scripts. A regular backup (above) " +
-           "carries the scripts: restore one to bring them over.";
+    return t("The Lua scripts are not restored: the backup comes from a hub with another flash layout, whose scripts partition has another size, so this hub keeps its own scripts. A regular backup (above) carries the scripts: restore one to bring them over.");
 }
 
 // After the hub accepted a restore: asks `probe` (the hub's uptime in seconds, null while it does not answer) every

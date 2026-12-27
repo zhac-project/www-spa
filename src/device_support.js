@@ -5,38 +5,57 @@
 // and formats them. The report holds no IEEE, address, name or secret: it is built from the device.get reply
 // (never the live-merged attributes) and never reads ieee, nwk, name or friendly.
 import { hex16 } from "./utils.js";
+// Under other names: gapWords takes t and tn as parameters, so that the public report can get the English of the same line.
+import { t as tr, tn as trn, msg } from "./i18n.js";
 
 const BADGES = {
-    definition:       { kind: "ok",   text: "Supported" },
-    generic_complete: { kind: "ok",   text: "Generic support" },
-    generic_partial:  { kind: "warn", text: "Partly supported" },
-    none:             { kind: "err",  text: "Not supported yet" },
-    unknown:          { kind: "warn", text: "Interview incomplete" },
+    definition:       { kind: "ok",   text: msg("Supported") },
+    generic_complete: { kind: "ok",   text: msg("Generic support") },
+    generic_partial:  { kind: "warn", text: msg("Partly supported") },
+    none:             { kind: "err",  text: msg("Not supported yet") },
+    unknown:          { kind: "warn", text: msg("Interview incomplete") },
 };
 
 // -> {kind, text}, or null without a `support` (a local device, an older hub). A value this UI does not know shows as it is.
 export function supportBadge(support) {
     if (!support) return null;
-    return BADGES[support] || { kind: "warn", text: String(support) };
+    const b = BADGES[support];
+    return b ? { kind: b.kind, text: tr(b.text) } : { kind: "warn", text: String(support) };
 }
 
-const times = (n) => (n > 1 ? `${n} times` : "once");
+const english = (en, vars) => en.replace(/\{(\w+)\}/g, (hole, k) => String(vars[k]));
+const englishN = (n, one, other, vars) => english(n === 1 ? one : other, { n, ...vars });
 
-// One gap of support_gaps as a line of plain English; a reason this UI does not know shows as it is.
-export function gapLine(g) {
-    const ep = `Endpoint ${g.ep}`, cl = hex16(g.cluster);
+// One gap of support_gaps as a line in the user's language; a reason this UI does not know shows as it is.
+export const gapLine = (g) => gapWords(g, tr, trn);
+
+function gapWords(g, t, tn) {
+    const v = { ep: g.ep, cluster: hex16(g.cluster) };
     switch (g.reason) {
-        case "interview_incomplete": return "The interview is not finished: the hub does not know the model yet.";
-        case "unmapped_cluster":     return `${ep}: cluster ${cl} has no generic support.`;
-        case "mfr_cluster":          return `${ep}: cluster ${cl} is manufacturer-specific.`;
-        case "output_clusters":      return `${ep} sends commands the hub ignores: ${(g.clusters || []).map(hex16).join(", ")}.`;
-        case "synth_limit":          return `${ep}: cluster ${cl} is beyond what the generic support takes.`;
-        case "more":                 return `${g.count} more not shown.`;
-        case "tuya_dp":              return `Unknown Tuya datapoints: ${(g.dps || []).join(", ")}.`;
-        case "unhandled":
-            if (g.id == null) return `Cluster ${cl}: a frame too short to read, ${times(g.count)}.`;
-            return `Cluster ${cl}: ${g.kind === "cmd" ? "command" : "attribute"} ${hex16(g.id)}` +
-                   `${g.mfr ? ` (manufacturer ${hex16(g.mfr)})` : ""} not decoded, ${times(g.count)}.`;
+        case "interview_incomplete": return t("The interview is not finished: the hub does not know the model yet.");
+        case "unmapped_cluster":     return t("Endpoint {ep}: cluster {cluster} has no generic support.", v);
+        case "mfr_cluster":          return t("Endpoint {ep}: cluster {cluster} is manufacturer-specific.", v);
+        case "output_clusters":      return t("Endpoint {ep} sends commands the hub ignores: {list}.", { ...v, list: (g.clusters || []).map(hex16).join(", ") });
+        case "synth_limit":          return t("Endpoint {ep}: cluster {cluster} is beyond what the generic support takes.", v);
+        case "more":                 return t("{count} more not shown.", { count: g.count });
+        case "tuya_dp":              return t("Unknown Tuya datapoints: {list}.", { list: (g.dps || []).join(", ") });
+        case "unhandled": {
+            const many = g.count > 1;
+            if (g.id == null)
+                return many ? tn(g.count, "Cluster {cluster}: a frame too short to read, once.", "Cluster {cluster}: a frame too short to read, {n} times.", v)
+                            : t("Cluster {cluster}: a frame too short to read, once.", v);
+            const w = { ...v, id: hex16(g.id), mfr: hex16(g.mfr) };
+            if (g.kind === "cmd") {
+                if (g.mfr) return many ? tn(g.count, "Cluster {cluster}: command {id} (manufacturer {mfr}) not decoded, once.", "Cluster {cluster}: command {id} (manufacturer {mfr}) not decoded, {n} times.", w)
+                                       : t("Cluster {cluster}: command {id} (manufacturer {mfr}) not decoded, once.", w);
+                return many ? tn(g.count, "Cluster {cluster}: command {id} not decoded, once.", "Cluster {cluster}: command {id} not decoded, {n} times.", w)
+                            : t("Cluster {cluster}: command {id} not decoded, once.", w);
+            }
+            if (g.mfr) return many ? tn(g.count, "Cluster {cluster}: attribute {id} (manufacturer {mfr}) not decoded, once.", "Cluster {cluster}: attribute {id} (manufacturer {mfr}) not decoded, {n} times.", w)
+                                   : t("Cluster {cluster}: attribute {id} (manufacturer {mfr}) not decoded, once.", w);
+            return many ? tn(g.count, "Cluster {cluster}: attribute {id} not decoded, once.", "Cluster {cluster}: attribute {id} not decoded, {n} times.", w)
+                        : t("Cluster {cluster}: attribute {id} not decoded, once.", w);
+        }
         default: return String(g.reason);
     }
 }
@@ -61,7 +80,7 @@ export function deviceReport(d, fw) {
     const secret = new Set(d.secret_keys || []);
     const hexes = (a) => (a && a.length ? a.map(hex16).join(" ") : "none");
     const keys = Object.keys(d.attrs || {}).sort();
-    const gaps = (d.support_gaps || []).map((g) => `- ${gapLine(g)}`);
+    const gaps = (d.support_gaps || []).map((g) => `- ${gapWords(g, english, englishN)}`);   // the maintainers read it: English
     const out = [
         "### ZHAC device report",
         "",

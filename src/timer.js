@@ -4,6 +4,8 @@
 // on_for / on_in / off_in writes, the on_at / off_at readouts); this module only names keys
 // and formats what the hub reports. It never computes a deadline.
 
+import { t } from "./i18n.js";
+
 // Gang state keys of the device's timers: ["state"], ["state_l1", "state_l2"], or none.
 export const timerGangs = (d) => (Array.isArray(d?.timers) ? d.timers : []);
 
@@ -25,13 +27,14 @@ const two = (n) => String(n).padStart(2, "0");
 export function fmtAt(v, nowMs) {
     if (v === "" || v == null) return null;
     if (v === "unknown") return { unknown: true };
-    const t = Date.parse(v);
-    if (Number.isNaN(t)) return null;
-    const d = new Date(t);
+    const ms = Date.parse(v);
+    if (Number.isNaN(ms)) return null;
+    const d = new Date(ms);
     const clock = `${two(d.getHours())}:${two(d.getMinutes())}`;
-    const left = t - nowMs;
-    if (left <= 30000) return { clock, rel: "now" };
+    const left = ms - nowMs;
+    if (left <= 30000) return { clock, rel: t("now") };
     const m = Math.round(left / 60000);
     const h = Math.floor(m / 60), r = m % 60;
-    return { clock, rel: `in ${h ? (r ? `${h} h ${r} min` : `${h} h`) : `${m} min`}` };
+    if (!h) return { clock, rel: t("in {m} min", { m }) };
+    return { clock, rel: r ? t("in {h} h {m} min", { h, m: r }) : t("in {h} h", { h }) };
 }

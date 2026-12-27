@@ -3,6 +3,7 @@
 // Pure helpers for the Map tab (spec 2026-10-12 §5): link merging, the
 // by-parent tree, the force layout. No DOM, no WS: tested with node --test.
 import { ageText } from "./linkFlags.js";
+import { t, msg } from "./i18n.js";
 
 export const LQI_GOOD = 150;
 export const LQI_FAIR = 80;
@@ -17,7 +18,7 @@ export function lqiBand(lqi) {
 // "LQI 82 · -78 dBm · last frame 14 s ago" for one link row. The scan sends only lqi; the passive map (Live) adds rssi (dBm, from
 // the hub's neighbour table) and age_s (seconds since the last frame the hub received from the device) where it has them.
 export function linkTitle(l) {
-    return [l.lqi != null && `LQI ${l.lqi}`, l.rssi != null && `${l.rssi} dBm`, l.age_s != null && `last frame ${ageText(l.age_s)}`]
+    return [l.lqi != null && `LQI ${l.lqi}`, l.rssi != null && `${l.rssi} dBm`, l.age_s != null && t("last frame {age}", { age: ageText(l.age_s) })]
         .filter(Boolean).join(" · ");
 }
 
@@ -97,8 +98,8 @@ export function buildTree(map) {
             for (const e of edges) {
                 const other = e.a === n.ieee ? e.b : e.b === n.ieee ? e.a : null;
                 if (!other || !placed.has(other)) continue;
-                const t = item.get(other).type;
-                if (t !== "coordinator" && t !== "router") continue;
+                const type = item.get(other).type;
+                if (type !== "coordinator" && type !== "router") continue;
                 const q = Math.max(e.ab ?? -1, e.ba ?? -1);
                 if (!best || q > best.q) best = { other, q };
             }
@@ -127,8 +128,8 @@ export function layout(nodes, edges, { width = 880, height = 580, steps = 300 } 
     const r0 = Math.min(width, height) * 0.38;
     const pos = {};
     nodes.forEach((nd, i) => {
-        const t = (2 * Math.PI * i) / Math.max(1, n);
-        pos[nd.ieee] = nd.type === "coordinator" ? { x: cx, y: cy } : { x: cx + r0 * Math.cos(t), y: cy + r0 * Math.sin(t) };
+        const angle = (2 * Math.PI * i) / Math.max(1, n);
+        pos[nd.ieee] = nd.type === "coordinator" ? { x: cx, y: cy } : { x: cx + r0 * Math.cos(angle), y: cy + r0 * Math.sin(angle) };
     });
     const k = Math.sqrt((width * height) / Math.max(1, n)) * 0.6;
     for (let s = 0; s < steps; s++) {
@@ -178,16 +179,16 @@ export function scanAge(ts, receivedAtMs, nowMs = Date.now()) {
 }
 
 const SCAN_ERRORS = {
-    busy: "A scan is already running",
-    not_ready: "The Zigbee network is not up yet",
-    oom: "The hub ran out of memory for the map",
+    busy: msg("A scan is already running"),
+    not_ready: msg("The Zigbee network is not up yet"),
+    oom: msg("The hub ran out of memory for the map"),
 };
 
 export function scanErrorText(code) {
-    return SCAN_ERRORS[code] || `Scan failed: ${code}`;
+    return SCAN_ERRORS[code] ? t(SCAN_ERRORS[code]) : t("Scan failed: {code}", { code });
 }
 
 // net.map.passive answers not_ready and oom as the scan does.
 export function liveErrorText(code) {
-    return SCAN_ERRORS[code] || `Live view failed: ${code}`;
+    return SCAN_ERRORS[code] ? t(SCAN_ERRORS[code]) : t("Live view failed: {code}", { code });
 }

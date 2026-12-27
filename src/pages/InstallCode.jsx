@@ -7,6 +7,7 @@ import { useState } from "preact/hooks";
 import { call } from "../ws/client.js";
 import { showToast } from "../stores/ui.js";
 import { installCodeArgs } from "../install_code.js";
+import { t } from "../i18n.js";
 
 // onOpenJoin: the Devices page's "Add a device" panel, which opens pairing for two minutes.
 export function InstallCodePanel({ onClose, onOpenJoin }) {
@@ -24,7 +25,7 @@ export function InstallCodePanel({ onClose, onOpenJoin }) {
         setError("");
         try {
             const d = await call("zigbee.install_code.add", r.args);
-            showToast(`Install code added for ${d?.ieee ?? "the device"}`, "ok");
+            showToast(d?.ieee != null ? t("Install code added for {ieee}", { ieee: d.ieee }) : t("Install code added for the device"), "ok");
             // Nothing stays for the next device: a bare key must not go to this one's IEEE, and a ticked fix_crc must
             // not repair the next typo.
             setCode(""); setIeee(""); setFixCrc(false);
@@ -41,32 +42,30 @@ export function InstallCodePanel({ onClose, onOpenJoin }) {
     }
 
     return (
-        <div class="card onboarding add-device" role="region" aria-label="Install code">
-            <h3>Install code</h3>
-            <p>Some devices join only with the install code printed on them (or in their QR code). Give the hub the
-                code shortly before you pair the device: the hub may not keep it across a restart. Adding a code
-                does not open pairing.</p>
+        <div class="card onboarding add-device" role="region" aria-label={t("Install code")}>
+            <h3>{t("Install code")}</h3>
+            <p>{t("Some devices join only with the install code printed on them (or in their QR code). Give the hub the code shortly before you pair the device: the hub may not keep it across a restart. Adding a code does not open pairing.")}</p>
             <div>
-                <label class="field-label" for="ic-code">Install code or the text of its QR code</label>
+                <label class="field-label" for="ic-code">{t("Install code or the text of its QR code")}</label>
                 <input id="ic-code" class="field-input" type="text" value={code} autocomplete="off" spellcheck={false}
-                       placeholder="83FED3407A939723A5C639B26916D505C3B5"
+                       translate="no" placeholder="83FED3407A939723A5C639B26916D505C3B5"
                        onInput={(e) => { setCode(e.currentTarget.value); setError(""); }} />
             </div>
             <div>
-                <label class="field-label" for="ic-ieee">IEEE address (only if the text has none)</label>
+                <label class="field-label" for="ic-ieee">{t("IEEE address (only if the text has none)")}</label>
                 <input id="ic-ieee" class="field-input" type="text" value={ieee} autocomplete="off" spellcheck={false}
-                       placeholder="0x00124B0001020304"
+                       translate="no" placeholder="0x00124B0001020304"
                        onInput={(e) => { setIeee(e.currentTarget.value); setError(""); }} />
             </div>
             <label>
                 <input type="checkbox" checked={fixCrc} onChange={(e) => setFixCrc(e.currentTarget.checked)} />{" "}
-                The label's CRC is wrong: let the hub recompute it
+                {t("The label's CRC is wrong: let the hub recompute it")}
             </label>
             {error && <p class="error-text" role="alert">{error}</p>}
             <div class="btn-strip">
-                <button class="primary" onClick={add} disabled={busy}>Add code</button>
-                <button onClick={addAndJoin} disabled={busy}>Add and open join</button>
-                <button onClick={onClose}>Close</button>
+                <button class="primary" onClick={add} disabled={busy}>{t("Add code")}</button>
+                <button onClick={addAndJoin} disabled={busy}>{t("Add and open join")}</button>
+                <button onClick={onClose}>{t("Close")}</button>
             </div>
         </div>
     );

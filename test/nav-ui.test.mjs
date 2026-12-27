@@ -20,6 +20,8 @@ async function open(route, w, h) {
     await until(`document.querySelector(".nav-toggle")`, "the header");
     await ev(`new Promise((r) => setTimeout(r, 150))`);
 }
+// The bar must fit in a wide system font too (the CI runner's is not this computer's): half a pixel more per letter is DejaVu Sans's width.
+const widerFont = () => ev(`document.head.insertAdjacentHTML("beforeend", "<style>nav a { letter-spacing: .5px }</style>")`);
 const shown = (sel) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).display !== "none"`);
 const toggle = () => ev(`document.querySelector(".nav-toggle").click()`);
 const expanded = () => ev(`document.querySelector(".nav-toggle").getAttribute("aria-expanded")`);
@@ -32,6 +34,7 @@ test("hamburger at 1023, full nav at 1024", { skip, timeout: 40000 }, async () =
     await until(`document.querySelectorAll("header nav a").length === 12`, "the 12th link, Map");
     assert.equal(await shown(".nav-toggle"), false, "no hamburger at 1024");
     assert.equal(await shown("header nav"), true, "the nav is shown at 1024");
+    await widerFont();
     const m = await ev(`(() => {
         const bar = document.querySelector("header").getBoundingClientRect(), dot = document.querySelector(".ws-dot").getBoundingClientRect();
         const de = document.documentElement;
@@ -40,23 +43,25 @@ test("hamburger at 1023, full nav at 1024", { skip, timeout: 40000 }, async () =
                 const r = a.getBoundingClientRect();
                 return r.left < bar.left || r.right > bar.right || r.top < bar.top || r.bottom > bar.bottom + 1;
             }).map((a) => a.textContent.trim()),
-            dotWidth: dot.width, dotInside: dot.left >= 0 && dot.right <= innerWidth,
+            dotWidth: dot.width, free: dot.left - [...document.querySelectorAll("header nav a")].at(-1).getBoundingClientRect().right, dotInside: dot.left >= 0 && dot.right <= innerWidth,
             overflow: de.scrollWidth - de.clientWidth,
         };
     })()`);
     assert.deepEqual(m.outside, [], "links outside the header bar");
     assert.ok(m.dotWidth > 0, `the status light is squeezed to ${m.dotWidth} px`);
+    assert.ok(m.free >= 0, "the status light covers the last link");
     assert.ok(m.dotInside, "the status light is off the screen");
     assert.ok(m.overflow <= 0, `scrolls sideways by ${m.overflow} px`);
 });
 
-test("the longer Ukrainian names fit the bar at 1024 and 1240 too", { skip, timeout: 40000 }, async () => {
+test("the longer Ukrainian names fit the bar too", { skip, timeout: 40000 }, async () => {
     await open("/info", 1024, 900);
     await ev(`localStorage.setItem("lang", "uk")`);
     try {
-        for (const w of [1024, 1240]) {
+        for (const w of [1024, 1140, 1240, 1360]) {
             await open("/info", w, 900);
             await until(`document.querySelector("header nav a[href*=settings]")?.textContent === "Налаштування" && document.querySelectorAll("header nav a").length === 12`, "the menu in Ukrainian");
+            await widerFont();
             const m = await ev(`(() => {
                 const last = [...document.querySelectorAll("header nav a")].at(-1).getBoundingClientRect(), dot = document.querySelector(".ws-dot").getBoundingClientRect();
                 return { free: Math.round(dot.left - last.right), dot: dot.width > 0 && dot.right <= innerWidth };

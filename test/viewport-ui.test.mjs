@@ -124,6 +124,16 @@ test("desktop nav @ 1280×900", { skip, timeout: 40000 }, async () => {
 // The New Rule dialog on a phone, with the 47-character device name in its pickers: the box stays inside the screen (a long option must
 // not widen it), does not scroll sideways, and its footer buttons are on screen. REACH counts everything in .modal-box as swipeable, so
 // this is the check on the dialog itself. The width is the emulated one (360), not innerWidth: that grows with an overflowing page.
+// A file input is as wide as its own words, in the system's font: the import card grew with it (31 px off the screen in DejaVu Sans).
+test("the import card's file inputs fit in a wide font @ 360×800", { skip, timeout: 40000 }, async () => {
+    await setViewport(360, 800);
+    await navigate("/settings");
+    await until(`document.querySelector('.login-field input[type="file"]')`, "the import card");
+    await ev(`document.head.insertAdjacentHTML("beforeend", '<style>input[type="file"] { letter-spacing: 3px }</style>')`);
+    const over = await ev(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
+    assert.ok(over <= 0, `scrolls sideways by ${over} px`);
+});
+
 test("New Rule dialog fits @ 360×800", { skip, timeout: 40000 }, async () => {
     const W = 360;
     await setViewport(W, 800);

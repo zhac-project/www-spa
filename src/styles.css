@@ -315,7 +315,7 @@ nav a.active { background: var(--nav-link-active-bg); color: var(--header-fg); f
  * the dark header fill is a LIGHT blue, so a white ring only reaches 2.86:1
  * there. --bg flips with the theme, giving 4.06:1 light and 6.11:1 dark. */
 .ws-dot {
-    width: 10px; height: 10px; border-radius: 50%;
+    width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
     background: var(--ws-default); margin-left: auto; transition: background .3s;
     box-shadow: 0 0 0 2px var(--bg);
 }
@@ -835,9 +835,14 @@ textarea {
 /* ── Responsive ────────────────────────────────────────────────────── */
 /* The brand, the 12 links (Map shows on a hub with the network map) and the status light need about 990 px in one row: from 1024 px
  * up (a desktop, unchanged) the header is the full bar, below it folds into the hamburger. */
-/* In a language with longer words the links need about 1200 px: on a smaller desktop they stand closer together. */
-@media (min-width: 1024px) and (max-width: 1239px) {
+/* These widths leave room for a wide system font (DejaVu Sans, some Linux desktops). In a language with longer words the links need
+ * up to 1300 px: on a smaller desktop they stand closer together. */
+@media (min-width: 1024px) and (max-width: 1359px) {
     html:not(:lang(en)) nav a { padding-inline: 6px; font-size: 13px; }
+}
+@media (min-width: 1024px) and (max-width: 1139px) {
+    nav a { padding-inline: 11px; }
+    html:not(:lang(en)) nav a { padding-inline: 5px; font-size: 12px; }
 }
 @media (max-width: 1023px) {
     .nav-toggle { display: block; order: 1; }   /* after the .ws-dot, which pushes both to the right edge */
@@ -1228,6 +1233,7 @@ textarea {
 .login-steps { margin: 0; padding-left: 20px; color: var(--muted); display: grid; gap: 4px; }
 .login-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-base); }
 .login-field input {
+    min-width: 0; max-width: 100%;   /* a file input is as wide as its words: with a wide font it left a phone's screen */
     padding: 10px 12px;
     font-size: var(--text-base);
     border: 1px solid var(--border);

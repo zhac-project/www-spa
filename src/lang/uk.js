@@ -693,6 +693,7 @@ export default {
     "Not placed": "Не розміщено",
     "Not present": "Немає",
     "Not reported": "Немає даних",
+    "not reported yet": "ще не отримано",
     "Not running": "Не працює",
     "Not saved, could not read the script list: {error}": "Не збережено, не вдалося прочитати список скриптів: {error}",
     "Not seen in scan": "Не знайдено під час сканування",

@@ -21,7 +21,8 @@ const HOOK = `(() => {
         if (d && d.exposes && String(d.ieee).toLowerCase() === "${PLUG.toLowerCase()}") {
             Object.assign(d, { vendor: "Moes", model: "BHT-002" });
             d.exposes = [{ name: "preset", type: "enum", access: 3, values: ["hold", "program"] },
-                         { name: "program", type: "text", access: 3 }, { name: "zones", type: "text", access: 3 }];
+                         { name: "program", type: "text", access: 3 }, { name: "zones", type: "text", access: 3 },
+                         { name: "smoke", type: "binary", access: 1 }, { name: "identify", type: "enum", access: 2 }];
             d.attrs = { preset: "hold", zones: { a: [1, 2] } };
             if (!sessionStorage.noProgram) d.attrs.program = ${JSON.stringify(PROGRAM)};
         }
@@ -67,7 +68,7 @@ test("the raw row is gone, and another object is shown as JSON, never [object Ob
     await statesTab();
     const rows = await ev(`Object.fromEntries([...document.querySelectorAll(".dev-states tbody tr")].map((r) =>
         [r.querySelector("code").textContent, r.querySelector("input, select")?.value ?? ""]))`);
-    assert.deepEqual(Object.keys(rows), ["preset", "zones"]);
+    assert.deepEqual(Object.keys(rows), ["preset", "smoke", "zones"]);
     assert.equal(rows.zones, '{"a":[1,2]}');
 });
 
@@ -91,4 +92,11 @@ test("a thermostat that reported no program yet: every period is needed, then th
     const [{ value }] = await ev(`window.__sent`);
     assert.equal(Object.keys(value).length, 36);
     assert.deepEqual([value.sunday_p4_hour, value.sunday_p4_minute, value.sunday_p4_temperature], [20, 0, 20]);
+});
+
+test("a read-only property the device has not reported yet has a row that says so", { skip, timeout: 60000 }, async () => {
+    await statesTab();
+    const row = (k) => ev(`[...document.querySelectorAll(".dev-states tr")].find((r) => r.cells[0].textContent === "${k}")?.textContent ?? null`);
+    assert.equal(await row("smoke"), "smokenot reported yetread-only");
+    assert.equal(await row("identify"), null);   // write-only: the Commands tab
 });

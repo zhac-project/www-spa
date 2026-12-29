@@ -637,7 +637,8 @@ test("a_value_the_hub_dropped_leaves_the_page", { skip, timeout: 60000 }, async 
     assert.equal(await ev(`${Q(".editable-label input")}?.value`), "half a na", "the name being typed stays");
     await tab("States");
     await until(row("energy"), "the values again");
-    assert.deepEqual(await ev(`[${["old_read", "old_pushed", "power"].map((k) => `!!${row(k)}`)}]`), [false, false, false], "the dropped ones are gone");
+    assert.deepEqual(await ev(`[${["old_read", "old_pushed"].map((k) => `!!${row(k)}`)}]`), [false, false], "the dropped ones are gone");
+    assert.match(await ev(`${row("power")}.textContent`), /not reported yet/, "one the device has keeps its row, without the value");
     assert.equal((await gets()).length, asked, "the hub is not asked again");
     assert.deepEqual(await ev(`Object.keys(window.__m.deviceDetails.value[${JSON.stringify(PLUG_IEEE)}].attrs)`),
         ["state", "energy", "voltage", "current", "power_outage_memory"], "the tile's copy too");

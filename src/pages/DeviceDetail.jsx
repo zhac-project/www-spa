@@ -537,11 +537,12 @@ function StatesTab({ d, ieee }) {
     const lightKeys = cardKeys(channels);
     // Timers live on their own tab; their on_at / off_at keys leave this table.
     const timerRead = k => timerGangs(d).length > 0 && isTimerReadKey(k);
-    // Settings the device has not reported yet (a Tuya MCU often sends them
-    // only at power-up) still get a row, so they can be set: writable
-    // state+set exposes. Write-only ones live on the Commands tab.
+    // What the device has not reported yet still gets a row: a setting so it
+    // can be set (a Tuya MCU often sends them only at power-up), a reading so
+    // it is seen to exist (a smoke sensor reports smoke when it changes).
+    // Write-only ones live on the Commands tab.
     const unreported = Object.values(exposeMap)
-        .filter(e => (e.access & ACCESS_SET) && (e.access & ACCESS_STATE) && !(e.name in attrs))
+        .filter(e => (e.access & ACCESS_STATE) && !(e.name in attrs))
         .map(e => e.name)
         .filter(k => !lightKeys.has(k));
     const keys = [...Object.keys(attrs), ...unreported].filter(k => !scheduleDays.includes(k) && !(program && k === "program") && !lightKeys.has(k) && !timerRead(k)).sort();
@@ -824,8 +825,10 @@ function AttrRow({ ieee, k, v, expose }) {
             <tr>
                 <td><code class="mono">{k}</code></td>
                 <td>
-                    <span class="ro-val">{formatReadonly(v)}</span>
-                    {expose?.unit && <span class="ro-unit"> {expose.unit}</span>}
+                    {v === undefined ? <span class="muted">{t("not reported yet")}</span> : <>
+                        <span class="ro-val">{formatReadonly(v)}</span>
+                        {expose?.unit && <span class="ro-unit"> {expose.unit}</span>}
+                    </>}
                 </td>
                 <td><span class="ro-tag">{t("read-only")}</span></td>
             </tr>

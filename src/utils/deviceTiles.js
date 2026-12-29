@@ -6,7 +6,7 @@
 //
 // Row order: writable on/off states, lights (state + brightness as one), read-only numbers with a unit,
 // read-only binaries, the last button action. A read-only row waits for the device's first report (the
-// States tab does the same: reported attrs, plus writable ones that have not reported yet).
+// States tab lists every property, reported or not).
 import { lightChannels } from "../light.js";
 import { gangLabel } from "../timer.js";
 import { fmtSince } from "../utils.js";

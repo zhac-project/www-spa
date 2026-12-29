@@ -138,6 +138,9 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Device page, States: every property of a device is listed at once,** with "not reported yet" where the device has sent no
+  value. A property that can only be read was missing until its first report, so a new smoke detector seemed to have a battery
+  only.
 - **With a wide system font (DejaVu Sans on some Linux desktops) the header and the Settings page keep to the screen.** On a window
   just over 1024 px the menu squeezed the connection light away; on a phone the file fields of the network import went past the edge.
 - **Devices, tiles: a press on a switch right after its tile appeared could show the old state.** The command went to the hub,

@@ -9,6 +9,7 @@ import { ZONE_NAMES, posixFor, zoneLabel, browserZone, pickZone } from "../tz.js
 import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { IoCard } from "./IoCard.jsx";
+import { ZigbeeCard } from "./ZigbeeCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
 import { HubsCard } from "./HubsCard.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
@@ -95,14 +96,6 @@ export function SettingsPage() {
             showToast(t("Forgotten"), "ok");
             loadWifi();
         }
-        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
-    }
-
-    // Zigbee network ------------------------------------------------------
-    async function doZigbeeReset() {
-        // The hub keeps settings, rules and scripts: only the network and its devices go (PB-06).
-        if (!confirm(t("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay."))) return;
-        try { await call("zigbee.reset"); showToast(t("Reset — rebooting"), "ok"); }
         catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
     }
 
@@ -352,12 +345,7 @@ export function SettingsPage() {
                     </Card>
                 )}
 
-                <Card title={t("Zigbee network")}>
-                    <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                        {t("A new Zigbee network with new keys: every paired device is forgotten and must be paired again. Settings, rules, scripts and sign-in stay. The hub restarts.")}
-                    </p>
-                    <button class="danger small" onClick={doZigbeeReset}>{t("Factory reset Zigbee")}</button>
-                </Card>
+                <ZigbeeCard />
 
                 <Card title={t("Misc")}>
                     <ToggleRow label={t("Metrics")}
@@ -379,7 +367,7 @@ export function SettingsPage() {
                     )}
                     {d.metrics_mqtt_enabled !== undefined && <MetricsMqttRows d={d} write={writeSettings} />}
                     {d.auth_enabled && d.api_token && (
-                        <ApiTokenRow token={d.api_token} />
+                        <ApiTokenRow token={d.api_token} old={d.token_old} />
                     )}
                     <ApiTokenSetupRow />
                     {d.restart && (
@@ -925,13 +913,13 @@ function RestartHubButton() {
 // no signal/store state, so navigating away re-masks. Copy goes through
 // utils/clipboard.js, which falls back off the Clipboard API on the
 // hub's plain-HTTP origin instead of just failing.
-function ApiTokenRow({ token }) {
+function ApiTokenRow({ token, old }) {
     const [shown, setShown] = useState(false);
     async function copy() {
         const ok = await copyText(token);
         showToast(ok ? t("Token copied") : t("Clipboard unavailable — reveal + copy manually"), ok ? "ok" : "err");
     }
-    return (
+    return (<>
         <div class="field-hint" style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span>{t("API token:")}</span>
             <code class="mono">{shown ? token : "•".repeat(12)}</code>
@@ -946,7 +934,12 @@ function ApiTokenRow({ token }) {
                 setTimeout(() => location.reload(), 400);
             }}>{t("Use here")}</button>
         </div>
-    );
+        {old && (
+            <p class="error-text">
+                {t("An older version made this token, and it can be guessed. Change the admin password: that makes a new one. Programs that use the token, such as Home Assistant, then need the new one.")}
+            </p>
+        )}
+    </>);
 }
 
 // Change the admin password (POST /api/auth/password). Requires the current

@@ -259,6 +259,7 @@ let crash = process.env.DEMO_CRASH === "none" ? null
 const GROUPS = { groups: [{ id: 1, name: "living_room", members: DEVICES.slice(1, 3).map((d) => d.ieee) }] };
 let permitUntil = 0;
 
+const zigbeeNet = { zigbee_channel: 15, zigbee_key_old: !!process.env.DEMO_KEY_OLD };
 function status() {
     return {
         sku: "wired", net_transport: "ethernet", target: "esp32p4", cores: 2, revision: 130,
@@ -272,6 +273,7 @@ function status() {
         mqtt_connected: true, mqtt_active: true, mqtt_enabled: true, mqtt_root_topic: "zhac",
         ws_clients: 1, device_count: DEVICES.length,
         zigbee_present: true, zigbee_ok: !process.env.DEMO_RADIO_DOWN,
+        ...zigbeeNet,
         ...(process.env.DEMO_RADIO_DOWN ? { radio_error: "radio_crashed" } : {}),
         ...(crash && crash.fresh ? { reset_reason: "panic", last_crash: { task: crash.task, pc: crash.pc, cause: crash.cause, elf: crash.elf } } : {}),   // the boot the crash caused
         clock_set: demoClockSet,
@@ -657,6 +659,16 @@ const COMMANDS = {
     // The hub's answer: the beeps (a muted speaker plays none) and the LED blink; the demo board has both.
     "hub.identify": () => ({ sound: !SOUND.muted, led: true }),
     // Judges nothing: the hub does that. An empty code gets its error text, any other the IEEE it was given (or one).
+    "zigbee.settings.set": (a) => {   // the real hub takes 40 s for a key, 10 s for a channel; here 2 s
+        const what = a.new_key === true ? "key" : "channel";
+        zigbeeNet.zigbee_change = { what, state: "running" };
+        setTimeout(() => {
+            if (what === "key") zigbeeNet.zigbee_key_old = false;
+            else zigbeeNet.zigbee_channel = a.channel;
+            zigbeeNet.zigbee_change = { what, state: "done" };
+        }, 2000);
+        return {};
+    },
     "zigbee.install_code.add": (a) => {
         if (!String(a.code ?? "").trim()) throw new Error("install code: code required");
         return { ieee: a.ieee || "0x00124B0001020304", bytes: 18, crc_fixed: !!a.fix_crc };

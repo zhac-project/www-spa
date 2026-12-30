@@ -14,6 +14,11 @@ across the ZHAC platform.
   or joins one with its code, and lists the other hubs: name, address, whether the hub answers, and how many events did not
   reach it. The rule help has the new action `hub.event <hub> <event>` and the trigger `Event#<hub>/<event>`. Needs a hub
   with API 1.4; with an older one the card is not shown.
+- **Settings > Zigbee network: another channel, or a new network key, for the running network** (needs the matching hub
+  firmware). The devices stay; the card says what must be switched on, follows the change and says how it ended, and names a
+  network key that an older version made.
+- **Settings says when the API token should be replaced** (needs the matching hub firmware): under the token, while it is one
+  that an older version made. Changing the admin password makes a new one.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
   until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
   hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own

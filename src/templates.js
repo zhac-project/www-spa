@@ -20,6 +20,8 @@ export const RULE_TEMPLATES = [
       dsl: "ON BUTTON#action=\"single\" DO zigbee.toggle LIGHT state ENDON" },
     { name: msg("Lights off at 22:30"),
       dsl: "ON Time#Cron=0 30 22 * * * DO zigbee.set LIGHT state 0 ENDON" },
+    { name: msg("Lights on at sunset (set the location in Settings › Time)"),
+      dsl: "ON Time#Sunset DO zigbee.set LIGHT state 1 ENDON" },
     { name: msg("Water leak: close the valve and alert"),
       dsl: "ON LEAK_SENSOR#water_leak=1 DO zigbee.set WATER_VALVE state 0 ; publish home/alert water_leak ENDON" },
     { name: msg("Too hot: MQTT alert above 28 °C"),

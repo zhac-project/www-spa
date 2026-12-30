@@ -41,6 +41,7 @@ zhac.set_attr(ieee_hex, key, value)  → bool
 zhac.get_attr(ieee_hex, key)    → int|string|bool|nil
 zhac.publish(topic, payload [, qos [, retain]])
 zhac.event(name)                        -- fires ON Event#<name> rules
+zhac.sun()                       → {up, sunrise, sunset} | nil  -- needs Settings › Time › Location
 zhac.telegram_settoken(token)           -- persist bot token on the hub.
 zhac.telegram_setchat(chat_id_str)     -- persist default chat id (string).
 zhac.telegram_send(text [, chat [, parse_mode]]) -- async send; returns bool.`}</pre>

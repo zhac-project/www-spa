@@ -9,7 +9,7 @@ import { rules, bootstrapRules, createRule, updateRule, enableRule,
          deleteRule as delRuleCall, runRule, ruleStatus, refreshRuleStatus } from "../stores/rules.js";
 import { fmtAgo, fmtSkip } from "../utils.js";
 import { devices, bootstrapDevices, setDeviceAttr, deviceDetails, loadDetails } from "../stores/devices.js";
-import { showToast, withToast, SUCCESS } from "../stores/ui.js";
+import { navigate, showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { t, tn, tx } from "../i18n.js";
 import { Modal } from "../components/Modal.jsx";
 import { CodeEditor } from "../components/CodeEditor.jsx";
@@ -234,6 +234,13 @@ export function RulesPage() {
                     <p>{tx("{clock}, so scheduled rules ({cron}) and Lua cron handlers are waiting. Other rules work as usual. The hub gets the time from the internet, or from a browser that opens its web UI; after a power cut without internet it needs it again.",
                         { clock: <strong>{t("The hub's clock is not set yet")}</strong>, cron: <code>Time#Cron</code> })}</p>
                     <button onClick={useThisClock}>{t("Use this device's time")}</button>
+                </div>
+            )}
+            {status.value.location === "" && rules.value.some((r) => /^\s*ON\s+Time#Sun/.test(r.dsl)) && (
+                <div class="card clock-unset" role="status">
+                    <p>{tx("{place}, so rules at sunrise and sunset are waiting: Settings › Time.",
+                        { place: <strong>{t("The hub's location is not set yet")}</strong> })}</p>
+                    <button onClick={() => navigate("settings")}>{t("Open Settings")}</button>
                 </div>
             )}
             {rules.value.length === 0 ? (

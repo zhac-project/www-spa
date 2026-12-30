@@ -10,6 +10,8 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Time has a Location field**, for rules at sunrise and sunset, and shows today's times. The Rules page says when
+  such a rule waits because no location is set; there is a template and a help entry. On a firmware without it nothing changes.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
   until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
   hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own

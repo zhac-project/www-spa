@@ -42,6 +42,7 @@ export function RuleHelp() {
             <Examples rules={[
                 `ON System#Boot DO log hub started ENDON`,
                 `ON Time#Cron=0 0 22 * * * DO zigbee.set lamp state 0 ENDON`,
+                `ON Time#Sunset-30 DO zigbee.set lamp state 1 ENDON`,
                 `ON Event#motion_detected DO zigbee.set lamp state 1 ENDON`,
                 `ON Rules#Timer=1 DO zigbee.set lamp state 0 ENDON`,
                 `ON Mqtt#home/alarm DO log alarm message ENDON`,
@@ -49,6 +50,8 @@ export function RuleHelp() {
             ]} />
             <p class="field-hint">{tx("Cron fields are sec, min, hour, day of month, month, weekday. Timer index 1–8. {offline} fires when a device is silent for 1 h and does not answer a ping (battery: 48 h).",
                 { offline: <code>Offline</code> })}</p>
+            <p class="field-hint">{tx("{sunrise} and {sunset} may carry minutes before or after, up to 720. They need the hub's location: Settings › Time.",
+                { sunrise: <code>Time#Sunrise</code>, sunset: <code>Time#Sunset</code> })}</p>
 
             <h4>{t("Actions")}</h4>
             <pre class="dsl-snippet">{`zigbee.set <device> <key> <value>      // set attribute by name

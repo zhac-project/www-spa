@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Settings › Zigbee network: another channel or a new key for the running network (its devices stay), and the reset
+// that forms a new one. A hub that does not report `zigbee_channel` has the reset only.
+import { useEffect, useState } from "preact/hooks";
+import { call } from "../ws/client.js";
+import { status, bootstrapStatus } from "../stores/status.js";
+import { showToast } from "../stores/ui.js";
+import { Card } from "../components/Card.jsx";
+import { t } from "../i18n.js";
+
+const CHANNELS = Array.from({ length: 16 }, (_, i) => 11 + i);
+
+function changeText({ what, state, error }) {
+    if (state === "running") {
+        return what === "key" ? t("The devices are getting the new key. Keep the hub on: about 40 seconds.")
+                              : t("The network is moving to the new channel. Keep the hub on: about 10 seconds.");
+    }
+    if (state === "done") return t("Done. Make a new full backup: an older one holds the old network.");
+    switch (error) {
+        case "not_saved":        return t("The hub could not save the change. The network is as it was.");
+        case "not_sent":         return t("The radio did not take the request. The network is as it was.");
+        case "restart_needed":   return t("The devices use the new key, the hub does not yet. Restart the hub.");
+        case "hub_did_not_move": return t("The hub is still on the old channel, the devices may have moved. Choose the new channel again.");
+        default:                 return error;
+    }
+}
+
+export function ZigbeeCard() {
+    const d = status.value || {};
+    const change = d.zigbee_change;
+    const running = change?.state === "running";
+    const [channel, setChannel] = useState(null);
+
+    useEffect(() => {
+        if (!running) return;
+        const timer = setInterval(() => bootstrapStatus().catch(() => {}), 3000);
+        return () => clearInterval(timer);
+    }, [running]);
+
+    async function start(args, question) {
+        if (!confirm(question)) return;
+        try { await call("zigbee.settings.set", args); }
+        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
+        setChannel(null);
+        bootstrapStatus().catch(() => {});
+    }
+    const stay = t("Devices on mains power must be on now. Battery devices follow when they wake up; one that does not has to be paired again and keeps its name and rules.");
+
+    async function reset() {
+        // The hub keeps settings, rules and scripts: only the network and its devices go (PB-06).
+        if (!confirm(t("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay."))) return;
+        try { await call("zigbee.reset"); showToast(t("Reset — rebooting"), "ok"); }
+        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
+    }
+
+    return (
+        <Card title={t("Zigbee network")}>
+            {d.zigbee_channel !== undefined && (
+                <>
+                    <label>{t("Channel")}
+                        <select value={channel ?? d.zigbee_channel} disabled={running}
+                                onChange={(e) => setChannel(Number(e.currentTarget.value))}>
+                            {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                    </label>
+                    <p class="field-hint">{t("11, 15, 20 and 25 lie between the usual Wi-Fi channels. Some devices do not work on 26.")}</p>
+                    {d.zigbee_key_old && !running && (
+                        <p class="error-text">{t("An older version made this network's key, and it can be guessed. Give the network a new one.")}</p>
+                    )}
+                    <div class="btn-strip" style="margin-bottom:8px">
+                        <button class="primary small" disabled={running || channel === null || channel === d.zigbee_channel}
+                                onClick={() => start({ channel }, `${t("Move the Zigbee network to channel {channel}?", { channel })} ${stay}`)}>
+                            {t("Change channel")}
+                        </button>
+                        <button class="small" disabled={running}
+                                onClick={() => start({ new_key: true }, `${t("Give the Zigbee network a new key?")} ${stay}`)}>
+                            {t("New network key")}
+                        </button>
+                    </div>
+                    {change && (
+                        <p class={change.state === "failed" ? "error-text" : "field-hint"} role="status">{changeText(change)}</p>
+                    )}
+                </>
+            )}
+            <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
+                {t("A new Zigbee network with new keys: every paired device is forgotten and must be paired again. Settings, rules, scripts and sign-in stay. The hub restarts.")}
+            </p>
+            <button class="danger small" onClick={reset}>{t("Factory reset Zigbee")}</button>
+        </Card>
+    );
+}

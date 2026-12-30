@@ -9,6 +9,7 @@ import { ZONE_NAMES, posixFor, zoneLabel, browserZone, pickZone } from "../tz.js
 import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { IoCard } from "./IoCard.jsx";
+import { ZigbeeCard } from "./ZigbeeCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
 import { Badge } from "../components/Badge.jsx";
@@ -94,14 +95,6 @@ export function SettingsPage() {
             showToast(t("Forgotten"), "ok");
             loadWifi();
         }
-        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
-    }
-
-    // Zigbee network ------------------------------------------------------
-    async function doZigbeeReset() {
-        // The hub keeps settings, rules and scripts: only the network and its devices go (PB-06).
-        if (!confirm(t("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay."))) return;
-        try { await call("zigbee.reset"); showToast(t("Reset — rebooting"), "ok"); }
         catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
     }
 
@@ -351,12 +344,7 @@ export function SettingsPage() {
                     </Card>
                 )}
 
-                <Card title={t("Zigbee network")}>
-                    <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                        {t("A new Zigbee network with new keys: every paired device is forgotten and must be paired again. Settings, rules, scripts and sign-in stay. The hub restarts.")}
-                    </p>
-                    <button class="danger small" onClick={doZigbeeReset}>{t("Factory reset Zigbee")}</button>
-                </Card>
+                <ZigbeeCard />
 
                 <Card title={t("Misc")}>
                     <ToggleRow label={t("Metrics")}

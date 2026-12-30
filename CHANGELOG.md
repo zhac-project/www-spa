@@ -10,6 +10,8 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Misc has the list of hosts that rules and scripts may call** with `http.get`, `http.post` and Lua's
+  `zhac.http_*`; the help on the Rules and Scripts pages describes them. On a firmware without it nothing changes.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
   until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
   hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own

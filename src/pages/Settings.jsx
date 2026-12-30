@@ -52,6 +52,10 @@ export function SettingsPage() {
         if (d.timezone != null && zone === undefined) setZone(pickZone(d.timezone, browserZone()));
     }, [d.timezone]);
 
+    // Which hosts rules and scripts may call: null until status lands, undefined on a firmware without it.
+    const [hosts, setHosts] = useState(null);
+    useEffect(() => { if (d.http_allow != null && hosts === null) setHosts(d.http_allow); }, [d.http_allow]);
+
     async function useThisClock() {
         const ok = await lendBrowserClock();
         showToast(ok ? t("Hub clock set from this device") : t("The hub did not take the time"),
@@ -377,6 +381,18 @@ export function SettingsPage() {
                         </>
                     )}
                     {d.metrics_mqtt_enabled !== undefined && <MetricsMqttRows d={d} write={writeSettings} />}
+                    {d.http_allow !== undefined && (
+                        <div style="margin:12px 0">
+                            <label>{t("Hosts that rules and scripts may call")}<input type="text" value={hosts ?? ""} maxLength={255} translate="no"
+                                      placeholder="192.168.1.60, *.example.com" autocapitalize="off" spellcheck={false}
+                                      onInput={(e) => setHosts(e.currentTarget.value)} /></label>
+                            <p class="field-hint">
+                                {tx("For {get} and {post}. Names or addresses with commas between them, each with a port if it is not the usual one: {port}. {any} allows every host. Empty: no requests.",
+                                    { get: <code>http.get</code>, post: <code>http.post</code>, port: <code>192.168.1.60:8080</code>, any: <code>*</code> })}
+                            </p>
+                            <button class="primary small" onClick={() => writeSettings({ http_allow: (hosts ?? "").trim() })}>{t("Save hosts")}</button>
+                        </div>
+                    )}
                     {d.auth_enabled && d.api_token && (
                         <ApiTokenRow token={d.api_token} />
                     )}

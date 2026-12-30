@@ -277,6 +277,7 @@ function status() {
         clock_set: demoClockSet,
         device_ota: true, ota_extra_feeds: ota.extra,   // Firmware update card (R10), and Settings' switch for IKEA's and LEDVANCE's lists
         ntp_server: demoNtpServer,
+        http_allow: demoHosts,
         timezone: demoTz,   // the firmware formats local_time in it; the demo just uses this machine's clock
         ...(demoClockSet ? { local_time: new Date().toLocaleString("sv-SE").slice(0, 16) } : {}),
         metrics_mqtt_enabled: demoMetricsMqtt, metrics_mqtt_interval_s: demoMetricsSecs,
@@ -320,6 +321,7 @@ function logs() {
 const find = (ieee) => DEVICES.find((d) => d.ieee.toLowerCase() === String(ieee || "").toLowerCase());
 let demoClockSet = !process.env.DEMO_CLOCK_UNSET;
 let demoNtpServer = "pool.ntp.org";
+let demoHosts = "";   // which hosts http.get and http.post may call
 let demoTz = "";
 let demoMetrics = false, demoMetricsMqtt = false, demoMetricsSecs = 60;
 
@@ -512,6 +514,10 @@ const COMMANDS = {
             const next = linkThresholds(a.link_thresholds);
             if (!next) throw new Error("bad settings");
             demoLink = next;
+        }
+        if (typeof a.http_allow === "string") {
+            if (/[/\s]\S*$/.test(a.http_allow.replace(/,\s*/g, ","))) throw new Error("bad settings");   // the firmware's check, roughly
+            demoHosts = a.http_allow;
         }
         if (a.ntp_server !== undefined) demoNtpServer = String(a.ntp_server) || "pool.ntp.org";
         if (typeof a.timezone === "string") demoTz = a.timezone;

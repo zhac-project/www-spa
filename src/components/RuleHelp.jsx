@@ -64,7 +64,11 @@ pwm.set <pin> <0-100>                  // duty in percent for a pwm pin
 strip.set <pin> #RRGGBB [0-100]        // fill a strip pin with one colour; brightness, default 100
 strip.off <pin>                        // every LED of a strip pin off
 sound.play <name> [0-100] [loop]       // a built-in sound (Settings › Sound); capped at 70
-sound.stop [<name>]                    // stop; with a name, only that sound`}</pre>
+sound.stop [<name>]                    // stop; with a name, only that sound
+http.get <url>                         // HTTP request; its host must be on the list in Settings › Misc
+http.post <url> <text>                 // the same with a text, for example JSON`}</pre>
+            <p class="field-hint">{tx("In {get} and {post}, {value} is the trigger's value. The rule does not wait for the answer; a script can read it: {api}.",
+                { get: <code>http.get</code>, post: <code>http.post</code>, value: <code>%value%</code>, api: <code>zhac.http_get</code> })}</p>
             <p class="field-hint">{tx("A rule {timer} is lost when the hub restarts. To switch a mains plug, relay or light off after a while, use its own timer, which the hub keeps: {example} (minutes, 1–1440; 0 cancels).",
                 { timer: <code>timer</code>, example: <code>zigbee.set Lamp off_in 5</code> })}</p>
             <p class="field-hint">{tx("{pin} is the name from Settings › I/O or the GPIO number. Inputs and ADC pins are triggers on the Hub I/O device: {example}",

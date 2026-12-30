@@ -933,7 +933,7 @@ function ApiTokenRow({ token, old }) {
         </div>
         {old && (
             <p class="error-text">
-                {t("An older version made this token, and it can be guessed. Change the admin password: that makes a new one. Programs that use the token, such as Home Assistant, then need the new one.")}
+                {t("This token can be guessed: an older version made it, or it was made with an ADC pin in use on an ESP32-P4 chip before v3. Change the admin password: that makes a new one. Programs that use the token, such as Home Assistant, then need the new one.")}
             </p>
         )}
     </>);

@@ -12,7 +12,8 @@ across the ZHAC platform.
 
 - **Settings > Zigbee network: another channel, or a new network key, for the running network** (needs the matching hub
   firmware). The devices stay; the card says what must be switched on, follows the change and says how it ended, and names a
-  network key that an older version made.
+  network key that can be guessed. A network import keeps the count of the old network's channel changes, so its devices
+  follow the next one.
 - **Settings says when the API token should be replaced** (needs the matching hub firmware): under the token, while it is one
   that an older version made. Changing the admin password makes a new one.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;

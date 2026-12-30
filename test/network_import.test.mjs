@@ -11,7 +11,7 @@ const backupFile = (over = {}) => JSON.stringify({
     metadata: { version: 1, format: "zigpy/open-coordinator-backup", source: "zigbee-herdsman@test",
                 internal: { date: "2026-12-01T10:00:00.000Z" } },
     coordinator_ieee: "00124b0012345678", pan_id: "1a62", extended_pan_id: "dddddddddddddddd",
-    nwk_update_id: 0, security_level: 5, channel: 11, channel_mask: [11],
+    nwk_update_id: 4, security_level: 5, channel: 11, channel_mask: [11],
     network_key: { key: KEY, sequence_number: 0, frame_counter: 123456 },
     devices: [
         { nwk_address: "c9e8", ieee_address: "00158d0001234567", is_child: true },
@@ -86,7 +86,7 @@ const z2m = (file, dbText) => buildImport({ source: "zigbee2mqtt", backup: parse
 test("open_backup_parses_network_and_devices", () => {
     const b = parseOpenBackup(backupFile());
     assert.deepEqual(b.network, {
-        coordinator_ieee: "00124b0012345678", pan_id: "1a62", extended_pan_id: "dddddddddddddddd", channel: 11,
+        coordinator_ieee: "00124b0012345678", pan_id: "1a62", extended_pan_id: "dddddddddddddddd", channel: 11, nwk_update_id: 4,
         network_key: KEY, network_key_seq: 0, nwk_frame_counter: 123456,
     });
     assert.deepEqual(b.devices.map(({ ieee, nwk }) => ({ ieee, nwk })), [
@@ -183,7 +183,7 @@ test("build_import_matches_v1_shape", () => {
     const { imp, noNwk, nwkTaken } = buildImport({ source: "zigbee2mqtt", backup, db: parseZ2mDatabase(db), names });
     assert.deepEqual(imp, {
         format: "zhac-network-import", version: 1, source: "zigbee2mqtt", created: 1796119200,
-        network: { coordinator_ieee: "00124b0012345678", pan_id: "1a62", extended_pan_id: "dddddddddddddddd", channel: 11,
+        network: { coordinator_ieee: "00124b0012345678", pan_id: "1a62", extended_pan_id: "dddddddddddddddd", channel: 11, nwk_update_id: 4,
                    network_key: KEY, network_key_seq: 0, nwk_frame_counter: 123456 },
         devices: [
             { ieee: "00158d0001234567", nwk: "c9e8", name: "Kitchen door", type: "end_device", manufacturer: "LUMI",

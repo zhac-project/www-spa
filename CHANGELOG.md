@@ -10,6 +10,8 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings says when the API token should be replaced** (needs the matching hub firmware): under the token, while it is one
+  that an older version made. Changing the admin password makes a new one.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
   until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
   hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own

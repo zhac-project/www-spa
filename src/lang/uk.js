@@ -78,6 +78,7 @@ export default {
     "Allow the cloud to disarm the alarm": "Дозволити хмарі знімати з охорони",
     "Allowed: {range}": "Допустимо: {range}",
     "An alarm always notifies: a push to the ZHAC app when the hub is linked to ZHAC Cloud, and a Telegram message when the hub's bot is set up.": "Про тривогу сповіщається завжди: push у застосунок ZHAC, якщо хаб під’єднано до ZHAC Cloud, і повідомлення в Telegram, якщо налаштовано бота хаба.",
+    "An older version made this token, and it can be guessed. Change the admin password: that makes a new one. Programs that use the token, such as Home Assistant, then need the new one.": "Цей токен створила старіша версія, і його можна вгадати. Змініть пароль адміністратора: тоді хаб зробить новий. Програмам, які користуються токеном, наприклад Home Assistant, потім потрібен новий.",
     "Another device is updating ({link}). The hub runs one update at a time.": "Оновлюється інший пристрій ({link}). Хаб виконує лише одне оновлення за раз.",
     "any##core": "будь-яке",
     "Anyone who can press the button can then disarm: no code is asked.": "Тоді зняти з охорони зможе будь-хто, хто може натиснути кнопку: код не запитується.",

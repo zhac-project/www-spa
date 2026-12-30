@@ -395,10 +395,10 @@ export function SettingsPage() {
                                       placeholder="192.168.1.60, *.example.com" autocapitalize="off" spellcheck={false}
                                       onInput={(e) => setHosts(e.currentTarget.value)} /></label>
                             <p class="field-hint">
-                                {tx("For {get} and {post}. Names or addresses with commas between them, each with a port if it is not the usual one: {port}. {any} allows every host. Empty: no requests.",
+                                {tx("For {get} and {post}. Names or addresses with commas between them. With a port only that port, without one every port: {port}. {any} allows every host. Empty: no requests.",
                                     { get: <code>http.get</code>, post: <code>http.post</code>, port: <code>192.168.1.60:8080</code>, any: <code>*</code> })}
                             </p>
-                            <button class="primary small" onClick={() => writeSettings({ http_allow: (hosts ?? "").trim() })}>{t("Save hosts")}</button>
+                            <button class="small" style="margin-top:6px" onClick={() => writeSettings({ http_allow: (hosts ?? "").trim() })}>{t("Save hosts")}</button>
                         </div>
                     )}
                     {d.auth_enabled && d.api_token && (

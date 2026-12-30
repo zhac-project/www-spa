@@ -409,7 +409,7 @@ export default {
     "Flood": "Затоплення",
     "For a broker with its own or a self-signed certificate: the hub then trusts that certificate only, whoever signed it. {command} prints it. Empty: the usual certificate authorities.": "Для брокера з власним чи самопідписаним сертифікатом: хаб тоді довіряє лише цьому сертифікату, хто б його не підписав. Відбиток виводить команда {command}. Порожнє поле — звичайні центри сертифікації.",
     "For an image that is not a published release. Use an {file} file (not the full-flash image); the hub downloads it itself, so the URL must be reachable from its network.": "Для образу, який не є опублікованим випуском. Потрібен файл {file} (не повний образ флеш-пам’яті); хаб завантажує його сам, тож URL має бути доступний з його мережі.",
-    "For {get} and {post}. Names or addresses with commas between them, each with a port if it is not the usual one: {port}. {any} allows every host. Empty: no requests.": "Для {get} і {post}. Імена або адреси через кому, з портом, якщо він не звичайний: {port}. {any} дозволяє всі хости. Порожньо — жодних запитів.",
+    "For {get} and {post}. Names or addresses with commas between them. With a port only that port, without one every port: {port}. {any} allows every host. Empty: no requests.": "Для {get} і {post}. Імена або адреси через кому. З портом дозволено лише цей порт, без порту всі: {port}. {any} дозволяє всі хости. Порожньо — жодних запитів.",
     "Forget credentials": "Забути дані доступу",
     "Forget remote credentials and disconnect?": "Забути дані віддаленого доступу й від’єднатися?",
     "Forget the WiFi network?": "Забути мережу Wi-Fi?",

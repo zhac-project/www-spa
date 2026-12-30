@@ -42,6 +42,7 @@ export function RuleHelp() {
             <Examples rules={[
                 `ON System#Boot DO log hub started ENDON`,
                 `ON Time#Cron=0 0 22 * * * DO zigbee.set lamp state 0 ENDON`,
+                `ON Time#Sunset-30 DO zigbee.set lamp state 1 ENDON`,
                 `ON Event#motion_detected DO zigbee.set lamp state 1 ENDON`,
                 `ON Event#house_b/door_open DO sound.play doorbell ENDON`,
                 `ON Event#*/fire DO sound.play siren loop ENDON`,
@@ -51,6 +52,8 @@ export function RuleHelp() {
             ]} />
             <p class="field-hint">{tx("Cron fields are sec, min, hour, day of month, month, weekday. Timer index 1–8. {offline} fires when a device is silent for 1 h and does not answer a ping (battery: 48 h).",
                 { offline: <code>Offline</code> })}</p>
+            <p class="field-hint">{tx("{sunrise} and {sunset} may carry minutes before or after, up to 720. They need the hub's location: Settings › Time.",
+                { sunrise: <code>Time#Sunrise</code>, sunset: <code>Time#Sunset</code> })}</p>
 
             <p class="field-hint">{tx("{named} is the event {event} that a neighbour hub, {hub}, sent with {action}; {any} takes the event from any neighbour hub (Settings › Neighbour hubs).",
                 { named: <code>Event#house_b/door_open</code>, event: <code>door_open</code>, hub: <code>house_b</code>, action: <code>hub.event</code>, any: <code>Event#*/fire</code> })}</p>

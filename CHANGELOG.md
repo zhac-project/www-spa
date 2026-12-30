@@ -10,6 +10,8 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Time has a Location field**, for rules at sunrise and sunset, and shows today's times. The Rules page says when
+  such a rule waits because no location is set; there is a template and a help entry. On a firmware without it nothing changes.
 - **Settings > Neighbour hubs.** Several ZHAC hubs in one network can send events to each other's rules. The card makes a group
   or joins one with its code, and lists the other hubs: name, address, whether the hub answers, and how many events did not
   reach it. The rule help has the new action `hub.event <hub> <event>` and the trigger `Event#<hub>/<event>`. Needs a hub

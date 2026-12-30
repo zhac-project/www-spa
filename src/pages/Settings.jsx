@@ -54,6 +54,11 @@ export function SettingsPage() {
         if (d.timezone != null && zone === undefined) setZone(pickZone(d.timezone, browserZone()));
     }, [d.timezone]);
 
+    // Where the hub is, for rules at sunrise and sunset: null until status lands, undefined on a firmware without it.
+    const [place, setPlace] = useState(null);
+    useEffect(() => { if (d.location != null && place === null) setPlace(d.location); }, [d.location]);
+    const placeBad = !!place?.trim() && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(place);
+
     async function useThisClock() {
         const ok = await lendBrowserClock();
         showToast(ok ? t("Hub clock set from this device") : t("The hub did not take the time"),
@@ -329,11 +334,25 @@ export function SettingsPage() {
                             </label>
                         )}
                         {d.local_time && <p class="field-hint">{t("Hub time now: {time}", { time: d.local_time })}</p>}
+                        {d.location !== undefined && (
+                            <>
+                                <label>{t("Location")}<input type="text" value={place ?? ""} placeholder="50.45, 30.52" translate="no"
+                                                          maxLength={40} aria-invalid={placeBad}
+                                                          onInput={(e) => setPlace(e.currentTarget.value)} /></label>
+                                {placeBad && <p class="error-text">{t("Two numbers with a point and a comma between them, for example 50.45, 30.52.")}</p>}
+                                <p class="field-hint">
+                                    {t("Latitude and longitude, for rules at sunrise and sunset. The hub works the times out itself and keeps two decimals, about a kilometre.")}
+                                    {d.sunrise && " " + t("Today: sunrise {rise}, sunset {set}.", { rise: d.sunrise, set: d.sunset })}
+                                </p>
+                            </>
+                        )}
                         <div class="btn-strip" style="margin-top:8px">
-                            <button class="primary small"
-                                    onClick={() => writeSettings(zone
-                                        ? { ntp_server: ntp.trim(), timezone: posixFor(zone) }
-                                        : { ntp_server: ntp.trim() }, t("Time settings saved"))}>
+                            <button class="primary small" disabled={placeBad}
+                                    onClick={() => writeSettings({
+                                        ntp_server: ntp.trim(),
+                                        ...(zone ? { timezone: posixFor(zone) } : {}),
+                                        ...(d.location !== undefined ? { location: (place ?? "").trim() } : {}),
+                                    }, t("Time settings saved"))}>
                                 {t("Save")}
                             </button>
                             {d.clock_set === false &&

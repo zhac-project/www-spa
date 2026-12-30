@@ -159,6 +159,8 @@ const RULES = [
       dsl: "ON front_door#contact=0 DO publish home/alert front_door_open ENDON" },
     { id: 3, enabled: false, trigger_type: 2, rule_type: 0, name: "Lamp off at 23:30",
       dsl: "ON Time#Cron=0 30 23 * * * DO zigbee.set living_room_lamp state 0 ENDON" },
+    { id: 4, enabled: true, trigger_type: 8, rule_type: 0, name: "Lamp on at sunset",
+      dsl: "ON Time#Sunset DO zigbee.set living_room_lamp state 1 ENDON" },
 ];
 const SCRIPTS = {
     heating_schedule: `-- Lower the radiator valve at night, raise it in the morning.
@@ -279,6 +281,7 @@ function status() {
         clock_set: demoClockSet,
         device_ota: true, ota_extra_feeds: ota.extra,   // Firmware update card (R10), and Settings' switch for IKEA's and LEDVANCE's lists
         ntp_server: demoNtpServer,
+        location: demoPlace, ...(demoPlace ? { sunrise: "07:58", sunset: "16:02" } : {}),   // the firmware works them out
         timezone: demoTz,   // the firmware formats local_time in it; the demo just uses this machine's clock
         ...(demoClockSet ? { local_time: new Date().toLocaleString("sv-SE").slice(0, 16) } : {}),
         metrics_mqtt_enabled: demoMetricsMqtt, metrics_mqtt_interval_s: demoMetricsSecs,
@@ -323,6 +326,7 @@ const find = (ieee) => DEVICES.find((d) => d.ieee.toLowerCase() === String(ieee 
 let demoClockSet = !process.env.DEMO_CLOCK_UNSET;
 let demoNtpServer = "pool.ntp.org";
 let demoTz = "";
+let demoPlace = process.env.DEMO_NO_PLACE ? "" : "50.45,30.52";   // where the hub is, for Time#Sunrise and Time#Sunset
 let demoMetrics = false, demoMetricsMqtt = false, demoMetricsSecs = 60;
 
 // ── Safety (alarm.cpp / alarm_core.cpp): one state machine per profile ────
@@ -517,6 +521,7 @@ const COMMANDS = {
         }
         if (a.ntp_server !== undefined) demoNtpServer = String(a.ntp_server) || "pool.ntp.org";
         if (typeof a.timezone === "string") demoTz = a.timezone;
+        if (typeof a.location === "string") demoPlace = a.location.replace(" ", "");
         if (typeof a.metrics_enabled === "boolean") demoMetrics = a.metrics_enabled;
         if (typeof a.ota_extra_feeds === "boolean") ota.extra = a.ota_extra_feeds;
         if (typeof a.metrics_mqtt_enabled === "boolean") demoMetricsMqtt = a.metrics_mqtt_enabled;

@@ -20,6 +20,7 @@ function changeText({ what, state, error }) {
     switch (error) {
         case "not_saved":        return t("The hub could not save the change. The network is as it was.");
         case "not_sent":         return t("The radio did not take the request. The network is as it was.");
+        case "devices_not_told": return t("The hub is on the new channel, but the devices were not told. Choose the old channel again.");
         case "restart_needed":   return t("The devices use the new key, the hub does not yet. Restart the hub.");
         case "hub_did_not_move": return t("The hub is still on the old channel, the devices may have moved. Choose the new channel again.");
         default:                 return error;
@@ -66,7 +67,7 @@ export function ZigbeeCard() {
                     </label>
                     <p class="field-hint">{t("11, 15, 20 and 25 lie between the usual Wi-Fi channels. Some devices do not work on 26.")}</p>
                     {d.zigbee_key_old && !running && (
-                        <p class="error-text">{t("An older version made this network's key, and it can be guessed. Give the network a new one.")}</p>
+                        <p class="error-text">{t("This network's key can be guessed if this hub made it with an older version, or with an ADC pin in use on an ESP32-P4 chip before v3. Give the network a new one. A key that came with an import from another hub is fine.")}</p>
                     )}
                     <div class="btn-strip" style="margin-bottom:8px">
                         <button class="primary small" disabled={running || channel === null || channel === d.zigbee_channel}

@@ -53,10 +53,10 @@ test("a channel is sent after a yes, and the card follows the hub", { skip, time
 
 test("an old key is named, and a new one takes the note away", { skip, timeout: 40000 }, async () => {
     await open();
-    assert.match(await text(), /it can be guessed/);
+    assert.match(await text(), /can be guessed/);
     await press("New network key");
     await until(`window.__log.sent.length`, "the call");
     assert.deepEqual(await ev(`window.__log.sent`), [{ cmd: "zigbee.settings.set", args: { new_key: true } }]);
     await until(`/Done\\./.test(${CARD}.textContent)`, "the end", 10000);
-    assert.doesNotMatch(await text(), /it can be guessed/);
+    assert.doesNotMatch(await text(), /can be guessed/);
 });

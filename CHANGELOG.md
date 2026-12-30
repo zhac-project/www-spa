@@ -10,6 +10,8 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Misc has the list of hosts that rules and scripts may call** with `http.get`, `http.post` and Lua's
+  `zhac.http_*`; the help on the Rules and Scripts pages describes them. On a firmware without it nothing changes.
 - **Settings > Time has a Location field**, for rules at sunrise and sunset, and shows today's times. The Rules page says when
   such a rule waits because no location is set; there is a template and a help entry. On a firmware without it nothing changes.
 - **Settings > Neighbour hubs.** Several ZHAC hubs in one network can send events to each other's rules. The card makes a group

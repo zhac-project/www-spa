@@ -23,5 +23,6 @@ const ERRORS = new Map(Object.entries({
     other_group: msg("This hub is in another group, or in none"),
     not_a_hub: msg("The neighbour hub is not at this address"),
     self: msg("This is the address of this hub"),
+    safe_mode: msg("Not available: the hub is in safe mode"),
 }));
 export const hubError = (word) => (ERRORS.has(word) ? t(ERRORS.get(word)) : word);

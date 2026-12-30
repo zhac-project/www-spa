@@ -35,6 +35,8 @@ test("a refusal carries the hub's word, and hubError says it in the page's words
     reply = { status: 400, body: { error: "bad_code" } };
     await assert.rejects(hubsDo("join", {}), (e) => e.message === "bad_code" && e.status === 400);
     assert.equal(hubError("bad_code"), "This is not a group code");
+    reply = { status: 503, body: { error: "safe_mode" } };
+    await assert.rejects(loadHubs(), (e) => hubError(e.message) === "Not available: the hub is in safe mode");
     assert.equal(hubError("a word of a newer firmware"), "a word of a newer firmware");
     assert.equal(hubError("constructor"), "constructor");
 });

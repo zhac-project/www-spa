@@ -700,6 +700,7 @@ export default {
     "Not a SHA-256 fingerprint: 64 hex digits, colons allowed.": "Це не відбиток SHA-256: потрібно 64 шістнадцяткові цифри, двокрапки дозволені.",
     "Not armed.": "Не поставлено на охорону.",
     "Not available on this build": "Недоступно в цій збірці",
+    "Not available: the hub is in safe mode": "Недоступно: хаб працює в безпечному режимі",
     "Not connected": "Не під’єднано",
     "not connected": "немає з’єднання з хабом",
     "Not everything started": "Запустилося не все",

@@ -281,7 +281,7 @@ function status() {
         ...(demoClockSet ? { local_time: new Date().toLocaleString("sv-SE").slice(0, 16) } : {}),
         metrics_mqtt_enabled: demoMetricsMqtt, metrics_mqtt_interval_s: demoMetricsSecs,
         ...(process.env.DEMO_NTP_DHCP && demoNtpServer === "pool.ntp.org" ? { ntp_dhcp_server: "192.168.1.1" } : {}),
-        ota: true, fw: "v2026091801", identify: true, link_thresholds: demoLink,
+        ota: true, vpn: true, fw: "v2026091801", identify: true, link_thresholds: demoLink,
         ...(process.env.DEMO_STORAGE_ERROR ? { storage_error: true } : {}),
         ota_state: process.env.DEMO_OTA_PENDING ? "pending" : "verified",
         ...(process.env.DEMO_OTA_ROLLBACK ? { ota_rollback_reason: "Zigbee radio not ready (it was before the update)" } : {}),
@@ -775,6 +775,10 @@ const SOUND = { volume: 40, max_volume: 70, muted: false };
 const soundState = () => ({ present: true, ...SOUND, playing: null,
     sounds: SOUND_TABLE.map(([name, ms, loop, urgent]) => ({ name, ms, loop: !!loop, urgent: !!urgent })) });
 
+// ── VPN: any file with an [Interface] is taken, and the tunnel is up at the second look ──
+let VPN = null;
+const vpnState = () => VPN ? { state: VPN.looks++ ? "up" : "connecting", address: "10.8.0.5", server: "vpn.example.org", port: 51820 } : { state: "none" };
+
 // ── HTTP: the REST calls the UI makes, then static dist/ ───────────────────
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json" };
 const server = createServer(async (req, res) => {
@@ -831,6 +835,13 @@ const server = createServer(async (req, res) => {
         }
         if (sub === "/play" && req.method === "POST") return json(200, { ok: true });
         if (sub === "/stop" && req.method === "POST") return json(200, { ok: true });
+    }
+    if (url.pathname === "/api/vpn") {
+        let body = ""; for await (const c of req) body += c;
+        if (req.method === "PUT" && !body.includes("[Interface]")) return json(400, { error: "private_key" });
+        if (req.method === "PUT") VPN = { looks: 0 };
+        if (req.method === "DELETE") VPN = null;
+        return json(200, vpnState());
     }
     if (url.pathname.startsWith("/api/")) return json(501, { error: "not simulated by the demo hub" });
     const rel = normalize(url.pathname === "/" ? "index.html" : url.pathname.slice(1));

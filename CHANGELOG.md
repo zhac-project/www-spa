@@ -10,6 +10,10 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > VPN (WireGuard)**, on firmware built with the WireGuard client: paste the client file of your WireGuard server
+  and the hub joins that network. The card shows whether it is connected and the hub's address there, says in words what is
+  wrong with a file the hub refuses, and warns while sign-in is off. The file's keys are never shown again. Not tested on
+  hardware yet.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
   until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
   hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own

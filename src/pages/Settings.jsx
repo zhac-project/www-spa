@@ -10,6 +10,7 @@ import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { IoCard } from "./IoCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
+import { VpnCard } from "./VpnCard.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { fmtSince } from "../utils.js";
@@ -399,6 +400,8 @@ export function SettingsPage() {
                 <IoCard />
 
                 <SoundCard />
+
+                {d.vpn && <VpnCard signIn={!!d.auth_enabled} />}
 
                 <BackupCard status={d} />
 

@@ -10,6 +10,7 @@ import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { IoCard } from "./IoCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
+import { HubsCard } from "./HubsCard.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { fmtSince } from "../utils.js";
@@ -399,6 +400,8 @@ export function SettingsPage() {
                 <IoCard />
 
                 <SoundCard />
+
+                <HubsCard />
 
                 <BackupCard status={d} />
 

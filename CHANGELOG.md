@@ -10,6 +10,10 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Neighbour hubs.** Several ZHAC hubs in one network can send events to each other's rules. The card makes a group
+  or joins one with its code, and lists the other hubs: name, address, whether the hub answers, and how many events did not
+  reach it. The rule help has the new action `hub.event <hub> <event>` and the trigger `Event#<hub>/<event>`. Needs a hub
+  with API 1.4; with an older one the card is not shown.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
   until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
   hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own
@@ -138,6 +142,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Rule help:** the limits said 63 characters for every event name and MQTT topic. That is the trigger's limit; `event` and
+  `publish` take 31.
 - **Device page, States: every property of a device is listed at once,** with "not reported yet" where the device has sent no
   value. A property that can only be read was missing until its first report, so a new smoke detector seemed to have a battery
   only.

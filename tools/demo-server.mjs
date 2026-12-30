@@ -775,6 +775,33 @@ const SOUND = { volume: 40, max_volume: 70, muted: false };
 const soundState = () => ({ present: true, ...SOUND, playing: null,
     sounds: SOUND_TABLE.map(([name, ms, loop, urgent]) => ({ name, ms, loop: !!loop, urgent: !!urgent })) });
 
+// ── Neighbour hubs: whoever joins with a code finds two neighbours, one of them silent; a new group is empty ──
+const NO_GROUP = { group: false };
+const HUBS_CODE = "zhac-group-000102030405060708090a0b0c0d0e0f";
+let HUBS = NO_GROUP;
+const hubGroup = (name, hubs) => ({ group: true, name, searching: false, hubs });
+function hubsOp(b) {   // the new state, or an error word
+    const named = /^[a-z][a-z0-9_-]{0,14}$/.test(b.name ?? "");
+    switch (b.op) {
+    case "create": case "join":
+        if (HUBS.group) return "in_group";
+        if (!named) return "bad_name";
+        if (b.op === "create") return hubGroup(b.name, []);
+        if (!/^zhac-group-[0-9a-f]{32}$/i.test((b.code ?? "").trim())) return "bad_code";
+        return hubGroup(b.name, [{ name: "house_b", ip: "192.0.2.11", up: true, error: "", lost: 0, ago_s: 2 },
+                                 { name: "house_c", ip: "192.0.2.12", up: false, error: "no_answer", lost: 3, ago_s: 7300 }]);
+    }
+    if (b.op === "leave") return NO_GROUP;
+    if (!HUBS.group) return "no_group";
+    switch (b.op) {
+    case "rename": return !named ? "bad_name" : HUBS.hubs.some((h) => h.name === b.name) ? "name_taken" : { ...HUBS, name: b.name };
+    case "remove": return HUBS.hubs.some((h) => h.name === b.name) ? { ...HUBS, hubs: HUBS.hubs.filter((h) => h.name !== b.name) } : "unknown_hub";
+    case "add": return /^\d+(\.\d+){3}$/.test(b.ip ?? "") ? { ...HUBS, note: { ip: b.ip, error: "other_group" } } : "bad_ip";
+    case "search": return { ...HUBS, note: undefined };
+    default: return "bad_request";
+    }
+}
+
 // ── HTTP: the REST calls the UI makes, then static dist/ ───────────────────
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json" };
 const server = createServer(async (req, res) => {
@@ -831,6 +858,15 @@ const server = createServer(async (req, res) => {
         }
         if (sub === "/play" && req.method === "POST") return json(200, { ok: true });
         if (sub === "/stop" && req.method === "POST") return json(200, { ok: true });
+    }
+    if (url.pathname === "/api/hubs") {
+        if (req.method === "GET") return json(200, HUBS);
+        let body = ""; for await (const c of req) body += c;
+        const b = JSON.parse(body);
+        if (b.op === "code" && HUBS.group) return json(200, { code: HUBS_CODE });
+        const next = hubsOp(b);
+        if (typeof next === "string") return json(400, { error: next });
+        return json(200, HUBS = next);
     }
     if (url.pathname.startsWith("/api/")) return json(501, { error: "not simulated by the demo hub" });
     const rel = normalize(url.pathname === "/" ? "index.html" : url.pathname.slice(1));

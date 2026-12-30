@@ -43,6 +43,8 @@ export function RuleHelp() {
                 `ON System#Boot DO log hub started ENDON`,
                 `ON Time#Cron=0 0 22 * * * DO zigbee.set lamp state 0 ENDON`,
                 `ON Event#motion_detected DO zigbee.set lamp state 1 ENDON`,
+                `ON Event#house_b/door_open DO sound.play doorbell ENDON`,
+                `ON Event#*/fire DO sound.play siren loop ENDON`,
                 `ON Rules#Timer=1 DO zigbee.set lamp state 0 ENDON`,
                 `ON Mqtt#home/alarm DO log alarm message ENDON`,
                 `ON Offline#kitchen_plug DO publish home/alert plug_offline ENDON`,
@@ -50,11 +52,16 @@ export function RuleHelp() {
             <p class="field-hint">{tx("Cron fields are sec, min, hour, day of month, month, weekday. Timer index 1–8. {offline} fires when a device is silent for 1 h and does not answer a ping (battery: 48 h).",
                 { offline: <code>Offline</code> })}</p>
 
+            <p class="field-hint">{tx("{named} is the event {event} that a neighbour hub, {hub}, sent with {action}; {any} takes the event from any neighbour hub (Settings › Neighbour hubs).",
+                { named: <code>Event#house_b/door_open</code>, event: <code>door_open</code>, hub: <code>house_b</code>, action: <code>hub.event</code>, any: <code>Event#*/fire</code> })}</p>
+
             <h4>{t("Actions")}</h4>
             <pre class="dsl-snippet">{`zigbee.set <device> <key> <value>      // set attribute by name
 zigbee.toggle <device> <key>           // flip binary attr (0↔1)
 publish <topic> <payload>              // MQTT publish
 event <name>                           // fire internal event
+hub.event <hub> <event>                // send an event to a neighbour hub
+hub.event * <event>                    // send it to every hub of the group
 timer <index> <ms>                     // rule countdown (ms 0 = stop it)
 log <message>                          // serial log (INFO)
 script.run "<name>"                    // run /scripts/<name>.lua
@@ -115,8 +122,8 @@ zhac.set_attr("0x...", "brightness", cur == 0 and 128 or 0)`}</pre>
                 <li>{t("Attribute key: 27 chars")}</li>
                 <li>{tx("{set} value: 95 chars", { set: <code>zigbee.set</code> })}</li>
                 <li>{t("Cron expression: 63 chars")}</li>
-                <li>{t("Event name: 63 chars")}</li>
-                <li>{t("MQTT topic: 63 chars")}</li>
+                <li>{tx("Event name: 31 chars, 47 in {action}", { action: <code>hub.event</code> })}</li>
+                <li>{tx("MQTT topic: 63 chars in a trigger, 31 in {publish}", { publish: <code>publish</code> })}</li>
                 <li>{t("Timer indices: 1–8")}</li>
                 <li>{t("Value expression: 48 chars, 12 operations, parens 6 deep")}</li>
                 <li>{t("Rule source length: 499 bytes")}</li>

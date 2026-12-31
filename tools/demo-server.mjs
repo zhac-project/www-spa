@@ -680,6 +680,14 @@ const COMMANDS = {
         }, 2000);
         return {};
     },
+    "zigbee.channel_scan": () => {   // the real hub takes 25 s
+        zigbeeNet.zigbee_change = { what: "scan", state: "running" };
+        setTimeout(() => {
+            zigbeeNet.zigbee_change = { what: "scan", state: "done", best: 25, noise:
+                [-78, -58, -49, -52, -71, -64, -55, -50, -54, -76, -88, -90, -87, -91, -93, null] };
+        }, 2000);
+        return {};
+    },
     "zigbee.install_code.add": (a) => {
         if (!String(a.code ?? "").trim()) throw new Error("install code: code required");
         return { ieee: a.ieee || "0x00124B0001020304", bytes: 18, crc_fixed: !!a.fix_crc };

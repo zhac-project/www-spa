@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// node --test -- Settings › Zigbee network in a real browser (test/browser-harness.mjs): another channel, a new key, how the hub's
-// progress shows, and that nothing is sent without a yes. Skipped when there is no Chrome (CHROME_BIN names one).
+// node --test -- Settings › Zigbee network in a real browser (test/browser-harness.mjs): another channel, a new key, how loud the
+// channels are, how the hub's progress shows, and that nothing is sent without a yes. Skipped when there is no Chrome (CHROME_BIN names one).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until } from "./browser-harness.mjs";
@@ -59,4 +59,22 @@ test("an old key is named, and a new one takes the note away", { skip, timeout: 
     assert.deepEqual(await ev(`window.__log.sent`), [{ cmd: "zigbee.settings.set", args: { new_key: true } }]);
     await until(`/Done\\./.test(${CARD}.textContent)`, "the end", 10000);
     assert.doesNotMatch(await text(), /can be guessed/);
+});
+
+test("the noise of the channels: no question, a row for each, the hub's advice", { skip, timeout: 40000 }, async () => {
+    await open();
+    const own = await ev(`${CARD}.querySelector("select").value`);
+    await press("Measure noise");
+    await until(`/listens to one channel after the other/.test(${CARD}.textContent)`, "the progress");
+    assert.deepEqual(await ev(`window.__log.sent.map((m) => m.cmd)`), ["zigbee.channel_scan"]);
+    assert.deepEqual(await ev(`window.__log.confirms`), [], "listening changes nothing");
+    assert.equal(await ev(`${button("Change channel")}.disabled && ${button("New network key")}.disabled`), true);
+    await until(`${CARD}.querySelector(".noise-table")`, "the table", 10000);
+    const rows = await ev(`[...${CARD}.querySelectorAll(".noise-table tbody tr")].map((r) => [...r.cells].map((c) => c.textContent).join("|"))`);
+    assert.equal(rows.length, 16);
+    assert.equal(rows[0], "11|-78||");
+    assert.equal(rows[14], "25|-93||" + (own === "25" ? "in use" : "quieter"));
+    assert.equal(rows[15], "26|–||", "the radio gave no value");
+    assert.equal(rows.filter((r) => r.endsWith("|in use")).length, 1);
+    assert.doesNotMatch(await text(), /Make a new full backup/, "a scan changes nothing");
 });

@@ -21,6 +21,8 @@ across the ZHAC platform.
   or joins one with its code, and lists the other hubs: name, address, whether the hub answers, and how many events did not
   reach it. The rule help has the new action `hub.event <hub> <event>` and the trigger `Event#<hub>/<event>`. Needs a hub
   with API 1.4; with an older one the card is not shown.
+- **Settings > Zigbee network measures the noise on every channel** (needs the matching hub firmware): a bar for each of the 16,
+  the channel in use, and the hub's advice when another one is clearly quieter.
 - **Settings > Zigbee network: another channel, or a new network key, for the running network** (needs the matching hub
   firmware). The devices stay; the card says what must be switched on, follows the change and says how it ended, and names a
   network key that can be guessed. A network import keeps the count of the old network's channel changes, so its devices

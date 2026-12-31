@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings › Zigbee network: another channel or a new key for the running network (its devices stay), and the reset
-// that forms a new one. A hub that does not report `zigbee_channel` has the reset only.
+// Settings › Zigbee network: another channel or a new key for the running network (its devices stay), how loud each
+// channel is, and the reset that forms a new one. A hub that does not report `zigbee_channel` has the reset only.
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../ws/client.js";
 import { status, bootstrapStatus } from "../stores/status.js";
@@ -12,6 +12,10 @@ import { t } from "../i18n.js";
 const CHANNELS = Array.from({ length: 16 }, (_, i) => 11 + i);
 
 function changeText({ what, state, error }) {
+    if (what === "scan") {
+        return state === "running" ? t("The hub listens to one channel after the other: about 25 seconds. The network goes on.")
+            : t("The radio gave no values. Try again; if that does not help, restart the hub.");
+    }
     if (state === "running") {
         return what === "key" ? t("The devices are getting the new key. Keep the hub on: about 40 seconds.")
                               : t("The network is moving to the new channel. Keep the hub on: about 10 seconds.");
@@ -27,6 +31,32 @@ function changeText({ what, state, error }) {
     }
 }
 
+// Judges nothing: `best` is the hub's word. A bar runs from -100 dBm (nothing there) to -30 (a transmitter next to the hub).
+function Noise({ noise, best, own }) {
+    return (
+        <>
+            {best > 0 && (
+                <p role="status">{best === own ? t("Channel {own} can stay: no other one is clearly quieter.", { own })
+                                               : t("Channel {best} is clearly quieter than {own}.", { best, own })}</p>
+            )}
+            <table class="noise-table">
+                <thead><tr><th>{t("Channel")}</th><th colspan="2">{t("Noise, dBm")}</th><th></th></tr></thead>
+                <tbody>
+                    {noise.map((v, i) => (
+                        <tr key={i} class={11 + i === own ? "own" : ""}>
+                            <td>{11 + i}</td>
+                            <td>{v ?? "–"}</td>
+                            <td class="noise-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, ((v ?? -100) + 100) / 0.7))}%` }} /></td>
+                            <td>{11 + i === own ? t("in use") : 11 + i === best ? t("quieter") : ""}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            <p class="field-hint">{t("A longer bar is more noise: Wi-Fi and other networks. The network's own devices are in the value of its channel. A move is worth it when devices drop out or answer late.")}</p>
+        </>
+    );
+}
+
 export function ZigbeeCard() {
     const d = status.value || {};
     const change = d.zigbee_change;
@@ -40,8 +70,8 @@ export function ZigbeeCard() {
     }, [running]);
 
     async function start(args, question) {
-        if (!confirm(question)) return;
-        try { await call("zigbee.settings.set", args); }
+        if (question && !confirm(question)) return;
+        try { await call(args ? "zigbee.settings.set" : "zigbee.channel_scan", args); }
         catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
         setChannel(null);
         bootstrapStatus().catch(() => {});
@@ -78,8 +108,9 @@ export function ZigbeeCard() {
                                 onClick={() => start({ new_key: true }, `${t("Give the Zigbee network a new key?")} ${stay}`)}>
                             {t("New network key")}
                         </button>
+                        <button class="small" disabled={running} onClick={() => start()}>{t("Measure noise")}</button>
                     </div>
-                    {change && (
+                    {change?.noise ? <Noise noise={change.noise} best={change.best} own={d.zigbee_channel} /> : change && (
                         <p class={change.state === "failed" ? "error-text" : "field-hint"} role="status">{changeText(change)}</p>
                     )}
                 </>

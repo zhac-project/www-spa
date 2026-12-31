@@ -1358,6 +1358,15 @@ details.card > summary + * { margin-top: 12px; }
 .netmap-empty p { max-width: 380px; margin: 0; }
 .netmap-progress .ota-progress { height: 8px; margin-top: 4px; }
 
+.noise-table { width: 100%; max-width: 420px; border-collapse: collapse; margin: 4px 0 8px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.noise-table th { text-align: left; font-weight: 500; color: var(--muted); }
+.noise-table th, .noise-table td { padding: 1px 12px 1px 0; white-space: nowrap; }
+.noise-table td:last-child { color: var(--muted); width: 1%; padding-right: 0; }
+.noise-table .noise-bar { width: 100%; }
+.noise-bar span { display: block; height: 8px; border-radius: 0 4px 4px 0; background: var(--border-strong); }
+.noise-table .own .noise-bar span { background: var(--blue); }
+.noise-table + .field-hint { margin-bottom: 12px; }
+
 /* ── Safety page (alarm profiles, spec 2026-11-24) ───────────────────── */
 .badge-off { background: var(--chip-bg); color: var(--muted); }
 .alarm-state { font-size: var(--text-lg); padding: 4px 12px; margin-bottom: 8px; }

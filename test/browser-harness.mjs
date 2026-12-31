@@ -103,7 +103,7 @@ export async function navigate(route) {
     const origin = await ev(`performance.timeOrigin`);
     const { errorText } = await send("Page.navigate", { url: `${base}/?load=${++loads}#${route}` });
     if (errorText) throw new Error(`could not open ${route}: ${errorText}`);
-    await until(`performance.timeOrigin !== ${origin}`, `the document at ${route}`);
+    await until(`performance.timeOrigin !== ${origin} && !!document.body`, `the document at ${route}`);   // no body yet while the head loads its script
 }
 export async function ev(expression) {
     const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });

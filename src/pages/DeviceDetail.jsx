@@ -14,6 +14,7 @@ import { copyText } from "../utils/clipboard.js";
 import { supportBadge, gapLine, deviceReport } from "../device_support.js";
 import { LightCard } from "../components/LightCard.jsx";
 import { TimerCard } from "../components/TimerCard.jsx";
+import { ValueLines } from "../components/ValueLines.jsx";
 import { call, on } from "../ws/client.js";
 import { withoutAttr } from "../utils/deviceMerge.js";
 import { SCHEDULE_DAYS, WEEKDAYS, PERIODS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
@@ -565,6 +566,7 @@ function StatesTab({ d, ieee }) {
                     </tbody>
                 </table>
             )}
+            <ValueLines d={d} />
         </div>
     );
 }

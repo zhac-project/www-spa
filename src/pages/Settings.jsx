@@ -40,11 +40,21 @@ async function chooseLanguage(id) {
     }
 }
 
+// Why a hub on Linux could not join the network it was given.
+function wifiError(error) {
+    switch (error) {
+        case "password":  return t("The hub could not join the network: the password is wrong.");
+        case "not_found": return t("The hub could not join the network: it is not in reach.");
+        case "failed":    return t("The hub could not join the network.");
+        default:          return null;
+    }
+}
+
 export function SettingsPage() {
     const d = status.value || {};
     const loaded = d.uptime != null;   // the first status has landed
-    // A hub with a Wi-Fi co-processor (P4 test variant) shows the WiFi card
-    // beside Ethernet. It has no AP mode and forgetting does not reboot.
+    // A hub with a Wi-Fi co-processor (P4 test variant), or on Linux with
+    // ZHAC_WIFI, shows the WiFi card beside Ethernet. Forgetting does not reboot.
     const hostedWifi = d.wifi_hosted === true;
 
     // Time ----------------------------------------------------------------
@@ -97,7 +107,7 @@ export function SettingsPage() {
         try {
             await call("wifi.connect", { ssid, pass });
             showToast(t("Connecting…"), "ok");
-            setTimeout(loadWifi, 8000);   // no reboot: show the outcome
+            for (const ms of [8000, 30000]) setTimeout(loadWifi, ms);   // no reboot: show the outcome
         }
         catch (e) { showToast(t("Connect failed: {error}", { error: e.message }), "err"); }
     }
@@ -221,10 +231,14 @@ export function SettingsPage() {
                     <div style="margin-bottom:12px">
                         {wifi == null ? "…" : (
                             wifi.mode === "off"
-                                ? <><Badge kind="warn">{wifi.ready === false ? t("Co-processor not answering") : t("Not connected")}</Badge>{wifi.ssid ? <>{" "}<strong>{wifi.ssid}</strong></> : null}</>
+                                ? <><Badge kind="warn">{wifi.ready === false ? t("Wi-Fi chip not answering") : t("Not connected")}</Badge>{wifi.ssid ? <>{" "}<strong>{wifi.ssid}</strong></> : null}</>
                                 : <><Badge kind="ok">{t("Connected")}</Badge>{" "}<strong>{wifi.ssid}</strong>{" "}{t("— IP: {ip} — RSSI: {rssi} dBm", { ip: wifi.ip, rssi: wifi.rssi })}</>
                         )}
                     </div>
+                    {wifiError(wifi?.error) && <p class="error-text" role="alert">{wifiError(wifi.error)}</p>}
+                    {wifi?.ap_ssid && <p class="muted">
+                        {t("You are on the hub's set-up network {name}. It closes when you press Connect: go back to your own network then and open http://{host}.local. If the hub cannot join, {name} is there again within two minutes.", { name: wifi.ap_ssid, host: d.hostname || "zhac" })}
+                    </p>}
                     <button type="button" class="secondary" disabled={scanning} onClick={doScan}>
                         {scanning ? t("Scanning…") : t("Scan Networks")}
                     </button>

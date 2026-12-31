@@ -13,6 +13,8 @@ across the ZHAC platform.
 - **Settings > Home modes**: what the whole home can be set to (`home`, `away`, `night`, an on/off, a number), for rules and
   scripts. The rule help describes the new `IF` and `FOR`, there are three templates that use them, and the Rules page says when a
   rule is counting its time or its condition did not hold. On a firmware without the modes the card is not shown.
+- **Settings > Ethernet sets a fixed address** for the hub, or the one from the router. The page says where to sign in to keep a new
+  address, and why a change was undone. On a firmware without it the card stays as it was.
 - **Device page > States has a chart of the last 24 hours** for every number the device reports. On a firmware without it the
   block is not shown.
 - **Device page > States has ready lines** for each value: a rule, a condition, an action, the script calls and the MQTT topics,

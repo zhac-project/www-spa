@@ -9,6 +9,7 @@ import { ZONE_NAMES, posixFor, zoneLabel, browserZone, pickZone } from "../tz.js
 import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { IoCard } from "./IoCard.jsx";
+import { EthernetCard } from "./EthernetCard.jsx";
 import { ModesCard } from "./ModesCard.jsx";
 import { ZigbeeCard } from "./ZigbeeCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
@@ -614,35 +615,6 @@ function RestoreState({ run }) {
                 <div class="ota-progress-label">{run.pct < 100 ? run.pct + " %" : t("Checking the file…")}</div>
             </div>
         </>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Ethernet card — the wired build's replacement for the WiFi card. Read-only:
-// the link comes up by itself (DHCP), so there is nothing to configure.
-// ---------------------------------------------------------------------------
-function EthernetCard() {
-    const [net, setNet] = useState(null);
-    useEffect(() => {
-        call("net.status").then(setNet).catch(() => setNet({}));
-    }, []);
-    const n = net || {};
-    const rows = [
-        [t("Link##ethernet"), n.link_up ? t("{speed} Mbit/s, {duplex} duplex", { speed: n.speed_mbps || "?", duplex: n.duplex || "?" }) : t("down##link")],
-        [t("Address"),  n.ip || "—"],
-        [t("Gateway"),  n.gateway || "—"],
-        [t("Hostname"), n.hostname ? n.hostname + ".local" : "—"],
-        [t("MAC"),      n.mac || "—"],
-    ];
-    return (
-        <Card title={t("Ethernet")}>
-            {net == null ? "…" : (
-                <table class="kv-table"><tbody>
-                    {rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
-                </tbody></table>
-            )}
-            <p class="field-hint">{t("The address comes from your router (DHCP).")}</p>
-        </Card>
     );
 }
 

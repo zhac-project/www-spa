@@ -819,6 +819,8 @@ const soundState = () => ({ present: true, ...SOUND, playing: null,
 // ── Neighbour hubs: whoever joins with a code finds two neighbours, one of them silent; a new group is empty ──
 const NO_GROUP = { group: false };
 let MODES = [];
+const NET_NOW = { ip: "192.168.1.47", netmask: "255.255.255.0", gateway: "192.168.1.1", dns: "192.168.1.1" };
+const NET = { saved: { mode: "dhcp" }, trial: null, until: 0, note: "" };
 const HUBS_CODE = "zhac-group-000102030405060708090a0b0c0d0e0f";
 let HUBS = NO_GROUP;
 const hubGroup = (name, hubs) => ({ group: true, name, searching: false, hubs });
@@ -909,6 +911,19 @@ const server = createServer(async (req, res) => {
         const next = hubsOp(b);
         if (typeof next === "string") return json(400, { error: next });
         return json(200, HUBS = next);
+    }
+    if (url.pathname === "/api/net/address") {   // Settings › Ethernet; the demo cannot move, so only its own address passes a trial
+        if (req.method === "PUT") {
+            let body = ""; for await (const c of req) body += c;
+            const a = JSON.parse(body);
+            if (a.mode === "fixed" && !/^(\d{1,3}\.){3}\d{1,3}$/.test(a.ip)) return json(400, { error: "ip must be an address such as 192.168.0.20" });
+            NET.until = Date.now() + 300e3; NET.trial = a; NET.note = "";
+            return json(200, { trial_s: 300 });
+        }
+        if (NET.trial && (NET.trial.mode === "dhcp" || NET.trial.ip === NET_NOW.ip)) { NET.saved = NET.trial; NET.trial = null; }
+        if (NET.trial && Date.now() > NET.until) { NET.trial = null; NET.note = "not_opened"; }
+        return json(200, { ...NET.saved, now: { mode: NET.saved.mode, ...NET_NOW }, note: NET.note,
+            ...(NET.trial && { trial: { ...NET.trial, left: Math.ceil((NET.until - Date.now()) / 1000) } }) });
     }
     if (url.pathname === "/api/modes") {   // Settings › Home modes; the hub's own check of a name, and of nothing else
         if (req.method === "PUT") {

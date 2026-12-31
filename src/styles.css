@@ -980,6 +980,9 @@ textarea {
 .light-preset[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .light-raw { font-size: var(--text-sm); color: var(--muted); }
 .light-raw summary { cursor: pointer; padding: 6px 0; }
+.net-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.net-form label:first-child { grid-column: 1 / -1; }
+.net-form input, .net-form select { width: 100%; box-sizing: border-box; }
 .value-lines, .value-chart { margin-top: 16px; }
 .value-lines > summary, .value-chart > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .chart-read { margin: 12px 0 8px; min-height: 1.5em; font-variant-numeric: tabular-nums; }
@@ -1397,7 +1400,7 @@ details.card > summary + * { margin-top: 12px; }
 .alarm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .alarm-name { flex: 1 1 160px; font-weight: var(--weight-medium); }
 .alarm-code { max-width: 160px; }
-.alarm-refusal { margin: 12px 0 0; padding: 10px 12px; border-left: 4px solid var(--warn); border-radius: var(--radius-control); background: var(--surface-sunken); }
+.alarm-refusal, .net-trial { margin: 12px 0 0; padding: 10px 12px; border-left: 4px solid var(--warn); border-radius: var(--radius-control); background: var(--surface-sunken); }
 .safety-add { display: inline-flex; align-items: center; gap: 6px; }
 .safety-menu-wrap { position: relative; }
 .safety-menu {

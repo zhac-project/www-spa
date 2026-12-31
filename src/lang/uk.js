@@ -39,7 +39,7 @@ export default {
     "Action in a rule": "Дія в правилі",
     "Add a panel": "Додати панель",
     "Add mode": "Додати режим",
-    "Add the panel here, then open the panel's own web page and enter this address and the panel's token in its connection settings.": "Додайте панель тут, потім відкрийте веб-сторінку самої панелі та введіть у її налаштуваннях підключення цю адресу й токен панелі.",
+    "Add the panel here. Then open the panel's own web page, set its connection from MQTT to the cloud one, and enter this address as \"Cloud URL\" and the token as \"Panel token\". This hub then takes the cloud's place.": "Додайте панель тут. Потім відкрийте веб-сторінку самої панелі, перемкніть підключення з MQTT на хмарне і введіть цю адресу в поле «Cloud URL», а токен — у «Panel token». Місце хмари тоді займає цей хаб.",
     "Address for the panel: {url}": "Адреса для панелі: {url}",
     "Address of the hub": "Адреса хаба",
     "As a table": "Таблицею",

@@ -14,6 +14,7 @@ import { ModesCard } from "./ModesCard.jsx";
 import { ZigbeeCard } from "./ZigbeeCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
 import { HubsCard } from "./HubsCard.jsx";
+import { PanelsCard } from "./PanelsCard.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { fmtSince } from "../utils.js";
@@ -429,6 +430,8 @@ export function SettingsPage() {
                 <SoundCard />
 
                 <HubsCard />
+
+                <PanelsCard />
 
                 <BackupCard status={d} />
 

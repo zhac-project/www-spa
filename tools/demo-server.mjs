@@ -821,6 +821,27 @@ const NO_GROUP = { group: false };
 let MODES = [];
 const NET_NOW = { ip: "192.168.1.47", netmask: "255.255.255.0", gateway: "192.168.1.1", dns: "192.168.1.1" };
 const NET = { saved: { mode: "dhcp" }, trial: null, until: 0, note: "" };
+// Settings › Wall panels: every token is the same one; a panel is never connected.
+const PANELS = { enabled: false, running: false, ip: "192.0.2.10", port: 8090, max: 4, max_devices: 64, panels: [] };
+function panelsOp(b) {   // the answer, or an error word
+    const at = PANELS.panels.findIndex((p) => p.id === b.id), named = /^.{1,32}$/.test(b.name ?? "");
+    const token = (id) => ({ id, token: "000102030405060708090a0b0c0d0e0f" });
+    switch (b.op) {
+    case "enable": PANELS.enabled = PANELS.running = b.on; return PANELS;
+    case "add": {
+        if (!named) return "bad_name";
+        const id = [1, 2, 3, 4].find((i) => !PANELS.panels.some((p) => p.id === i));
+        if (!id) return "full";
+        PANELS.panels.push({ id, name: b.name, connected: false, firmware: "", model: "", entities: 0, left_out: 0, devices: b.devices });
+        return token(id);
+    }
+    }
+    if (at < 0) return "not_found";
+    if (b.op === "token") return token(b.id);
+    if (b.op === "remove") PANELS.panels.splice(at, 1);
+    if (b.op === "update") { if (!named) return "bad_name"; Object.assign(PANELS.panels[at], { name: b.name, devices: b.devices }); }
+    return PANELS;
+}
 const HUBS_CODE = "zhac-group-000102030405060708090a0b0c0d0e0f";
 let HUBS = NO_GROUP;
 const hubGroup = (name, hubs) => ({ group: true, name, searching: false, hubs });
@@ -911,6 +932,12 @@ const server = createServer(async (req, res) => {
         const next = hubsOp(b);
         if (typeof next === "string") return json(400, { error: next });
         return json(200, HUBS = next);
+    }
+    if (url.pathname === "/api/panels") {
+        if (req.method === "GET") return json(200, PANELS);
+        let body = ""; for await (const c of req) body += c;
+        const out = panelsOp(JSON.parse(body));
+        return typeof out === "string" ? json(400, { error: out }) : json(200, out);
     }
     if (url.pathname === "/api/net/address") {   // Settings › Ethernet; the demo cannot move, so only its own address passes a trial
         if (req.method === "PUT") {

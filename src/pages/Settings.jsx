@@ -236,7 +236,7 @@ export function SettingsPage() {
                         )}
                     </div>
                     {wifiError(wifi?.error) && <p class="error-text" role="alert">{wifiError(wifi.error)}</p>}
-                    {wifi?.ap_ssid && <p class="muted">
+                    {wifi?.ap_ssid && <p class="muted" style="margin:0 0 12px">
                         {t("You are on the hub's set-up network {name}. It closes when you press Connect: go back to your own network then and open http://{host}.local. If the hub cannot join, {name} is there again within two minutes.", { name: wifi.ap_ssid, host: d.hostname || "zhac" })}
                     </p>}
                     <button type="button" class="secondary" disabled={scanning} onClick={doScan}>

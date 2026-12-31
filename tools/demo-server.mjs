@@ -159,6 +159,8 @@ const RULES = [
       dsl: "ON front_door#contact=0 DO publish home/alert front_door_open ENDON" },
     { id: 3, enabled: false, trigger_type: 2, rule_type: 0, name: "Lamp off at 23:30",
       dsl: "ON Time#Cron=0 30 23 * * * DO zigbee.set living_room_lamp state 0 ENDON" },
+    { id: 4, enabled: true, trigger_type: 8, rule_type: 0, name: "Lamp on at sunset",
+      dsl: "ON Time#Sunset DO zigbee.set living_room_lamp state 1 ENDON" },
 ];
 const SCRIPTS = {
     heating_schedule: `-- Lower the radiator valve at night, raise it in the morning.
@@ -259,6 +261,7 @@ let crash = process.env.DEMO_CRASH === "none" ? null
 const GROUPS = { groups: [{ id: 1, name: "living_room", members: DEVICES.slice(1, 3).map((d) => d.ieee) }] };
 let permitUntil = 0;
 
+const zigbeeNet = { zigbee_channel: 15, zigbee_key_old: !!process.env.DEMO_KEY_OLD };
 function status() {
     return {
         sku: "wired", net_transport: "ethernet", target: "esp32p4", cores: 2, revision: 130,
@@ -272,11 +275,15 @@ function status() {
         mqtt_connected: true, mqtt_active: true, mqtt_enabled: true, mqtt_root_topic: "zhac",
         ws_clients: 1, device_count: DEVICES.length,
         zigbee_present: true, zigbee_ok: !process.env.DEMO_RADIO_DOWN,
+        ...zigbeeNet,
         ...(process.env.DEMO_RADIO_DOWN ? { radio_error: "radio_crashed" } : {}),
         ...(crash && crash.fresh ? { reset_reason: "panic", last_crash: { task: crash.task, pc: crash.pc, cause: crash.cause, elf: crash.elf } } : {}),   // the boot the crash caused
         clock_set: demoClockSet,
+        device_history: true,
         device_ota: true, ota_extra_feeds: ota.extra,   // Firmware update card (R10), and Settings' switch for IKEA's and LEDVANCE's lists
         ntp_server: demoNtpServer,
+        location: demoPlace, ...(demoPlace ? { sunrise: "07:58", sunset: "16:02" } : {}),   // the firmware works them out
+        http_allow: demoHosts,
         timezone: demoTz,   // the firmware formats local_time in it; the demo just uses this machine's clock
         ...(demoClockSet ? { local_time: new Date().toLocaleString("sv-SE").slice(0, 16) } : {}),
         metrics_mqtt_enabled: demoMetricsMqtt, metrics_mqtt_interval_s: demoMetricsSecs,
@@ -320,7 +327,9 @@ function logs() {
 const find = (ieee) => DEVICES.find((d) => d.ieee.toLowerCase() === String(ieee || "").toLowerCase());
 let demoClockSet = !process.env.DEMO_CLOCK_UNSET;
 let demoNtpServer = "pool.ntp.org";
+let demoHosts = "";   // which hosts http.get and http.post may call
 let demoTz = "";
+let demoPlace = process.env.DEMO_NO_PLACE ? "" : "50.45,30.52";   // where the hub is, for Time#Sunrise and Time#Sunset
 let demoMetrics = false, demoMetricsMqtt = false, demoMetricsSecs = 60;
 
 // ── Safety (alarm.cpp / alarm_core.cpp): one state machine per profile ────
@@ -513,8 +522,13 @@ const COMMANDS = {
             if (!next) throw new Error("bad settings");
             demoLink = next;
         }
+        if (typeof a.http_allow === "string") {
+            if (/[/\s]\S*$/.test(a.http_allow.replace(/,\s*/g, ","))) throw new Error("bad settings");   // the firmware's check, roughly
+            demoHosts = a.http_allow;
+        }
         if (a.ntp_server !== undefined) demoNtpServer = String(a.ntp_server) || "pool.ntp.org";
         if (typeof a.timezone === "string") demoTz = a.timezone;
+        if (typeof a.location === "string") demoPlace = a.location.replace(" ", "");
         if (typeof a.metrics_enabled === "boolean") demoMetrics = a.metrics_enabled;
         if (typeof a.ota_extra_feeds === "boolean") ota.extra = a.ota_extra_feeds;
         if (typeof a.metrics_mqtt_enabled === "boolean") demoMetricsMqtt = a.metrics_mqtt_enabled;
@@ -527,6 +541,15 @@ const COMMANDS = {
     "net.map.passive": () => mapOf(true),
     "device.list": () => DEVICES.map(row),
     "device.get": (a) => { const d = find(a.ieee); if (!d) throw new Error("device not found"); return detail(d); },
+    "device.history": (a) => {   // a made-up day: a wave for every number the device reports
+        const d = find(a.ieee), keys = Object.keys(d?.attrs || {}).filter((k) => typeof d.attrs[k] === "number" && (d.exposes || []).find((e) => e.name === k)?.type !== "binary");
+        const out = { step: 600, phase: 240, keys };
+        if (!keys.includes(a.key)) return out;
+        const v = d.attrs[a.key], wave = (x) => Number((v * (1 + 0.12 * Math.sin(x / 23))).toFixed(2));
+        const points = [];
+        for (let ago = 120; ago >= 0; ago--) if (ago % 7 < 5) points.push([ago, wave(ago) * 0.99, wave(ago) * 1.01, wave(ago)].map((n) => Number(n.toFixed(2))));
+        return { ...out, key: a.key, before: wave(121), points };
+    },
     "device.reinterview": (a) => { if (!find(a.ieee)) throw new Error("unknown or sleepy"); return {}; },
     "device.rename": (a) => { const d = find(a.ieee); if (d) d.name = a.name; return {}; },
     // The hub's options door (device_options.cpp), `transition` only: seconds 0..6553.4 (kept to a tenth) or null = none; the rest is refused.
@@ -657,6 +680,24 @@ const COMMANDS = {
     // The hub's answer: the beeps (a muted speaker plays none) and the LED blink; the demo board has both.
     "hub.identify": () => ({ sound: !SOUND.muted, led: true }),
     // Judges nothing: the hub does that. An empty code gets its error text, any other the IEEE it was given (or one).
+    "zigbee.settings.set": (a) => {   // the real hub takes 40 s for a key, 10 s for a channel; here 2 s
+        const what = a.new_key === true ? "key" : "channel";
+        zigbeeNet.zigbee_change = { what, state: "running" };
+        setTimeout(() => {
+            if (what === "key") zigbeeNet.zigbee_key_old = false;
+            else zigbeeNet.zigbee_channel = a.channel;
+            zigbeeNet.zigbee_change = { what, state: "done" };
+        }, 2000);
+        return {};
+    },
+    "zigbee.channel_scan": () => {   // the real hub takes 25 s
+        zigbeeNet.zigbee_noise = { state: "running" };
+        setTimeout(() => {
+            zigbeeNet.zigbee_noise = { state: "done", best: 25, values:
+                [-78, -58, -49, -52, -71, -64, -55, -50, -54, -76, -88, -90, -87, -91, -93, null] };
+        }, 2000);
+        return {};
+    },
     "zigbee.install_code.add": (a) => {
         if (!String(a.code ?? "").trim()) throw new Error("install code: code required");
         return { ieee: a.ieee || "0x00124B0001020304", bytes: 18, crc_fixed: !!a.fix_crc };
@@ -775,6 +816,57 @@ const SOUND = { volume: 40, max_volume: 70, muted: false };
 const soundState = () => ({ present: true, ...SOUND, playing: null,
     sounds: SOUND_TABLE.map(([name, ms, loop, urgent]) => ({ name, ms, loop: !!loop, urgent: !!urgent })) });
 
+// ── Neighbour hubs: whoever joins with a code finds two neighbours, one of them silent; a new group is empty ──
+const NO_GROUP = { group: false };
+let MODES = [];
+const NET_NOW = { ip: "192.168.1.47", netmask: "255.255.255.0", gateway: "192.168.1.1", dns: "192.168.1.1" };
+const NET = { saved: { mode: "dhcp" }, trial: null, until: 0, note: "" };
+// Settings › Wall panels: every token is the same one; a panel is never connected.
+const PANELS = { enabled: false, running: false, ip: "192.0.2.10", port: 8090, max: 4, max_devices: 64, panels: [] };
+function panelsOp(b) {   // the answer, or an error word
+    const at = PANELS.panels.findIndex((p) => p.id === b.id), named = /^.{1,32}$/.test(b.name ?? "");
+    const token = (id) => ({ id, token: "000102030405060708090a0b0c0d0e0f" });
+    switch (b.op) {
+    case "enable": PANELS.enabled = PANELS.running = b.on; return PANELS;
+    case "add": {
+        if (!named) return "bad_name";
+        const id = [1, 2, 3, 4].find((i) => !PANELS.panels.some((p) => p.id === i));
+        if (!id) return "full";
+        PANELS.panels.push({ id, name: b.name, connected: false, firmware: "", model: "", entities: 0, left_out: 0, devices: b.devices });
+        return token(id);
+    }
+    }
+    if (at < 0) return "not_found";
+    if (b.op === "token") return token(b.id);
+    if (b.op === "remove") PANELS.panels.splice(at, 1);
+    if (b.op === "update") { if (!named) return "bad_name"; Object.assign(PANELS.panels[at], { name: b.name, devices: b.devices }); }
+    return PANELS;
+}
+const HUBS_CODE = "zhac-group-000102030405060708090a0b0c0d0e0f";
+let HUBS = NO_GROUP;
+const hubGroup = (name, hubs) => ({ group: true, name, searching: false, hubs });
+function hubsOp(b) {   // the new state, or an error word
+    const named = /^[a-z][a-z0-9_-]{0,14}$/.test(b.name ?? "");
+    switch (b.op) {
+    case "create": case "join":
+        if (HUBS.group) return "in_group";
+        if (!named) return "bad_name";
+        if (b.op === "create") return hubGroup(b.name, []);
+        if (!/^zhac-group-[0-9a-f]{32}$/i.test((b.code ?? "").trim())) return "bad_code";
+        return hubGroup(b.name, [{ name: "house_b", ip: "192.0.2.11", up: true, error: "", lost: 0, ago_s: 2 },
+                                 { name: "house_c", ip: "192.0.2.12", up: false, error: "no_answer", lost: 3, ago_s: 7300 }]);
+    }
+    if (b.op === "leave") return NO_GROUP;
+    if (!HUBS.group) return "no_group";
+    switch (b.op) {
+    case "rename": return !named ? "bad_name" : HUBS.hubs.some((h) => h.name === b.name) ? "name_taken" : { ...HUBS, name: b.name };
+    case "remove": return HUBS.hubs.some((h) => h.name === b.name) ? { ...HUBS, hubs: HUBS.hubs.filter((h) => h.name !== b.name) } : "unknown_hub";
+    case "add": return /^\d+(\.\d+){3}$/.test(b.ip ?? "") ? { ...HUBS, note: { ip: b.ip, error: "other_group" } } : "bad_ip";
+    case "search": return { ...HUBS, note: undefined };
+    default: return "bad_request";
+    }
+}
+
 // ── HTTP: the REST calls the UI makes, then static dist/ ───────────────────
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json" };
 const server = createServer(async (req, res) => {
@@ -831,6 +923,45 @@ const server = createServer(async (req, res) => {
         }
         if (sub === "/play" && req.method === "POST") return json(200, { ok: true });
         if (sub === "/stop" && req.method === "POST") return json(200, { ok: true });
+    }
+    if (url.pathname === "/api/hubs") {
+        if (req.method === "GET") return json(200, HUBS);
+        let body = ""; for await (const c of req) body += c;
+        const b = JSON.parse(body);
+        if (b.op === "code" && HUBS.group) return json(200, { code: HUBS_CODE });
+        const next = hubsOp(b);
+        if (typeof next === "string") return json(400, { error: next });
+        return json(200, HUBS = next);
+    }
+    if (url.pathname === "/api/panels") {
+        if (req.method === "GET") return json(200, PANELS);
+        let body = ""; for await (const c of req) body += c;
+        const out = panelsOp(JSON.parse(body));
+        return typeof out === "string" ? json(400, { error: out }) : json(200, out);
+    }
+    if (url.pathname === "/api/net/address") {   // Settings › Ethernet; the demo cannot move, so only its own address passes a trial
+        if (req.method === "PUT") {
+            let body = ""; for await (const c of req) body += c;
+            const a = JSON.parse(body);
+            if (a.mode === "fixed" && !/^(\d{1,3}\.){3}\d{1,3}$/.test(a.ip)) return json(400, { error: "ip must be an address such as 192.168.0.20" });
+            NET.until = Date.now() + 300e3; NET.trial = a; NET.note = "";
+            return json(200, { trial_s: 300 });
+        }
+        if (NET.trial && (NET.trial.mode === "dhcp" || NET.trial.ip === NET_NOW.ip)) { NET.saved = NET.trial; NET.trial = null; }
+        if (NET.trial && Date.now() > NET.until) { NET.trial = null; NET.note = "not_opened"; }
+        return json(200, { ...NET.saved, now: { mode: NET.saved.mode, ...NET_NOW }, note: NET.note,
+            ...(NET.trial && { trial: { ...NET.trial, left: Math.ceil((NET.until - Date.now()) / 1000) } }) });
+    }
+    if (url.pathname === "/api/modes") {   // Settings › Home modes; the hub's own check of a name, and of nothing else
+        if (req.method === "PUT") {
+            let body = ""; for await (const c of req) body += c;
+            const next = JSON.parse(body).modes;
+            const bad = next.findIndex((m) => !/^[a-z][a-z0-9_]{0,22}$/.test(m.name));
+            if (bad >= 0) return json(400, { error: `row ${bad + 1}: the name must be a letter, then up to 22 of a-z 0-9 _` });
+            MODES = next.map((m) => ({ ...m, value: MODES.find((o) => o.name === m.name && o.type === m.type)?.value ??
+                (m.type === "list" ? m.options[0] : m.type === "number" ? m.min : false) }));
+        }
+        return json(200, { max: 16, modes: MODES });
     }
     if (url.pathname.startsWith("/api/")) return json(501, { error: "not simulated by the demo hub" });
     const rel = normalize(url.pathname === "/" ? "index.html" : url.pathname.slice(1));

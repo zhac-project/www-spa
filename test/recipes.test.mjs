@@ -99,6 +99,8 @@ test("referencedRefs / unknownRefs / humanize", () => {
     assert.deepEqual(referencedRefs("ON Time#Cron=0 30 22 * * * DO zigbee.set LIGHT state 0 ENDON"), ["LIGHT"]);
     assert.deepEqual(referencedRefs("ON Rules#Timer=1 DO zigbee.toggle a state ; zigbee.set b state 0 ENDON"), ["a", "b"]);
     assert.deepEqual(referencedRefs("ON System#Boot DO publish x y ENDON"), []);
+    assert.deepEqual(referencedRefs("ON hall motion#occupancy=1 FOR 5m IF Time#Sunset..Sunrise AND back door#contact=1 AND Home#mode!=away DO zigbee.set lamp state 1 ENDON"),
+        ["hall motion", "back door", "Home", "lamp"]);
     for (const t of RULE_TEMPLATES) assert.ok(referencedRefs(t.dsl).length >= 1, t.name);
     const devices = [{ ieee: S, name: "hall motion" }, { ieee: L, name: "hall_light" }];
     assert.deepEqual(unknownRefs(`ON ${S}#occupancy=1 DO zigbee.set hall_light state 1 ENDON`, devices), []);

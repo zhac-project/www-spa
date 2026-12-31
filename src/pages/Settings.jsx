@@ -9,7 +9,12 @@ import { ZONE_NAMES, posixFor, zoneLabel, browserZone, pickZone } from "../tz.js
 import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { IoCard } from "./IoCard.jsx";
+import { EthernetCard } from "./EthernetCard.jsx";
+import { ModesCard } from "./ModesCard.jsx";
+import { ZigbeeCard } from "./ZigbeeCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
+import { HubsCard } from "./HubsCard.jsx";
+import { PanelsCard } from "./PanelsCard.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { fmtSince } from "../utils.js";
@@ -51,6 +56,15 @@ export function SettingsPage() {
     useEffect(() => {
         if (d.timezone != null && zone === undefined) setZone(pickZone(d.timezone, browserZone()));
     }, [d.timezone]);
+
+    // Where the hub is, for rules at sunrise and sunset: null until status lands, undefined on a firmware without it.
+    const [place, setPlace] = useState(null);
+    useEffect(() => { if (d.location != null && place === null) setPlace(d.location); }, [d.location]);
+    const placeBad = !!place?.trim() && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(place);
+
+    // Which hosts rules and scripts may call: null until status lands, undefined on a firmware without it.
+    const [hosts, setHosts] = useState(null);
+    useEffect(() => { if (d.http_allow != null && hosts === null) setHosts(d.http_allow); }, [d.http_allow]);
 
     async function useThisClock() {
         const ok = await lendBrowserClock();
@@ -94,14 +108,6 @@ export function SettingsPage() {
             showToast(t("Forgotten"), "ok");
             loadWifi();
         }
-        catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
-    }
-
-    // Zigbee network ------------------------------------------------------
-    async function doZigbeeReset() {
-        // The hub keeps settings, rules and scripts: only the network and its devices go (PB-06).
-        if (!confirm(t("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay."))) return;
-        try { await call("zigbee.reset"); showToast(t("Reset — rebooting"), "ok"); }
         catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
     }
 
@@ -335,11 +341,25 @@ export function SettingsPage() {
                             </label>
                         )}
                         {d.local_time && <p class="field-hint">{t("Hub time now: {time}", { time: d.local_time })}</p>}
+                        {d.location !== undefined && (
+                            <>
+                                <label>{t("Location")}<input type="text" value={place ?? ""} placeholder="50.45, 30.52" translate="no"
+                                                          maxLength={40} aria-invalid={placeBad}
+                                                          onInput={(e) => setPlace(e.currentTarget.value)} /></label>
+                                {placeBad && <p class="error-text">{t("Two numbers with a point and a comma between them, for example 50.45, 30.52.")}</p>}
+                                <p class="field-hint">
+                                    {t("Latitude and longitude, for rules at sunrise and sunset. The hub works the times out itself and keeps two decimals, about a kilometre.")}
+                                    {d.sunrise && " " + t("Today: sunrise {rise}, sunset {set}.", { rise: d.sunrise, set: d.sunset })}
+                                </p>
+                            </>
+                        )}
                         <div class="btn-strip" style="margin-top:8px">
-                            <button class="primary small"
-                                    onClick={() => writeSettings(zone
-                                        ? { ntp_server: ntp.trim(), timezone: posixFor(zone) }
-                                        : { ntp_server: ntp.trim() }, t("Time settings saved"))}>
+                            <button class="primary small" disabled={placeBad}
+                                    onClick={() => writeSettings({
+                                        ntp_server: ntp.trim(),
+                                        ...(zone ? { timezone: posixFor(zone) } : {}),
+                                        ...(d.location !== undefined ? { location: (place ?? "").trim() } : {}),
+                                    }, t("Time settings saved"))}>
                                 {t("Save")}
                             </button>
                             {d.clock_set === false &&
@@ -351,12 +371,7 @@ export function SettingsPage() {
                     </Card>
                 )}
 
-                <Card title={t("Zigbee network")}>
-                    <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                        {t("A new Zigbee network with new keys: every paired device is forgotten and must be paired again. Settings, rules, scripts and sign-in stay. The hub restarts.")}
-                    </p>
-                    <button class="danger small" onClick={doZigbeeReset}>{t("Factory reset Zigbee")}</button>
-                </Card>
+                <ZigbeeCard />
 
                 <Card title={t("Misc")}>
                     <ToggleRow label={t("Metrics")}
@@ -377,8 +392,20 @@ export function SettingsPage() {
                         </>
                     )}
                     {d.metrics_mqtt_enabled !== undefined && <MetricsMqttRows d={d} write={writeSettings} />}
+                    {d.http_allow !== undefined && (
+                        <div style="margin:12px 0">
+                            <label>{t("Hosts that rules and scripts may call")}<input type="text" value={hosts ?? ""} maxLength={255} translate="no"
+                                      placeholder="192.168.1.60, *.example.com" autocapitalize="off" spellcheck={false}
+                                      onInput={(e) => setHosts(e.currentTarget.value)} /></label>
+                            <p class="field-hint">
+                                {tx("For {get} and {post}. Names or addresses with commas between them. With a port only that port, without one every port: {port}. {any} allows every host. Empty: no requests.",
+                                    { get: <code>http.get</code>, post: <code>http.post</code>, port: <code>192.168.1.60:8080</code>, any: <code>*</code> })}
+                            </p>
+                            <button class="small" style="margin-top:6px" onClick={() => writeSettings({ http_allow: (hosts ?? "").trim() })}>{t("Save hosts")}</button>
+                        </div>
+                    )}
                     {d.auth_enabled && d.api_token && (
-                        <ApiTokenRow token={d.api_token} />
+                        <ApiTokenRow token={d.api_token} old={d.token_old} />
                     )}
                     <ApiTokenSetupRow />
                     {d.restart && (
@@ -396,9 +423,15 @@ export function SettingsPage() {
 
                 {d.auth_enabled && <ChangePasswordCard />}
 
+                <ModesCard />
+
                 <IoCard />
 
                 <SoundCard />
+
+                <HubsCard />
+
+                <PanelsCard />
 
                 <BackupCard status={d} />
 
@@ -585,35 +618,6 @@ function RestoreState({ run }) {
                 <div class="ota-progress-label">{run.pct < 100 ? run.pct + " %" : t("Checking the file…")}</div>
             </div>
         </>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Ethernet card — the wired build's replacement for the WiFi card. Read-only:
-// the link comes up by itself (DHCP), so there is nothing to configure.
-// ---------------------------------------------------------------------------
-function EthernetCard() {
-    const [net, setNet] = useState(null);
-    useEffect(() => {
-        call("net.status").then(setNet).catch(() => setNet({}));
-    }, []);
-    const n = net || {};
-    const rows = [
-        [t("Link##ethernet"), n.link_up ? t("{speed} Mbit/s, {duplex} duplex", { speed: n.speed_mbps || "?", duplex: n.duplex || "?" }) : t("down##link")],
-        [t("Address"),  n.ip || "—"],
-        [t("Gateway"),  n.gateway || "—"],
-        [t("Hostname"), n.hostname ? n.hostname + ".local" : "—"],
-        [t("MAC"),      n.mac || "—"],
-    ];
-    return (
-        <Card title={t("Ethernet")}>
-            {net == null ? "…" : (
-                <table class="kv-table"><tbody>
-                    {rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
-                </tbody></table>
-            )}
-            <p class="field-hint">{t("The address comes from your router (DHCP).")}</p>
-        </Card>
     );
 }
 
@@ -922,13 +926,13 @@ function RestartHubButton() {
 // no signal/store state, so navigating away re-masks. Copy goes through
 // utils/clipboard.js, which falls back off the Clipboard API on the
 // hub's plain-HTTP origin instead of just failing.
-function ApiTokenRow({ token }) {
+function ApiTokenRow({ token, old }) {
     const [shown, setShown] = useState(false);
     async function copy() {
         const ok = await copyText(token);
         showToast(ok ? t("Token copied") : t("Clipboard unavailable — reveal + copy manually"), ok ? "ok" : "err");
     }
-    return (
+    return (<>
         <div class="field-hint" style="margin-top:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span>{t("API token:")}</span>
             <code class="mono">{shown ? token : "•".repeat(12)}</code>
@@ -943,7 +947,12 @@ function ApiTokenRow({ token }) {
                 setTimeout(() => location.reload(), 400);
             }}>{t("Use here")}</button>
         </div>
-    );
+        {old && (
+            <p class="error-text">
+                {t("This token can be guessed: an older version made it, or it was made with an ADC pin in use on an ESP32-P4 chip before v3. Change the admin password: that makes a new one. Programs that use the token, such as Home Assistant, then need the new one.")}
+            </p>
+        )}
+    </>);
 }
 
 // Change the admin password (POST /api/auth/password). Requires the current

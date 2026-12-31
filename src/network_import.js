@@ -43,6 +43,7 @@ export function parseOpenBackup(text) {
         pan_id: hex(j?.pan_id, 4, true),
         extended_pan_id: hex(j?.extended_pan_id, 16),
         channel: int(j?.channel),
+        nwk_update_id: j?.nwk_update_id === undefined ? 0 : int(j.nwk_update_id),
         network_key: hex(nk?.key, 32),
         network_key_seq: nk?.sequence_number === undefined ? 0 : int(nk.sequence_number),
         nwk_frame_counter: int(nk?.frame_counter),

@@ -6,25 +6,12 @@
 import { useEffect, useState } from "preact/hooks";
 import { showToast } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
+import { rest } from "../rest.js";
 import { t, tx } from "../i18n.js";
 
 const MODES = ["out", "pwm", "in", "adc", "strip"];
 
-async function ioFetch(method, body) {
-    let tok = "";
-    try { tok = localStorage.getItem("zhac_token") || ""; } catch (_) {}
-    const headers = { "X-Api-Key": tok, "Cache-Control": "no-store" };
-    if (body) headers["Content-Type"] = "application/json";
-    const r = await fetch("/api/io", { method, headers, cache: "no-store",
-                                       body: body ? JSON.stringify(body) : undefined });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-        const e = new Error(data.error || ("HTTP " + r.status));
-        e.status = r.status;
-        throw e;
-    }
-    return data;
-}
+const ioFetch = (method, body) => rest(method, "/api/io", body);
 
 export function IoCard() {
     const [io, setIo]     = useState(null);   // GET body

@@ -55,6 +55,8 @@ export function fmtSkip(code) {
     if (!code) return "";
     if (code === "unchanged") return t("last report: no change");
     if (code === "condition_false") return t("last report: condition not met");
+    if (code === "waiting") return t("counting the time after FOR");
+    if (code === "if_false") return t("last time: the IF part did not hold");
     if (code.startsWith("action_error:")) return t("last run: {action} failed", { action: code.slice(13) });
     return code;
 }

@@ -41,6 +41,9 @@ zhac.set_attr(ieee_hex, key, value)  → bool
 zhac.get_attr(ieee_hex, key)    → int|string|bool|nil
 zhac.publish(topic, payload [, qos [, retain]])
 zhac.event(name)                        -- fires ON Event#<name> rules
+zhac.sun()                       → {up, sunrise, sunset} | nil  -- needs Settings › Time › Location
+zhac.http_get(url [, opts])       → status, body, err -- waits for the answer (must be in coroutine)
+zhac.http_post(url, body [, opts]) → status, body, err -- opts {timeout_ms = 10000, headers = {Name = "value"}}
 zhac.telegram_settoken(token)           -- persist bot token on the hub.
 zhac.telegram_setchat(chat_id_str)     -- persist default chat id (string).
 zhac.telegram_send(text [, chat [, parse_mode]]) -- async send; returns bool.`}</pre>
@@ -97,6 +100,7 @@ end)`}</pre>
             <ul>
                 <li>{t("Source ≤ 4 KB")}</li>
                 <li>{tx("{sleep} only inside a coroutine", { sleep: <code>zhac.sleep</code> })}</li>
+                <li>{tx("{get} and {post} reach only the hosts listed in Settings › Misc. The text sent is at most 4 KB, the answer 8 KB; one request at a time, 4 more wait.", { get: <code>zhac.http_get</code>, post: <code>zhac.http_post</code> })}</li>
                 <li>{tx("No {os}, {io}, {package} (sandbox). {string}, {table}, {math} available.", { os: <code>os</code>, io: <code>io</code>, package: <code>package</code>, string: <code>string</code>, table: <code>table</code>, math: <code>math</code> })}</li>
                 <li>{tx("{run} returns immediately; queue-full requests are dropped with a warning.", { run: <code>script.run</code> })}</li>
             </ul>

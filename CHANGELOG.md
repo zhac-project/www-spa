@@ -10,6 +10,35 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Wall panels**: lets HomeTiles panels connect straight to the hub. The card shows the address for them, adds a panel
+  with its name and devices, shows its token once, and says which panels are connected. On a firmware without it the card is not
+  shown.
+- **Settings > Home modes**: what the whole home can be set to (`home`, `away`, `night`, an on/off, a number), for rules and
+  scripts. The rule help describes the new `IF` and `FOR`, there are three templates that use them, and the Rules page says when a
+  rule is counting its time or its condition did not hold. On a firmware without the modes the card is not shown.
+- **Settings > Ethernet sets a fixed address** for the hub, or the one from the router. The page says where to sign in to keep a new
+  address, and why a change was undone. On a firmware without it the card stays as it was.
+- **Device page > States has a chart of the last 24 hours** for every number the device reports. On a firmware without it the
+  block is not shown.
+- **Device page > States has ready lines** for each value: a rule, a condition, an action, the script calls and the MQTT topics,
+  each with a copy button.
+- **Rule templates for other services**: a message through ntfy, Discord or Slack, a WLED strip, a Tasmota plug.
+- **Settings > Misc has the list of hosts that rules and scripts may call** with `http.get`, `http.post` and Lua's
+  `zhac.http_*`; the help on the Rules and Scripts pages describes them. On a firmware without it nothing changes.
+- **Settings > Time has a Location field**, for rules at sunrise and sunset, and shows today's times. The Rules page says when
+  such a rule waits because no location is set; there is a template and a help entry. On a firmware without it nothing changes.
+- **Settings > Neighbour hubs.** Several ZHAC hubs in one network can send events to each other's rules. The card makes a group
+  or joins one with its code, and lists the other hubs: name, address, whether the hub answers, and how many events did not
+  reach it. The rule help has the new action `hub.event <hub> <event>` and the trigger `Event#<hub>/<event>`. Needs a hub
+  with API 1.4; with an older one the card is not shown.
+- **Settings > Zigbee network measures the noise on every channel** (needs the matching hub firmware): a bar for each of the 16,
+  the channel in use, and the hub's advice when another one is clearly quieter.
+- **Settings > Zigbee network: another channel, or a new network key, for the running network** (needs the matching hub
+  firmware). The devices stay; the card says what must be switched on, follows the change and says how it ended, and names a
+  network key that can be guessed. A network import keeps the count of the old network's channel changes, so its devices
+  follow the next one.
+- **Settings says when the API token should be replaced** (needs the matching hub firmware): under the token, while it is one
+  that an older version made. Changing the admin password makes a new one.
 - **The page speaks Ukrainian.** **Settings > Appearance** has a language choice, English or Ukrainian, kept in this browser;
   until you choose, the page takes the browser's language. Only the page's own words are translated: menus, titles, buttons,
   hints, questions and messages. What the hub sends stays as it is: device names, properties, states and actions, the hub's own
@@ -138,6 +167,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Rule help:** the limits said 63 characters for every event name and MQTT topic. That is the trigger's limit; `event` and
+  `publish` take 31.
 - **Device page, States: every property of a device is listed at once,** with "not reported yet" where the device has sent no
   value. A property that can only be read was missing until its first report, so a new smoke detector seemed to have a battery
   only.

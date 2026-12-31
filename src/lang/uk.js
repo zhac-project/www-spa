@@ -266,6 +266,8 @@ export default {
     "Change channel": "Змінити канал",
     "Change failed ({status})": "Не вдалося змінити ({status})",
     "Change password": "Змінити пароль",
+    "Changes are not being saved": "Зміни не зберігаються",
+    "The hub cannot write its data: {error}. What you change now is gone after the next restart. Look for free space on the disk; a memory card that became read-only is worn out.": "Хаб не може записати свої дані: {error}. Зміни, зроблені зараз, зникнуть після наступного перезапуску. Перевірте, чи є на диску вільне місце; карта пам’яті, яка стала доступною лише для читання, зношена.",
     "changed": "змінено",
     "Channel": "Канал",
     "Check": "Перевірити",

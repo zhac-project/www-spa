@@ -166,6 +166,13 @@ export function SettingsPage() {
                     </p>
                 </Card>
             )}
+            {d.save_error && (
+                <Card title={t("Changes are not being saved")}>
+                    <p>
+                        {t("The hub cannot write its data: {error}. What you change now is gone after the next restart. Look for free space on the disk; a memory card that became read-only is worn out.", { error: d.save_error })}
+                    </p>
+                </Card>
+            )}
             {d.storage_error && (
                 <Card title={t("Storage error")}>
                     <p>

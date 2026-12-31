@@ -16,6 +16,7 @@ import { fmtUptime, fmtBytes } from "../utils.js";
 import { crashRows } from "../crash.js";
 import { downloadCoredump } from "../stores/backup.js";
 import { LINKS } from "../links.js";
+import { stickText } from "../stick.js";
 import { t, tx, msg } from "../i18n.js";
 
 // Same state names the WS `remote.status` command reports (see
@@ -132,7 +133,7 @@ export function InfoPage() {
     const radioRow = [t("Zigbee radio"),
         d.zigbee_present === false ? <Badge kind="err">{t("Not present")}</Badge>
         : d.zigbee_ok === true     ? <Badge kind="ok">{t("Running##radio")}</Badge>
-        : d.zigbee_ok === false    ? <Badge kind="err">{d.radio_error === "radio_crashed" ? t("Crashed at start") : t("Not running")}</Badge>
+        : d.zigbee_ok === false    ? <><Badge kind="err">{d.radio_error === "radio_crashed" ? t("Crashed at start") : t("Not running")}</Badge> {stickText(d.radio_error)}</>
         : "—"];
 
     const cRow = cloudRow(d);

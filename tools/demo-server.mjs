@@ -800,6 +800,7 @@ const soundState = () => ({ present: true, ...SOUND, playing: null,
 
 // ── Neighbour hubs: whoever joins with a code finds two neighbours, one of them silent; a new group is empty ──
 const NO_GROUP = { group: false };
+let MODES = [];
 const HUBS_CODE = "zhac-group-000102030405060708090a0b0c0d0e0f";
 let HUBS = NO_GROUP;
 const hubGroup = (name, hubs) => ({ group: true, name, searching: false, hubs });
@@ -890,6 +891,17 @@ const server = createServer(async (req, res) => {
         const next = hubsOp(b);
         if (typeof next === "string") return json(400, { error: next });
         return json(200, HUBS = next);
+    }
+    if (url.pathname === "/api/modes") {   // Settings › Home modes; the hub's own check of a name, and of nothing else
+        if (req.method === "PUT") {
+            let body = ""; for await (const c of req) body += c;
+            const next = JSON.parse(body).modes;
+            const bad = next.findIndex((m) => !/^[a-z][a-z0-9_]{0,22}$/.test(m.name));
+            if (bad >= 0) return json(400, { error: `row ${bad + 1}: the name must be a letter, then up to 22 of a-z 0-9 _` });
+            MODES = next.map((m) => ({ ...m, value: MODES.find((o) => o.name === m.name && o.type === m.type)?.value ??
+                (m.type === "list" ? m.options[0] : m.type === "number" ? m.min : false) }));
+        }
+        return json(200, { max: 16, modes: MODES });
     }
     if (url.pathname.startsWith("/api/")) return json(501, { error: "not simulated by the demo hub" });
     const rel = normalize(url.pathname === "/" ? "index.html" : url.pathname.slice(1));

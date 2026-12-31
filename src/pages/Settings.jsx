@@ -9,6 +9,7 @@ import { ZONE_NAMES, posixFor, zoneLabel, browserZone, pickZone } from "../tz.js
 import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { IoCard } from "./IoCard.jsx";
+import { ModesCard } from "./ModesCard.jsx";
 import { ZigbeeCard } from "./ZigbeeCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
 import { HubsCard } from "./HubsCard.jsx";
@@ -419,6 +420,8 @@ export function SettingsPage() {
                 {d.link_thresholds && <WeakLinkCard limits={d.link_thresholds} />}
 
                 {d.auth_enabled && <ChangePasswordCard />}
+
+                <ModesCard />
 
                 <IoCard />
 

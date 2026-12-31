@@ -17,7 +17,7 @@ export function RuleHelp() {
             </p>
 
             <h4>{t("Syntax")}</h4>
-            <pre class="dsl-snippet">ON &lt;trigger&gt; DO &lt;action&gt; [; &lt;action&gt; ...] ENDON</pre>
+            <pre class="dsl-snippet">{`ON <trigger> [FOR <time>] [IF <condition> [AND <condition> ...]] DO <action> [; <action> ...] ENDON`}</pre>
             <p class="field-hint">{tx("Up to 4 actions per rule, separated by {sep}.", { sep: <code>;</code> })}</p>
             <p class="field-hint"><strong>{t("One rule per entry.")}</strong>{" "}
                 {tx("Each box below is a rule of its own. The hub refuses text after {endon}, and words left over after an action's last argument ({log} takes free text).",
@@ -57,6 +57,22 @@ export function RuleHelp() {
 
             <p class="field-hint">{tx("{named} is the event {event} that a neighbour hub, {hub}, sent with {action}; {any} takes the event from any neighbour hub (Settings › Neighbour hubs).",
                 { named: <code>Event#house_b/door_open</code>, event: <code>door_open</code>, hub: <code>house_b</code>, action: <code>hub.event</code>, any: <code>Event#*/fire</code> })}</p>
+
+            <h4>{t("Conditions")}</h4>
+            <p>{tx("{word} asks about something else at the moment the rule would run; the rule runs only if it holds:", { word: <b translate="no">IF</b> })}</p>
+            <Examples rules={[
+                `ON motion#occupancy=1 IF Time#Sunset..Sunrise DO zigbee.set lamp state 1 ENDON`,
+                `ON motion#occupancy=1 IF Time#22:00..06:00 AND room#illuminance<50 DO zigbee.set lamp brightness 20 ENDON`,
+                `ON front door#contact=0 IF Home#mode="away" OR Home#mode="night" DO sound.play siren ENDON`,
+                `ON Time#Cron=0 30 6 * * * IF Time#Days=1-5 AND workroom#temperature<1900 DO zigbee.set heater state 1 ENDON`,
+            ]} />
+            <p class="field-hint">{tx("Up to 4 conditions, joined with all {and} or all {or}. A device condition compares a value the hub knows ({eq} {ne} {lt} {gt} {le} {ge}); while it knows none, the condition does not hold. Text goes in quotes. A time range may run over midnight; {days} takes weekdays, Sunday is 0. {home} is the device from Settings › Home modes.",
+                { and: <code>AND</code>, or: <code>OR</code>, eq: <code>=</code>, ne: <code>!=</code>, lt: <code>&lt;</code>, gt: <code>&gt;</code>, le: <code>&lt;=</code>, ge: <code>&gt;=</code>,
+                  days: <code>Time#Days</code>, home: <code>Home</code> })}</p>
+            <p>{tx("{word} lets the rule run only after the trigger has held for that long, up to 24 h:", { word: <b translate="no">FOR</b> })}</p>
+            <Examples rules={[`ON fridge door#contact=0 FOR 2m DO sound.play chime ENDON`]} />
+            <p class="field-hint">{tx("{word} needs a comparison and takes {s}, {m} or {h}. If the value changes back earlier, nothing runs. After a restart of the hub the time counts from the start.",
+                { word: <code>FOR</code>, s: <code>30s</code>, m: <code>10m</code>, h: <code>2h</code> })}</p>
 
             <h4>{t("Actions")}</h4>
             <pre class="dsl-snippet">{`zigbee.set <device> <key> <value>      // set attribute by name
@@ -125,6 +141,7 @@ zhac.set_attr("0x...", "brightness", cur == 0 and 128 or 0)`}</pre>
             <h4>{t("Limits")}</h4>
             <ul class="dsl-limits">
                 <li>{t("Actions per rule: 4")}</li>
+                <li>{t("Conditions per rule: 4")}</li>
                 <li>{t("Device name: 29 chars")}</li>
                 <li>{t("Attribute key: 27 chars")}</li>
                 <li>{tx("{set} value: 95 chars", { set: <code>zigbee.set</code> })}</li>

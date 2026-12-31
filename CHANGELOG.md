@@ -10,6 +10,9 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Home modes**: what the whole home can be set to (`home`, `away`, `night`, an on/off, a number), for rules and
+  scripts. The rule help describes the new `IF` and `FOR`, there are three templates that use them, and the Rules page says when a
+  rule is counting its time or its condition did not hold. On a firmware without the modes the card is not shown.
 - **Settings > Misc has the list of hosts that rules and scripts may call** with `http.get`, `http.post` and Lua's
   `zhac.http_*`; the help on the Rules and Scripts pages describes them. On a firmware without it nothing changes.
 - **Settings > Time has a Location field**, for rules at sunrise and sunset, and shows today's times. The Rules page says when

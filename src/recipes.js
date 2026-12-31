@@ -136,16 +136,16 @@ export function describe(recipe, values, nameOf = r => r) {
 
 const SYSTEM_TRIGGERS = new Set(["time", "system", "event", "rules", "mqtt"]);
 
-// Device references a rule text mentions: the trigger's `<ref>#attr` (unless
-// it is a system trigger) and every `zigbee.set|toggle <ref>`. Refs are names
-// or IEEE addresses, as written.
+// Device references a rule text mentions: the trigger's `<ref>#attr` and those of
+// its IF part (unless it is a system word) and every `zigbee.set|toggle <ref>`.
+// Refs are names or IEEE addresses, as written.
 export function referencedRefs(dsl) {
     const refs = [];
     const s = String(dsl || "");
-    const trig = /\bON\s+(.+?)#/.exec(s);
-    if (trig) {
-        const ref = trig[1].trim();
-        if (!SYSTEM_TRIGGERS.has(ref.toLowerCase())) refs.push(ref);
+    const conds = /\sIF\s+(.+?)\s+DO\s/.exec(s);
+    for (const part of [s.replace(/^\s*ON\s+/, ""), ...(conds ? conds[1].split(/\s+(?:AND|OR)\s+/) : [])]) {
+        const ref = part.split("#")[0].trim();
+        if (part.includes("#") && !SYSTEM_TRIGGERS.has(ref.toLowerCase())) refs.push(ref);
     }
     for (const m of s.matchAll(/\bzigbee\.(?:set|toggle)\s+(\S+)/g)) refs.push(m[1]);
     return [...new Set(refs)];

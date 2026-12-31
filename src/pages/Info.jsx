@@ -7,7 +7,7 @@
 // 11/12 flip race observable. Trust the push stream — `wireBootstrap`
 // already re-fetches `status` on every WS reconnect.
 import { useEffect, useState } from "preact/hooks";
-import { status, bootstrapStatus, chipName } from "../stores/status.js";
+import { status, bootstrapStatus, chipName, onLinux } from "../stores/status.js";
 import { call, onOpen } from "../ws/client.js";
 import { withToast, SUCCESS } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
@@ -108,7 +108,11 @@ export function InfoPage() {
     const fmtPair = (a, b) => a != null ? fmtBytes(a) + " / " + fmtBytes(b || 0) : "—";
 
     const loaded = d.uptime != null;   // the first status has landed
-    const memRows = (x) => [
+    const memRows = (x) => onLinux(x) ? [
+        [t("CPU of the hub"), x.cpu_c0 != null ? x.cpu_c0 + "%" : "—"],
+        [t("Memory of the hub"), fmtBytes(x.hub_mem)],
+        [t("Free memory"),    fmtPair(x.mem_free, x.mem_total)],
+    ] : [
         [t("CPU Core 0"),     x.cpu_c0 != null ? x.cpu_c0 + "%" : "—"],
         [t("CPU Core 1"),     x.cpu_c1 != null ? x.cpu_c1 + "%" : "—"],
         [t("Heap Free"),      fmtBytes(x.heap)],
@@ -122,7 +126,7 @@ export function InfoPage() {
         [t("Stack HWM"),      fmtBytes(x.stack_hwm) + (x.stack_hwm_task ? ` (${x.stack_hwm_task})` : "")],
     ];
     const mqttRow = ["MQTT", d.mqtt_connected ? <Badge kind="ok">{t("Connected")}</Badge> : <Badge kind="warn">{t("Disconnected")}</Badge>];
-    const netRow = ["Ethernet", d.link_up
+    const netRow = [onLinux(d) ? t("Network") : "Ethernet", d.link_up
         ? <Badge kind="ok">{d.link_speed ? t("{speed} Mbit/s {duplex}", { speed: d.link_speed, duplex: d.link_duplex || "" }) : t("Link up")}</Badge>
         : <Badge kind="err">{t("No link")}</Badge>];
     const radioRow = [t("Zigbee radio"),

@@ -4,7 +4,7 @@
 // OTA inputs, danger-zone reset. Every action maps to a WS command.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { call } from "../ws/client.js";
-import { status, lendBrowserClock, bootstrapStatus } from "../stores/status.js";
+import { status, lendBrowserClock, bootstrapStatus, onLinux } from "../stores/status.js";
 import { ZONE_NAMES, posixFor, zoneLabel, browserZone, pickZone } from "../tz.js";
 import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
@@ -329,9 +329,9 @@ export function SettingsPage() {
                         {d.ntp_dhcp_server && (
                             <p class="field-hint">{t("Your router offers a time server ({server}); the hub asks it first and the one below only if it does not answer. Naming a server below switches the router's offer off.", { server: d.ntp_dhcp_server })}</p>
                         )}
-                        <label>{t("Time server")}<input type="text" value={ntp} placeholder="pool.ntp.org" translate="no"
+                        {!onLinux(d) && <label>{t("Time server")}<input type="text" value={ntp} placeholder="pool.ntp.org" translate="no"
                                                   maxLength={63}
-                                                  onInput={(e) => setNtp(e.currentTarget.value)} /></label>
+                                                  onInput={(e) => setNtp(e.currentTarget.value)} /></label>}
                         {d.timezone !== undefined && (
                             <label>{t("Timezone")}
                                 <select value={zone || ""} onChange={(e) => setZone(e.currentTarget.value)}>
@@ -356,7 +356,7 @@ export function SettingsPage() {
                         <div class="btn-strip" style="margin-top:8px">
                             <button class="primary small" disabled={placeBad}
                                     onClick={() => writeSettings({
-                                        ntp_server: ntp.trim(),
+                                        ...(onLinux(d) ? {} : { ntp_server: ntp.trim() }),
                                         ...(zone ? { timezone: posixFor(zone) } : {}),
                                         ...(d.location !== undefined ? { location: (place ?? "").trim() } : {}),
                                     }, t("Time settings saved"))}>
@@ -366,7 +366,7 @@ export function SettingsPage() {
                                 <button class="small" onClick={useThisClock}>{t("Use this device's time")}</button>}
                         </div>
                         <p class="field-hint">
-                            {t("The boards have no battery-backed clock, and schedules wait until the time is set. On a network without internet access, name a time server on it, for example your router. Leave the field empty for the public default.")}
+                            {onLinux(d) ? t("The system the hub runs on keeps the clock.") : t("The boards have no battery-backed clock, and schedules wait until the time is set. On a network without internet access, name a time server on it, for example your router. Leave the field empty for the public default.")}
                         </p>
                     </Card>
                 )}
@@ -425,9 +425,7 @@ export function SettingsPage() {
 
                 <ModesCard />
 
-                <IoCard />
-
-                <SoundCard />
+                {loaded && !onLinux(d) && <><IoCard /><SoundCard /></>}
 
                 <HubsCard />
 
@@ -435,15 +433,15 @@ export function SettingsPage() {
 
                 <BackupCard status={d} />
 
-                {loaded && <NetworkImportCard status={d} />}
+                {loaded && !onLinux(d) && <NetworkImportCard status={d} />}
 
-                <Card title={t("OTA")}>
+                {!onLinux(d) && <Card title={t("OTA")}>
                     <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
                         {t("Firmware updates live on the dedicated OTA page, which validates the URL, prompts before flashing, and shows progress.")}
                     </p>
                     <button class="primary small"
                             onClick={() => navigate("ota")}>{t("Open OTA page")}</button>
-                </Card>
+                </Card>}
 
                 {d.remote_available && <RemoteCard d={d} write={writeSettings} />}
             </div>

@@ -561,7 +561,8 @@ function FullBackup() {
         const file = e.currentTarget.files && e.currentTarget.files[0];
         e.currentTarget.value = "";
         if (!file) return;
-        if (!confirm(t("Replace everything on this hub with \"{file}\"?\n\nThe Zigbee network, devices, rules, scripts, settings and sign-in all come from the backup; what this hub holds now is lost.\n\nKeep the hub the backup came from switched off for good: two hubs running one network break it.\n\nThe hub restarts to finish, in about a minute. Sign in with the backup's password if it differs.", { file: file.name }))) return;
+        if (!confirm(onLinux() ? t("Replace everything on this hub with \"{file}\"?\n\nThe devices, rules, scripts, settings and sign-in all come from the backup; what this hub holds now is lost.\n\nThe Zigbee network is in the Zigbee stick: plug the stick of the hub the backup came from into this one, and leave that hub switched off.\n\nThe hub restarts to finish. Sign in with the backup's password if it differs.", { file: file.name })
+            : t("Replace everything on this hub with \"{file}\"?\n\nThe Zigbee network, devices, rules, scripts, settings and sign-in all come from the backup; what this hub holds now is lost.\n\nKeep the hub the backup came from switched off for good: two hubs running one network break it.\n\nThe hub restarts to finish, in about a minute. Sign in with the backup's password if it differs.", { file: file.name }))) return;
         setRun({ pct: 0 });
         const stay = (ev) => { ev.preventDefault(); ev.returnValue = ""; };   // leaving now cancels the restore
         addEventListener("beforeunload", stay);
@@ -583,7 +584,8 @@ function FullBackup() {
         <>
             <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
             <p id="full-backup" class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                {tx("{title} the whole hub (the Zigbee network with its keys, devices, rules, scripts, settings and sign-in) as one file, encrypted with the password below. Restored on this hub or a new one, the devices keep working without pairing again.", { title: <b>{t("Full backup:")}</b> })}
+                {onLinux() ? tx("{title} everything this hub keeps (devices, rules, scripts, settings and sign-in) as one file, encrypted with the password below. The Zigbee network itself is in the Zigbee stick: with the same stick and this file, a new card or computer takes over and no device is paired again.", { title: <b>{t("Full backup:")}</b> })
+                    : tx("{title} the whole hub (the Zigbee network with its keys, devices, rules, scripts, settings and sign-in) as one file, encrypted with the password below. Restored on this hub or a new one, the devices keep working without pairing again.", { title: <b>{t("Full backup:")}</b> })}
             </p>
             <label class="login-field"><span>{t("Backup password")}</span>
                 <input type="password" value={pw} autocomplete="new-password" placeholder={t("8-63 characters")}

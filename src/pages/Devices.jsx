@@ -16,7 +16,7 @@ import { InstallCodePanel } from "./InstallCode.jsx";
 import { LINKS } from "../links.js";
 import { Badge } from "../components/Badge.jsx";
 import { flagsText } from "../linkFlags.js";
-import { status } from "../stores/status.js";
+import { status, onLinux } from "../stores/status.js";
 import { t, tn, tx } from "../i18n.js";
 
 async function confirmRemove(ieee) {
@@ -339,7 +339,7 @@ export function DevicesPage() {
                     {t("Refresh")}
                 </button>
                 <button class="primary" onClick={() => setAdding(true)} disabled={adding}>{t("+ Add a device")}</button>
-                <button onClick={() => setCodePanel(true)} disabled={codePanel}>{t("Install code")}</button>
+                {!onLinux() && <button onClick={() => setCodePanel(true)} disabled={codePanel}>{t("Install code")}</button>}
                 {!adding && <PermitJoinStatus />}
                 <input class="field-input" type="text" style="max-width:240px"
                        placeholder={t("Filter by name, IEEE, model, vendor")}
@@ -446,7 +446,7 @@ export function DevicesPage() {
 function RadioDownBanner() {
     const s = status.value || {};
     if (s.zigbee_ok !== false) return null;
-    const crashed = s.radio_error === "radio_crashed";
+    const crashed = s.radio_error === "radio_crashed", why = stickText(s.radio_error);
     return (
         <div class="card radio-down" role="alert">
             {tx("{radio}, so no device can pair or report.", { radio: <strong>{t("The Zigbee radio is not running")}</strong> })}{" "}
@@ -454,9 +454,24 @@ function RadioDownBanner() {
                 <>{t("It crashed while starting, so this boot runs without it; reset the hub to try again.")}{" "}
                     {s.target === "esp32p4" && tx("On the ESP32-P4 board this almost always means the ESP32-C6 has no radio firmware yet — {flash}.",
                         { flash: <a href={LINKS.radio} target="_blank" rel="noopener">{t("flash it once")}</a> })}</>
-            ) : (
+            ) : why ?? (
                 <>{tx("Check the {log} for the reason.", { log: <a href="#/log">{t("Log")}</a> })}</>
             )}
         </div>
     );
+}
+
+// A hub on Linux: what is wrong with its Zigbee stick, and what to do about it.
+function stickText(error) {
+    switch (error) {
+        case "no_radio":        return t("No Zigbee stick is set: start the hub with ZHAC_RADIO=/dev/serial/by-id/…");
+        case "stick_not_found": return t("The Zigbee stick is not plugged in. The hub takes it up as soon as it is.");
+        case "stick_no_access": return t("The hub is not allowed to open the Zigbee stick: its user must be in the group of the port, usually dialout.");
+        case "stick_busy":      return t("Another program uses the Zigbee stick.");
+        case "stick_silent":    return t("The Zigbee stick does not answer. It needs the Z-Stack 3.x.0 coordinator firmware.");
+        case "stick_firmware":  return t("The hub does not know the firmware of the Zigbee stick. It needs the Z-Stack 3.x.0 coordinator firmware.");
+        case "stick_other":     return t("This is not the Zigbee stick the hub's network is on. Plug the old one in, or form a new network in Settings › Zigbee network.");
+        case "stick_foreign_network": return t("The Zigbee stick holds a network this hub did not make, so the hub left it alone. Plug in an empty stick, or erase that network in Settings › Zigbee network.");
+        default:                return null;
+    }
 }

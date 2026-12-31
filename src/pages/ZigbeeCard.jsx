@@ -4,7 +4,7 @@
 // channel is, and the reset that forms a new one. A hub that does not report `zigbee_channel` has the reset only.
 import { useEffect, useState } from "preact/hooks";
 import { call } from "../ws/client.js";
-import { status, bootstrapStatus } from "../stores/status.js";
+import { status, bootstrapStatus, onLinux } from "../stores/status.js";
 import { showToast } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
 import { t } from "../i18n.js";
@@ -76,6 +76,9 @@ export function ZigbeeCard() {
 
     async function reset() {
         // The hub keeps settings, rules and scripts: only the network and its devices go (PB-06).
+        // On Linux the network is on a stick, and that one may belong to another system.
+        if (d.radio_error === "stick_foreign_network" &&
+            !confirm(t("WARNING: the Zigbee stick holds a network this hub did not make. If another system in your home runs on it, all its devices stop working. Erase it?"))) return;
         if (!confirm(t("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay."))) return;
         try { await call("zigbee.reset"); showToast(t("Reset — rebooting"), "ok"); }
         catch (e) { showToast(t("Failed: {error}", { error: e.message }), "err"); }
@@ -83,7 +86,8 @@ export function ZigbeeCard() {
 
     return (
         <Card title={t("Zigbee network")}>
-            {d.zigbee_channel !== undefined && (
+            {onLinux(d) && d.zigbee_channel !== undefined && <p>{t("Channel")}: {d.zigbee_channel}</p>}
+            {!onLinux(d) && d.zigbee_channel !== undefined && (
                 <>
                     <label>{t("Channel")}
                         <select value={channel ?? d.zigbee_channel} disabled={running}

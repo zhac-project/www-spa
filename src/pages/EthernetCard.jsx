@@ -17,6 +17,8 @@ const NOTES = {
 };
 const FIELDS = [["ip", msg("Address")], ["netmask", msg("Netmask")], ["gateway", msg("Gateway")], ["dns", msg("DNS server")]];
 
+const onTrial = (x) => x ? { ...x, until: Date.now() + x.left * 1000 } : null;
+
 export function EthernetCard() {
     const [net, setNet]     = useState(null);
     const [addr, setAddr]   = useState(null);    // null: not loaded, or a firmware without the setting
@@ -26,13 +28,14 @@ export function EthernetCard() {
     const [trial, setTrial] = useState(null);    // the address the hub was just told to try
 
     const loadNet = () => call("net.status").then(setNet).catch(() => setNet({}));
-    const look = () => rest("GET", "/api/net/address").then((a) => { setAddr(a); setTrial(a.trial || null); loadNet(); });
+    const look = () => rest("GET", "/api/net/address").then((a) => { setAddr(a); setTrial(onTrial(a.trial)); loadNet(); });
     useEffect(() => { loadNet(); look().catch(() => {}); }, []);
+    const over = !!trial && Date.now() > trial.until + 60e3;   // back by then, or gone: this address may be another device's soon
     useEffect(() => {
-        if (!trial) return;
-        const id = setInterval(() => look().catch(() => {}), 3000);   // no answer: the hub is elsewhere for now
+        if (!trial || over) return;
+        const id = setInterval(() => look().catch(() => setTrial((x) => x && { ...x })), 3000);   // no answer: elsewhere for now
         return () => clearInterval(id);
-    }, [!trial]);
+    }, [!trial, over]);
 
     const n = net || {};
     const rows = [
@@ -53,7 +56,7 @@ export function EthernetCard() {
             const next = f.mode === "dhcp" ? { mode: "dhcp" } : Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]));
             const { trial_s } = await rest("PUT", "/api/net/address", next);
             setForm(null);
-            if (trial_s) { setAddr({ ...addr, note: "" }); setTrial({ ...next, left: trial_s }); } else await look();
+            if (trial_s) { setAddr({ ...addr, note: "" }); setTrial(onTrial({ ...next, left: trial_s })); } else await look();
         } catch (e) { setErr(e.message); }
         setBusy(false);
     }
@@ -66,7 +69,7 @@ export function EthernetCard() {
                 </tbody></table>
             )}
             {!addr ? <p class="field-hint">{t("The address comes from your router (DHCP).")}</p>
-             : trial ? <Trial trial={trial} now={addr.now} hostname={n.hostname} />
+             : trial ? <Trial trial={trial} over={over} now={addr.now} hostname={n.hostname} />
              : <>
                 {NOTES[addr.note] && <p class="net-trial" role="status">{t(NOTES[addr.note])}</p>}
                 <div class="net-form">
@@ -88,6 +91,7 @@ export function EthernetCard() {
                     <button class="primary small" onClick={save} disabled={busy}>{t("Save")}</button>
                     <button class="small" onClick={() => { setForm(null); setErr(""); }}>{t("Cancel")}</button>
                 </div>}
+                {f.mode === "fixed" && !f.gateway.trim() && <p class="net-trial">{t("Without a gateway the hub cannot notice that it is in another network. There it can only be reached from a computer with an address of this one.")}</p>}
                 <p class="field-hint">{f.mode === "fixed"
                     ? t("Choose an address your router does not give to another device. The hub keeps a new address only after you have signed in on it; otherwise it goes back after 5 minutes.")
                     : t("The address comes from your router (DHCP).")}</p>
@@ -96,15 +100,17 @@ export function EthernetCard() {
     );
 }
 
-function Trial({ trial, now, hostname }) {
-    const name = hostname + ".local", url = (host) => "http://" + host + "/";
-    const minutes = Math.ceil(trial.left / 60);
-    const text = trial.mode === "dhcp"
-        ? tx("The hub is asking the router for an address. Look for it at {name} or in the router's list of devices. If the router gives none within {minutes} min, the hub goes back to {old}.",
-            { name: hostname ? <a href={url(name)}>{name}</a> : "…", minutes, old: <code>{now.ip || "…"}</code> })
-        : trial.ip === now.ip || trial.ip === location.hostname
+function Trial({ trial, over, now, hostname }) {
+    const to = (host) => <a href={"http://" + host + "/"} target="_blank" rel="noopener">{host}</a>;
+    const minutes = Math.max(1, Math.ceil((trial.until - Date.now()) / 60e3));
+    const link = trial.mode === "fixed" ? to(trial.ip) : hostname ? to(hostname + ".local") : "…";
+    const text = over ? tx("The hub no longer answers here: it has probably kept its new address. Open {link}.", { link })
+        : trial.mode === "dhcp"
+        ? tx("The hub is asking the router for an address. Look for it at {link} or in the router's list of devices. If the router gives none within {minutes} min, the hub goes back to {old}.",
+            { link, minutes, old: <code>{now.ip || "…"}</code> })
+        : trial.ip === location.hostname
             ? t("The hub keeps this address, now as a fixed one. This page connects again by itself in a moment.")
-            : tx("The hub is trying {ip}. Open {link} and sign in there within {minutes} min: that keeps the address. Otherwise the hub goes back by itself.",
-                { ip: <code>{trial.ip}</code>, link: <a href={url(trial.ip)} target="_blank" rel="noopener">{url(trial.ip)}</a>, minutes });
+            : tx("The hub is trying a new address. Open {link} and sign in there within {minutes} min: that keeps it. Otherwise the hub goes back by itself.",
+                { link, minutes });
     return <p class="net-trial" role="status">{text}</p>;
 }

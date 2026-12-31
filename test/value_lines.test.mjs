@@ -54,8 +54,15 @@ test("not reported yet: a value the device can have, or any change", () => {
     assert.equal(l.cond ?? l.set ?? l.lua_set, undefined, "nothing to compare with or to send");
 });
 
+test("a number past the hub's range is left out, a device named like a word of the rule language goes by its address", () => {
+    const at = (v, name) => lines({ name, attrs: { n: v }, exposes: [{ name: "n", type: "numeric", access: 1 }] }, "n");
+    assert.equal(at(21474836, "hall").cond, "IF hall#n>21474836.0");
+    for (const v of [21474837, -21474837, 1e21]) assert.equal(at(v, "hall").rule, "ON hall#n DO log n ENDON");
+    for (const name of ["Offline", "Event", "Mqtt", "Time"]) assert.equal(at(1, name).cond, "IF 0x00158D0001020304#n>1.0");
+});
+
 test("a text the rule language cannot hold is left out", () => {
-    for (const v of ['say "hi"', "x".repeat(96), "two\nlines", "", { a: 1 }]) {
+    for (const v of ['say "hi"', "to DO list", "x".repeat(96), "two\nlines", "", { a: 1 }]) {
         const l = lines({ attrs: { t: v }, exposes: [{ name: "t", type: "text", access: 3 }] }, "t");
         assert.equal(l.rule, "ON hall#t DO log t ENDON");
         assert.equal(l.set, undefined);

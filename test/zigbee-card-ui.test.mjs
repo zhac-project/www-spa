@@ -76,5 +76,5 @@ test("the noise of the channels: no question, a row for each, the hub's advice",
     assert.equal(rows[14], "25|-93||" + (own === "25" ? "in use" : "quieter"));
     assert.equal(rows[15], "26|–||", "the radio gave no value");
     assert.equal(rows.filter((r) => r.endsWith("|in use")).length, 1);
-    assert.doesNotMatch(await text(), /Make a new full backup/, "a scan changes nothing");
+    assert.match(await text(), /Make a new full backup/, "what the change before it asks for stays");
 });

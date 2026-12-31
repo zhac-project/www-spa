@@ -7,6 +7,7 @@ import { msg } from "./i18n.js";
 
 const MOMENTS = ["action", "click", "event", "scene"];   // the hub keeps no state of them: no IF
 const hex = (ieee) => String(ieee || "").trim().replace(/^0x/i, "").toUpperCase().padStart(16, "0");
+const RULE_WORDS = ["Event", "Mqtt", "Offline", "Time"];   // before a "#" they are no device
 const word = (s) => /^[^\s#;"%]+$/u.test(s);
 
 // The value as the lines use it: what the device reported, else one it can have, else undefined.
@@ -22,8 +23,8 @@ function sample(v, e) {
 function comparison(v) {
     switch (typeof v) {
         case "boolean": return v ? "=1" : "=0";
-        case "number":  return `>${Number.isInteger(v) ? v.toFixed(1) : v}`;
-        case "string":  return /["\n\r]/.test(v) || new TextEncoder().encode(v).length > 95 ? "" : `="${v}"`;
+        case "number":  return Math.abs(v) > 21474836.47 ? "" : `>${Number.isInteger(v) ? v.toFixed(1) : v}`;
+        case "string":  return /["\n\r]| DO /.test(v) || new TextEncoder().encode(v).length > 95 ? "" : `="${v}"`;
         default:        return "";
     }
 }
@@ -42,7 +43,7 @@ export function valueLines(d, key, { root, perKey, names = [] }) {
     const e = (d.exposes || []).find((x) => x?.name === key);
     const reads = !e || (e.access & 1) !== 0, sets = !!e && (e.access & 2) !== 0;
     const id = hex(d.ieee), lua = `"0x${id}", "${key}"`;
-    const ref = word(d.name || "") && names.filter((n) => n === d.name).length < 2 ? d.name : `0x${id}`;
+    const ref = word(d.name || "") && !RULE_WORDS.includes(d.name) && names.filter((n) => n === d.name).length < 2 ? d.name : `0x${id}`;
     const v = sample(d.attrs?.[key], e), cmp = comparison(v), rv = ruleValue(v), lv = luaValue(v);
     return [
         reads && { id: "rule", label: msg("Rule"), text: `ON ${ref}#${key}${cmp} DO log ${key} ENDON` },

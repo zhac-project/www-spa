@@ -12,10 +12,6 @@ import { t } from "../i18n.js";
 const CHANNELS = Array.from({ length: 16 }, (_, i) => 11 + i);
 
 function changeText({ what, state, error }) {
-    if (what === "scan") {
-        return state === "running" ? t("The hub listens to one channel after the other: about 25 seconds. The network goes on.")
-            : t("The radio gave no values. Try again; if that does not help, restart the hub.");
-    }
     if (state === "running") {
         return what === "key" ? t("The devices are getting the new key. Keep the hub on: about 40 seconds.")
                               : t("The network is moving to the new channel. Keep the hub on: about 10 seconds.");
@@ -59,8 +55,8 @@ function Noise({ noise, best, own }) {
 
 export function ZigbeeCard() {
     const d = status.value || {};
-    const change = d.zigbee_change;
-    const running = change?.state === "running";
+    const change = d.zigbee_change, noise = d.zigbee_noise;
+    const running = change?.state === "running" || noise?.state === "running";
     const [channel, setChannel] = useState(null);
 
     useEffect(() => {
@@ -110,9 +106,14 @@ export function ZigbeeCard() {
                         </button>
                         <button class="small" disabled={running} onClick={() => start()}>{t("Measure noise")}</button>
                     </div>
-                    {change?.noise ? <Noise noise={change.noise} best={change.best} own={d.zigbee_channel} /> : change && (
-                        <p class={change.state === "failed" ? "error-text" : "field-hint"} role="status">{changeText(change)}</p>
+                    {change && <p class={change.state === "failed" ? "error-text" : "field-hint"} role="status">{changeText(change)}</p>}
+                    {noise?.state === "running" && (
+                        <p class="field-hint" role="status">{t("The hub listens to one channel after the other: about 25 seconds. Meanwhile messages from devices may come late or be lost.")}</p>
                     )}
+                    {noise?.state === "failed" && (
+                        <p class="error-text" role="status">{t("The radio gave no values. Try again; if that does not help, restart the hub.")}</p>
+                    )}
+                    {noise?.values && <Noise noise={noise.values} best={noise.best} own={d.zigbee_channel} />}
                 </>
             )}
             <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">

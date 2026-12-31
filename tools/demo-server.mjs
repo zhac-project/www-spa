@@ -691,9 +691,9 @@ const COMMANDS = {
         return {};
     },
     "zigbee.channel_scan": () => {   // the real hub takes 25 s
-        zigbeeNet.zigbee_change = { what: "scan", state: "running" };
+        zigbeeNet.zigbee_noise = { state: "running" };
         setTimeout(() => {
-            zigbeeNet.zigbee_change = { what: "scan", state: "done", best: 25, noise:
+            zigbeeNet.zigbee_noise = { state: "done", best: 25, values:
                 [-78, -58, -49, -52, -71, -64, -55, -50, -54, -76, -88, -90, -87, -91, -93, null] };
         }, 2000);
         return {};

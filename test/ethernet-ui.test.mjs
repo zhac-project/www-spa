@@ -7,10 +7,12 @@ import assert from "node:assert/strict";
 import { skip, startHarness, stopHarness, navigate, ev, until, setViewport, REACH, reachReport } from "./browser-harness.mjs";
 
 const HOOK = `(() => {
-    const puts = window.__puts = [];
+    const now = Date.now, puts = window.__puts = [];
+    Date.now = () => now() + (window.__later || 0);
     const get = window.fetch;
     window.fetch = async function (url, init) {
         if (String(url) !== "/api/net/address") return get.apply(this, arguments);
+        if (window.__gone) throw new TypeError("Failed to fetch");
         if (init?.method === "PUT") puts.push(JSON.parse(init.body));
         else if (window.__note) return new Response(JSON.stringify({ mode: "dhcp", now: { mode: "dhcp", ip: "192.168.1.47" }, note: window.__note }));
         return get.apply(this, arguments);
@@ -42,7 +44,7 @@ test("fixed starts from the address the hub has; keeping that one needs nothing 
     assert.equal(await ev(`${field("Netmask")}.value`), "255.255.255.0");
     assert.equal(await ev(`${field("Gateway")}.value`), "192.168.1.1");
     await press("Save");
-    await shows("now as a fixed one");
+    await shows("The hub is trying a new address. Open 192.168.1.47 and sign in there");   // this page is on localhost
     await until(`${CARD}.querySelector(".net-form select")?.value === "fixed"`, "the kept setting", 8000);
     assert.deepEqual(await ev(`window.__puts`), [{ mode: "fixed", ip: "192.168.1.47", netmask: "255.255.255.0", gateway: "192.168.1.1", dns: "192.168.1.1" }]);
 });
@@ -56,13 +58,23 @@ test("another address: where to go, on a phone too; the hub's refusal is shown",
     await shows("ip must be an address");
     const m = await ev(REACH);
     assert.ok(m.overflow <= 0 && !m.unreachable.length, reachReport(m));
+    await set("Gateway", "");
+    await shows("Without a gateway the hub cannot notice");
+    await set("Gateway", "192.168.1.1");
     await ip("192.168.1.60");
     await press("Save");
-    await shows("The hub is trying 192.168.1.60. Open http://192.168.1.60/ and sign in there within 5 min");
+    await shows("Open 192.168.1.60 and sign in there within 5 min");
     assert.equal(await ev(`${CARD}.querySelector(".net-trial a").href`), "http://192.168.1.60/");
 });
 
+test("no answer for longer than the trial takes: the hub is at the new address, and this page stops asking", { skip, timeout: 40000 }, async () => {
+    await ev(`window.__gone = true, window.__later = 400e3`);
+    await shows("it has probably kept its new address. Open 192.168.1.60.");
+});
+
 test("a change that was undone says so", { skip, timeout: 40000 }, async () => {
+    await navigate("/settings");
+    await shows("The hub is trying a new address");
     await ev(`window.__note = "not_opened"`);
     await until(`${CARD}?.textContent.includes("nobody signed in at the new address")`, "the note", 10000);
 });

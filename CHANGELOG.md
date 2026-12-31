@@ -167,6 +167,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **The sign-in page says how to get in without the password.** It sent people to the serial console for the API token, but the hub
+  hides the token there once a password is set. It shows it after five wrong passwords and a restart.
 - **After a full restore or a moved network the page notices that the hub is back.** It waited 3 minutes and then said the hub had
   not come back, though it had been running for long: it asked for the uptime without signing in, and the hub tells strangers none.
 - **A dark page no longer flashes light while it loads.** The hub's own security rule had blocked the small script that sets the theme.

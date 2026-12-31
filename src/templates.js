@@ -36,6 +36,16 @@ export const RULE_TEMPLATES = [
       dsl: "ON Offline#PLUG DO publish home/alert PLUG_offline ENDON" },
     { name: msg("Hub input toggles a relay (Settings › I/O)"),
       dsl: "ON Hub I/O#button=1 DO gpio.toggle relay ENDON" },
+    { name: msg("ntfy: a message on the phone when the door opens (allow ntfy.sh in Settings › Misc)"),
+      dsl: "ON DOOR_SENSOR#contact=0 DO http.post https://ntfy.sh/MY-SECRET-TOPIC?title=ZHAC The door is open ENDON" },
+    { name: msg("Discord: a message about a water leak (allow discord.com in Settings › Misc)"),
+      dsl: "ON LEAK_SENSOR#water_leak=1 DO http.post https://discord.com/api/webhooks/ID/TOKEN {\"content\": \"Water leak\"} ENDON" },
+    { name: msg("Slack: a message when a device stops answering (allow hooks.slack.com in Settings › Misc)"),
+      dsl: "ON Offline#PLUG DO http.post https://hooks.slack.com/services/T000/B000/TOKEN {\"text\": \"PLUG does not answer\"} ENDON" },
+    { name: msg("WLED: LED strip on with motion (allow its address in Settings › Misc)"),
+      dsl: "ON MOTION_SENSOR#occupancy=1 DO http.post http://WLED-IP/json/state {\"on\": true, \"bri\": 128} ENDON" },
+    { name: msg("Tasmota: button toggles a Wi-Fi plug (allow its address in Settings › Misc)"),
+      dsl: "ON BUTTON#action=\"single\" DO http.get http://TASMOTA-IP/cm?cmnd=Power%20TOGGLE ENDON" },
 ];
 
 export const SCRIPT_TEMPLATES = [

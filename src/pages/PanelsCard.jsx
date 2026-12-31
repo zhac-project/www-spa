@@ -4,7 +4,7 @@
 // and the hub's error words: src/panels.js. A firmware without /api/panels answers 404: no card.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { showToast } from "../stores/ui.js";
-import { devices } from "../stores/devices.js";
+import { devices, bootstrapDevices } from "../stores/devices.js";
 import { Card } from "../components/Card.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
@@ -40,7 +40,8 @@ export function PanelsCard() {
         setBusy(true);
         try {
             const r = await panelsDo(op, args);
-            setSecret(r.token ? r : null);
+            if (r.token) setSecret(r);
+            else if (op === "remove" && secret?.id === args.id) setSecret(null);   // its number goes to the next panel
             setEdit(null);
             if (r.token) await look(); else setView({ s: r });
         } catch (e) {
@@ -50,7 +51,13 @@ export function PanelsCard() {
         setBusy(false);
     }
     // The order of the rows is kept while the form is open: a row does not jump away from under the finger.
-    const open = (p) => setEdit({ id: p?.id, name: p?.name || "", chosen: p?.devices || [], rows: panelRows(devices.value, p?.devices || []) });
+    async function open(p) {
+        if (!devices.value.length) {   // not here yet, or the page's own question failed
+            setBusy(true);
+            try { await bootstrapDevices(); } catch (e) { showToast(e.message, "err"); return; } finally { setBusy(false); }
+        }
+        setEdit({ id: p?.id, name: p?.name || "", chosen: p?.devices || [], rows: panelRows(devices.value, p?.devices || []) });
+    }
     const pick = (ieee, on) => setEdit({ ...edit, chosen: on ? [...edit.chosen, ieee] : edit.chosen.filter((c) => !has([c], ieee)) });
     async function copy(text) {
         const ok = await copyText(text);
@@ -119,7 +126,7 @@ export function PanelsCard() {
                             </label>
                         ))}
                     </div>
-                    <p class="field-hint" style="margin:8px 0">{t("A panel asks for no password: whoever stands in front of it can switch what you choose. Locks and the alarm are only shown.")}</p>
+                    <p class="field-hint" style="margin:8px 0">{t("A panel asks for no password: whoever stands in front of it can switch what you choose. It cannot open a lock or change the alarm.")}</p>
                     <div class="btn-strip">
                         {button(t("Save"), () => run(edit.id ? "update" : "add", { id: edit.id, name: edit.name.trim(), devices: edit.chosen }), "primary small")}
                         {button(t("Cancel"), () => setEdit(null))}

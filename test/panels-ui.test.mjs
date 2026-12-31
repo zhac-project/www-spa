@@ -13,6 +13,11 @@ const HOOK = `(() => {
         if (String(url) === "/api/panels" && init?.method === "POST") log.posts.push(JSON.parse(init.body));
         return get.apply(this, arguments);
     };
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (text) {   // "lost": the page's first question for the devices gets no answer
+        if (sessionStorage.getItem("lost") && String(text).includes('"device.list"')) { sessionStorage.removeItem("lost"); return; }
+        return send.apply(this, arguments);
+    };
 })();`;
 before(() => startHarness({ hook: HOOK }));
 after(stopHarness);
@@ -83,6 +88,26 @@ test("other devices, another token, and taking a panel away, which asks first", 
     await ev(`window.__log.answer = true`);
     await press("Remove Hall");
     await shows("No panel yet");
+});
+
+test("the token stays until it is hidden; the form waits for the devices", { skip, timeout: 40000 }, async () => {
+    await ev(`sessionStorage.setItem("lost", "1")`);
+    await open();
+    await shows("No panel yet");
+    assert.equal(await ev(`sessionStorage.getItem("lost")`), null, "the first question was lost");
+    await press("Add a panel");
+    await until(`${CARD}.querySelectorAll("[data-devices] input").length > 3`, "the devices");
+    await tick(0);
+    await ev(`(() => { const i = ${CARD}.querySelector("input[type=text]"); i.value = "Hall"; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await press("Save");
+    await shows("000102030405060708090a0b0c0d0e0f", "the token");
+    await press("Edit Hall");
+    await press("Save");
+    await until(`window.__log.posts.length === 2 && [...${CARD}.querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === "Edit Hall" && !b.disabled)`, "the list again");
+    assert.ok(await ev(`${CARD}.textContent.includes("000102030405060708090a0b0c0d0e0f")`), "the token is still there");
+    await press("Remove Hall");
+    await shows("No panel yet");
+    await gone("000102030405060708090a0b0c0d0e0f");
 });
 
 test("the form fits a phone @ 360×800", { skip, timeout: 40000 }, async () => {

@@ -15,6 +15,7 @@ import { supportBadge, gapLine, deviceReport } from "../device_support.js";
 import { LightCard } from "../components/LightCard.jsx";
 import { TimerCard } from "../components/TimerCard.jsx";
 import { ValueLines } from "../components/ValueLines.jsx";
+import { HistoryChart } from "../components/HistoryChart.jsx";
 import { call, on } from "../ws/client.js";
 import { withoutAttr } from "../utils/deviceMerge.js";
 import { SCHEDULE_DAYS, WEEKDAYS, PERIODS, TEMP_MIN, TEMP_MAX, TEMP_STEP,
@@ -566,6 +567,7 @@ function StatesTab({ d, ieee }) {
                     </tbody>
                 </table>
             )}
+            {status.value?.device_history && <HistoryChart key={ieee} d={d} ieee={ieee} />}
             <ValueLines d={d} />
         </div>
     );

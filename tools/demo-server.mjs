@@ -279,6 +279,7 @@ function status() {
         ...(process.env.DEMO_RADIO_DOWN ? { radio_error: "radio_crashed" } : {}),
         ...(crash && crash.fresh ? { reset_reason: "panic", last_crash: { task: crash.task, pc: crash.pc, cause: crash.cause, elf: crash.elf } } : {}),   // the boot the crash caused
         clock_set: demoClockSet,
+        device_history: true,
         device_ota: true, ota_extra_feeds: ota.extra,   // Firmware update card (R10), and Settings' switch for IKEA's and LEDVANCE's lists
         ntp_server: demoNtpServer,
         location: demoPlace, ...(demoPlace ? { sunrise: "07:58", sunset: "16:02" } : {}),   // the firmware works them out
@@ -540,6 +541,15 @@ const COMMANDS = {
     "net.map.passive": () => mapOf(true),
     "device.list": () => DEVICES.map(row),
     "device.get": (a) => { const d = find(a.ieee); if (!d) throw new Error("device not found"); return detail(d); },
+    "device.history": (a) => {   // a made-up day: a wave for every number the device reports
+        const d = find(a.ieee), keys = Object.keys(d?.attrs || {}).filter((k) => typeof d.attrs[k] === "number" && (d.exposes || []).find((e) => e.name === k)?.type !== "binary");
+        const out = { step: 600, phase: 240, keys };
+        if (!keys.includes(a.key)) return out;
+        const v = d.attrs[a.key], wave = (x) => Number((v * (1 + 0.12 * Math.sin(x / 23))).toFixed(2));
+        const points = [];
+        for (let ago = 120; ago >= 0; ago--) if (ago % 7 < 5) points.push([ago, wave(ago) * 0.99, wave(ago) * 1.01, wave(ago)].map((n) => Number(n.toFixed(2))));
+        return { ...out, key: a.key, before: wave(121), points };
+    },
     "device.reinterview": (a) => { if (!find(a.ieee)) throw new Error("unknown or sleepy"); return {}; },
     "device.rename": (a) => { const d = find(a.ieee); if (d) d.name = a.name; return {}; },
     // The hub's options door (device_options.cpp), `transition` only: seconds 0..6553.4 (kept to a tenth) or null = none; the rest is refused.

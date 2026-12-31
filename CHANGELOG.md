@@ -169,7 +169,6 @@ across the ZHAC platform.
 
 - **After a full restore or a moved network the page notices that the hub is back.** It waited 3 minutes and then said the hub had
   not come back, though it had been running for long: it asked for the uptime without signing in, and the hub tells strangers none.
-- **The dark theme is there from the first moment**, without a white flash: the hub refused the script that sets it.
 - **A dark page no longer flashes light while it loads.** The hub's own security rule had blocked the small script that sets the theme.
 - **Rule help:** the limits said 63 characters for every event name and MQTT topic. That is the trigger's limit; `event` and
   `publish` take 31.

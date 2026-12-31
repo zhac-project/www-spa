@@ -10,6 +10,9 @@ across the ZHAC platform.
 
 ### Added
 
+- **Settings > Wall panels**: lets HomeTiles panels connect straight to the hub. The card shows the address for them, adds a panel
+  with its name and devices, shows its token once, and says which panels are connected. On a firmware without it the card is not
+  shown.
 - **Settings > Home modes**: what the whole home can be set to (`home`, `away`, `night`, an on/off, a number), for rules and
   scripts. The rule help describes the new `IF` and `FOR`, there are three templates that use them, and the Rules page says when a
   rule is counting its time or its condition did not hold. On a firmware without the modes the card is not shown.

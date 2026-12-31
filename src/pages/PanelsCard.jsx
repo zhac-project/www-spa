@@ -79,7 +79,7 @@ export function PanelsCard() {
             {s.enabled && <>
                 <p style="margin:0 0 4px">{tx("Address for the panel: {url}", { url: <code style="overflow-wrap:anywhere">{panelUrl(s)}</code> })}</p>
                 <p class="field-hint" style="margin:0 0 8px">
-                    {t("Add the panel here. Then open the panel's own web page, set its connection from MQTT to the cloud one, and enter this address as \"Cloud URL\" and the token as \"Panel token\". This hub then takes the cloud's place.")}
+                    {t("Add the panel here. Then open the panel's own web page, set its connection from MQTT to ZHAC, and enter this address as \"URL\" and the token as \"Panel token\".")}
                 </p>
                 {s.panels.map((p) => (
                     <div key={p.id} data-panel={p.id} style="margin-top:10px">

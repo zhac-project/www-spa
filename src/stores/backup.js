@@ -8,7 +8,7 @@
 // credentials (MQTT broker URL, passwords).
 import { call } from "../ws/client.js";
 import { writeScript } from "./scripts.js";
-import { restoreBody, fullBackupError, fullBackupName, uploadRestore } from "../full_backup.js";
+import { restoreBody, fullBackupError, fullBackupName, uploadRestore, askUptime } from "../full_backup.js";
 import { renameDevice } from "./devices.js";
 import { importJson } from "../network_import.js";
 import { t } from "../i18n.js";
@@ -193,10 +193,4 @@ export async function downloadCoredump(id) {
     saveBlob(await r.blob(), `zhac-coredump-${id}.bin`);
 }
 
-// The hub's uptime in seconds from the public /api/status; null while it does not answer.
-export async function hubUptime() {
-    try {
-        const r = await fetch("/api/status", { cache: "no-store", signal: AbortSignal.timeout(3000) });
-        return (await r.json()).uptime_s ?? null;
-    } catch (_) { return null; }
-}
+export const hubUptime = () => askUptime(hubHeaders("application/json"));

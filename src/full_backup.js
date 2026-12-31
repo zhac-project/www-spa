@@ -78,6 +78,15 @@ export function restoreNote(reply) {
     return t("The Lua scripts are not restored: the backup comes from a hub with another flash layout, whose scripts partition has another size, so this hub keeps its own scripts. A regular backup (above) carries the scripts: restore one to bring them over.");
 }
 
+// The hub's uptime in seconds; null while it does not answer. It names it only to a caller with a good token, and a
+// token that was good until now is refused once the hub runs on the backup's storage: up again, 0.
+export async function askUptime(headers, get = fetch) {
+    try {
+        const r = await get("/api/status", { headers, cache: "no-store", signal: AbortSignal.timeout(3000) });
+        return (await r.json()).uptime_s ?? 0;
+    } catch (_) { return null; }
+}
+
 // After the hub accepted a restore: asks `probe` (the hub's uptime in seconds, null while it does not answer) every
 // `everyMs` until the hub has booted since (an uptime shorter than the wait so far). False after `timeoutMs`.
 export async function waitForRestart(probe, { sleep, now, everyMs = 2000, timeoutMs = 180000 }) {

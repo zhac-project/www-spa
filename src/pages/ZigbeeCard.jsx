@@ -77,7 +77,7 @@ export function ZigbeeCard() {
     async function reset() {
         // The hub keeps settings, rules and scripts: only the network and its devices go (PB-06).
         // On Linux the network is on a stick, and that one may belong to another system.
-        if (d.radio_error === "stick_foreign_network" &&
+        if (["stick_foreign_network", "stick_firmware"].includes(d.radio_error) &&
             !confirm(t("WARNING: the Zigbee stick holds a network this hub did not make. If another system in your home runs on it, all its devices stop working. Erase it?"))) return;
         if (!confirm(t("WARNING: form a new Zigbee network? Every paired device is forgotten and must be paired again; settings, rules, scripts and sign-in stay."))) return;
         try { await call("zigbee.reset"); showToast(t("Reset — rebooting"), "ok"); }

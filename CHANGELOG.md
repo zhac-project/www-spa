@@ -167,6 +167,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Rule help: the MQTT example works.** Its topic was outside the hub's own (`zhac/…`), so the hub never saw a message on it. It also
+  shows how to use the message, `%value%`.
 - **Settings and the weekly schedules keep what is typed while the page is still opening.** The hub's answer, or a thermostat's
   report, arriving at that moment could replace it.
 - **The sign-in page says how to get in without the password.** It sent people to the serial console for the API token, but the hub

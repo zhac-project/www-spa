@@ -47,7 +47,7 @@ export function RuleHelp() {
                 `ON Event#house_b/door_open DO sound.play doorbell ENDON`,
                 `ON Event#*/fire DO sound.play siren loop ENDON`,
                 `ON Rules#Timer=1 DO zigbee.set lamp state 0 ENDON`,
-                `ON Mqtt#home/alarm DO log alarm message ENDON`,
+                `ON Mqtt#zhac/home/alarm DO log alarm %value% ENDON`,
                 `ON Offline#kitchen_plug DO publish home/alert plug_offline ENDON`,
             ]} />
             <p class="field-hint">{tx("Cron fields are sec, min, hour, day of month, month, weekday. Timer index 1–8. {offline} fires when a device is silent for 1 h and does not answer a ping (battery: 48 h).",

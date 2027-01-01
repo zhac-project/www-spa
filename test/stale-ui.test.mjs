@@ -99,8 +99,8 @@ test("after a reconnect the hub's fresh values show, not the ones from before th
     await ev(`[...document.querySelectorAll(".dev-tabs [role=tab]")].find((t) => t.textContent === "States").click()`);
     await until(`document.querySelector(".dev-states")`, "the values");
     const fresh = await power();
-    await push(4321);
-    await until(`document.querySelector(".dev-states").textContent.includes("4321")`, "the pushed value");
+    // Again and again: the demo's answer to the page's own question may come later, which a hub's cannot.
+    await until(`(window.__hook.push("attr.bulk", [{ ieee: ${JSON.stringify(ieee)}, attrs: { power: 4321 } }]), new Promise((r) => setTimeout(() => r(document.querySelector(".dev-states").textContent.includes("4321")), 200)))`, "the pushed value");
     await drop();
     assert.equal(await power(), "4321", "the last known value stays while the socket is down");
     await back();

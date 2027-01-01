@@ -59,17 +59,17 @@ export function SettingsPage() {
 
     // Time ----------------------------------------------------------------
     const [ntp, setNtp] = useState("");
-    useEffect(() => { if (d.ntp_server != null && !ntp) setNtp(d.ntp_server); }, [d.ntp_server]);
+    useEffect(() => { if (d.ntp_server != null) setNtp((typed) => typed || d.ntp_server); }, [d.ntp_server]);
     // Timezone, on firmwares that report `timezone`: undefined until status
     // lands, null for a string set some other way (Save leaves it alone).
     const [zone, setZone] = useState(undefined);
     useEffect(() => {
-        if (d.timezone != null && zone === undefined) setZone(pickZone(d.timezone, browserZone()));
+        if (d.timezone != null) setZone((chosen) => chosen === undefined ? pickZone(d.timezone, browserZone()) : chosen);
     }, [d.timezone]);
 
     // Where the hub is, for rules at sunrise and sunset: null until status lands, undefined on a firmware without it.
     const [place, setPlace] = useState(null);
-    useEffect(() => { if (d.location != null && place === null) setPlace(d.location); }, [d.location]);
+    useEffect(() => { if (d.location != null) setPlace((typed) => typed ?? d.location); }, [d.location]);
     const placeBad = !!place?.trim() && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(place);
 
     // Which hosts rules and scripts may call: null until status lands, undefined on a firmware without it.

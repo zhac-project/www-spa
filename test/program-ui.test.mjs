@@ -64,6 +64,22 @@ test("the reported program is a schedule of three rows; an edit goes out as the 
     assert.deepEqual(sent.value, { ...PROGRAM, saturday_p1_hour: 8, saturday_p1_minute: 15, saturday_p1_temperature: 22.5 });
 });
 
+test("a value typed the moment the schedule appears stays", { skip, timeout: 60000 }, async () => {
+    await navigate(`/device/${encodeURIComponent(PLUG)}`);
+    await until(`document.querySelector(".dev-tabs")`, "the device page");
+    await ev(`new MutationObserver((_, o) => {
+        const e = ${FIELD("Sat period 1 start")};
+        if (!e) return;
+        o.disconnect();
+        e.value = "08:15";
+        e.dispatchEvent(new Event("input", { bubbles: true }));
+    }).observe(document.body, { childList: true, subtree: true })`);
+    await ev(`[...document.querySelectorAll(".dev-tabs a")].find((a) => a.textContent.trim() === "States").click()`);
+    await until(`${BUTTON("Save")}?.disabled === false`, "the edit");
+    await sleep(200);
+    assert.equal(await ev(`${FIELD("Sat period 1 start")}.value`), "08:15");
+});
+
 test("the raw row is gone, and another object is shown as JSON, never [object Object]", { skip, timeout: 60000 }, async () => {
     await statesTab();
     const rows = await ev(`Object.fromEntries([...document.querySelectorAll(".dev-states tbody tr")].map((r) =>

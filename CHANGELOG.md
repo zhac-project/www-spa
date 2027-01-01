@@ -167,6 +167,8 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Settings and the weekly schedules keep what is typed while the page is still opening.** The hub's answer, or a thermostat's
+  report, arriving at that moment could replace it.
 - **The sign-in page says how to get in without the password.** It sent people to the serial console for the API token, but the hub
   hides the token there once a password is set. It shows it after five wrong passwords and a restart.
 - **After a full restore or a moved network the page notices that the hub is back.** It waited 3 minutes and then said the hub had

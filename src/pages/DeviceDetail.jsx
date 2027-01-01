@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2025-2026 Evgenij Cjura and project contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Per-device page: Info, States, Timers, Commands, Bind, Groups and Options tabs.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ui, navigate, showToast, withToast, SUCCESS } from "../stores/ui.js";
 import { getDevice, renameDevice, reinterviewDevice, configureDevice,
          deleteDevice, setDeviceAttr, bindDevice,
@@ -614,9 +614,10 @@ function ScheduleCard({ ieee, attrs, days, exposeMap, saswell }) {
     const [dirty, setDirty] = useState(() => new Set());
     const [busy, setBusy] = useState(false);
 
-    // A fresh report from the thermostat replaces the days nobody is editing.
+    // A fresh report from the thermostat replaces the days nobody is editing. Before the paint: a later one could drop
+    // what is typed right after it.
     const reportKey = days.map(k => attrs[k] ?? "").join("|");
-    useEffect(() => {
+    useLayoutEffect(() => {
         setDraft(prev => {
             const next = { ...prev };
             for (const k of days) if (!dirty.has(k)) next[k] = reported(k);
@@ -735,7 +736,7 @@ function ProgramCard({ ieee, attrs }) {
     const [draft, setDraft] = useState(() => programRows(reported));
     const [dirty, setDirty] = useState(false);
     const [busy, setBusy] = useState(false);
-    useEffect(() => { if (!dirty) setDraft(programRows(reported)); }, [reported]);   // a report never replaces an edit
+    useLayoutEffect(() => { if (!dirty) setDraft(programRows(reported)); }, [reported]);   // a report never replaces an edit
 
     function edit(k, i, field, v) {
         setDraft(prev => editRow(prev, k, i, field, v));

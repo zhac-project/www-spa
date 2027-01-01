@@ -167,6 +167,13 @@ across the ZHAC platform.
 
 ### Fixed
 
+- **Settings and the weekly schedules keep what is typed while the page is still opening.** The hub's answer, or a thermostat's
+  report, arriving at that moment could replace it.
+- **The sign-in page says how to get in without the password.** It sent people to the serial console for the API token, but the hub
+  hides the token there once a password is set. It shows it after five wrong passwords and a restart.
+- **After a full restore or a moved network the page notices that the hub is back.** It waited 3 minutes and then said the hub had
+  not come back, though it had been running for long: it asked for the uptime without signing in, and the hub tells strangers none.
+- **A dark page no longer flashes light while it loads.** The hub's own security rule had blocked the small script that sets the theme.
 - **Rule help:** the limits said 63 characters for every event name and MQTT topic. That is the trigger's limit; `event` and
   `publish` take 31.
 - **Device page, States: every property of a device is listed at once,** with "not reported yet" where the device has sent no

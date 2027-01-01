@@ -122,7 +122,7 @@ export function Login({ setup = false, closed = false }) {
                 <p class="login-hint">
                     {setup
                         ? t("The password is stored on the device as a salted hash and can be changed later under Settings → Admin password.")
-                        : t("Lost the password? Hold the device's serial console: the API token printed there still signs in (advanced), or erase NVS to re-run first-boot setup.")}
+                        : t("Lost the password? Enter a wrong one five times, then switch the hub off and on. As it starts, it prints the API token on its console (a board: the USB serial port), and the token signs in here.")}
                 </p>
             </form>
         </div>

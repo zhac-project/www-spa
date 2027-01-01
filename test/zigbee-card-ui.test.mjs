@@ -57,6 +57,7 @@ test("an old key is named, and a new one takes the note away", { skip, timeout: 
     await press("New network key");
     await until(`window.__log.sent.length`, "the call");
     assert.deepEqual(await ev(`window.__log.sent`), [{ cmd: "zigbee.settings.set", args: { new_key: true } }]);
+    await until(`/getting the new key/.test(${CARD}.textContent)`, "the progress");   // not yet the "Done." of the change before
     await until(`/Done\\./.test(${CARD}.textContent)`, "the end", 10000);
     assert.doesNotMatch(await text(), /can be guessed/);
 });

@@ -680,14 +680,14 @@ const COMMANDS = {
     // The hub's answer: the beeps (a muted speaker plays none) and the LED blink; the demo board has both.
     "hub.identify": () => ({ sound: !SOUND.muted, led: true }),
     // Judges nothing: the hub does that. An empty code gets its error text, any other the IEEE it was given (or one).
-    "zigbee.settings.set": (a) => {   // the real hub takes 40 s for a key, 10 s for a channel; here 2 s
+    "zigbee.settings.set": (a) => {   // the real hub takes 40 s for a key, 10 s for a channel; here 4 s
         const what = a.new_key === true ? "key" : "channel";
         zigbeeNet.zigbee_change = { what, state: "running" };
         setTimeout(() => {
             if (what === "key") zigbeeNet.zigbee_key_old = false;
             else zigbeeNet.zigbee_channel = a.channel;
             zigbeeNet.zigbee_change = { what, state: "done" };
-        }, 2000);
+        }, 4000);
         return {};
     },
     "zigbee.channel_scan": () => {   // the real hub takes 25 s
@@ -695,7 +695,7 @@ const COMMANDS = {
         setTimeout(() => {
             zigbeeNet.zigbee_noise = { state: "done", best: 25, values:
                 [-78, -58, -49, -52, -71, -64, -55, -50, -54, -76, -88, -90, -87, -91, -93, null] };
-        }, 2000);
+        }, 4000);
         return {};
     },
     "zigbee.install_code.add": (a) => {

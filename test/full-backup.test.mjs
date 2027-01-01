@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { restoreBody, passwordBytes, fullBackupError, fullBackupName, uploadRestore, waitForRestart, restoreNote }
+import { restoreBody, passwordBytes, fullBackupError, fullBackupName, uploadRestore, waitForRestart, askUptime, restoreNote }
     from "../src/full_backup.js";
 
 test("restoreBody: u16 LE password length, the password as UTF-8, then the file", async () => {
@@ -115,4 +115,25 @@ test("waitForRestart: the hub still up from before does not count; false after t
     const sleep = async (ms) => { t += ms; };
     assert.equal(await waitForRestart(probe, { sleep, now: () => t, everyMs: 2000, timeoutMs: 10000 }), false);
     assert.equal(probes, 6, "probed at 0, 2, 4, 6, 8 and 10 s");
+});
+
+// GET /api/status names the uptime only to a caller with a good token (review HS-08).
+const fakeHub = (hub) => async (path, { headers }) => {
+    if (hub.down) throw new TypeError("failed to fetch");
+    return new Response(JSON.stringify({ sku: "wired", ...(headers["X-Api-Key"] === hub.token && { uptime_s: hub.uptime }) }));
+};
+
+test("askUptime: asks with the page's token, null while the hub is away", async () => {
+    const hub = { token: "mine", uptime: 3000 };
+    assert.equal(await askUptime({ "X-Api-Key": "mine" }, fakeHub(hub)), 3000);
+    hub.down = true;
+    assert.equal(await askUptime({ "X-Api-Key": "mine" }, fakeHub(hub)), null);
+});
+
+test("askUptime: a hub that no longer knows the token has restarted with the backup's", async () => {
+    let t = 0;
+    const hub = { token: "mine", uptime: 3000 };
+    const sleep = async (ms) => { t += ms; hub.down = t === 4000; if (t > 4000) hub.token = "the backup's"; };
+    assert.equal(await waitForRestart(() => askUptime({ "X-Api-Key": "mine" }, fakeHub(hub)), { sleep, now: () => t }), true);
+    assert.equal(t, 6000);
 });

@@ -678,7 +678,7 @@ export default {
     "Looking for the other hubs…": "Пошук інших хабів…",
     "Looking up releases…": "Пошук випусків…",
     "loop##sound": "по колу",
-    "Lost the password? Hold the device's serial console: the API token printed there still signs in (advanced), or erase NVS to re-run first-boot setup.": "Забули пароль? Відкрийте серійну консоль пристрою: надрукований там API-токен досі дозволяє увійти (для досвідчених), або зітріть NVS, щоб пройти перше налаштування знову.",
+    "Lost the password? Enter a wrong one five times, then switch the hub off and on. As it starts, it prints the API token on its console (a board: the USB serial port), and the token signs in here.": "Забули пароль? Введіть неправильний п’ять разів, тоді вимкніть хаб і ввімкніть знову. Під час запуску він надрукує API-токен у своїй консолі (на платі — послідовний порт USB), і цим токеном можна увійти тут.",
     "Low signal strength": "Низький рівень сигналу",
     "Low signal strength: below, dBm": "Низький рівень сигналу: нижче, dBm",
     "Lua source": "Код Lua",

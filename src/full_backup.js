@@ -25,6 +25,7 @@ const ERRORS = {
     incomplete:        msg("The file is incomplete"),
     damaged:           msg("The file is damaged"),
     partitions_differ: msg("This hub's storage layout differs from the backup's"),
+    other_kind:        msg("A board and a hub on Linux cannot take each other's full backup: the Zigbee network does not move between them. Restore a regular backup (above) for the names, rules and scripts, and pair the devices again"),
     newer_firmware:    msg("The backup comes from newer firmware: update this hub first"),
     on_trial:          msg("The hub is still checking its last firmware update: wait a few minutes"),
     update_running:    msg("A firmware update is running: wait for it to finish"),

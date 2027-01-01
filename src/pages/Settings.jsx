@@ -4,7 +4,7 @@
 // OTA inputs, danger-zone reset. Every action maps to a WS command.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { call } from "../ws/client.js";
-import { status, lendBrowserClock, bootstrapStatus } from "../stores/status.js";
+import { status, lendBrowserClock, bootstrapStatus, onLinux } from "../stores/status.js";
 import { ZONE_NAMES, posixFor, zoneLabel, browserZone, pickZone } from "../tz.js";
 import { ui, showToast, navigate, themeMode, setTheme } from "../stores/ui.js";
 import { Card } from "../components/Card.jsx";
@@ -40,11 +40,21 @@ async function chooseLanguage(id) {
     }
 }
 
+// Why a hub on Linux could not join the network it was given.
+function wifiError(error) {
+    switch (error) {
+        case "password":  return t("The hub could not join the network: the password is wrong.");
+        case "not_found": return t("The hub could not join the network: it is not in reach.");
+        case "failed":    return t("The hub could not join the network.");
+        default:          return null;
+    }
+}
+
 export function SettingsPage() {
     const d = status.value || {};
     const loaded = d.uptime != null;   // the first status has landed
-    // A hub with a Wi-Fi co-processor (P4 test variant) shows the WiFi card
-    // beside Ethernet. It has no AP mode and forgetting does not reboot.
+    // A hub with a Wi-Fi co-processor (P4 test variant), or on Linux with
+    // ZHAC_WIFI, shows the WiFi card beside Ethernet. Forgetting does not reboot.
     const hostedWifi = d.wifi_hosted === true;
 
     // Time ----------------------------------------------------------------
@@ -97,7 +107,7 @@ export function SettingsPage() {
         try {
             await call("wifi.connect", { ssid, pass });
             showToast(t("Connecting…"), "ok");
-            setTimeout(loadWifi, 8000);   // no reboot: show the outcome
+            for (const ms of [8000, 30000]) setTimeout(loadWifi, ms);   // no reboot: show the outcome
         }
         catch (e) { showToast(t("Connect failed: {error}", { error: e.message }), "err"); }
     }
@@ -153,6 +163,13 @@ export function SettingsPage() {
                 <Card title={t("Not everything started")}>
                     <p>
                         {t("Part of the hub did not start: {failure}. Until it does, some rules, alarm profiles or device timers do not run. Restart the hub; if this card comes back, report it with the text above.", { failure: d.start_failure })}
+                    </p>
+                </Card>
+            )}
+            {d.save_error && (
+                <Card title={t("Changes are not being saved")}>
+                    <p>
+                        {t("The hub cannot write its data: {error}. What you change now is gone after the next restart. Look for free space on the disk; a memory card that became read-only is worn out.", { error: d.save_error })}
                     </p>
                 </Card>
             )}
@@ -221,10 +238,14 @@ export function SettingsPage() {
                     <div style="margin-bottom:12px">
                         {wifi == null ? "…" : (
                             wifi.mode === "off"
-                                ? <><Badge kind="warn">{wifi.ready === false ? t("Co-processor not answering") : t("Not connected")}</Badge>{wifi.ssid ? <>{" "}<strong>{wifi.ssid}</strong></> : null}</>
+                                ? <><Badge kind="warn">{wifi.ready === false ? t("Wi-Fi chip not answering") : t("Not connected")}</Badge>{wifi.ssid ? <>{" "}<strong>{wifi.ssid}</strong></> : null}</>
                                 : <><Badge kind="ok">{t("Connected")}</Badge>{" "}<strong>{wifi.ssid}</strong>{" "}{t("— IP: {ip} — RSSI: {rssi} dBm", { ip: wifi.ip, rssi: wifi.rssi })}</>
                         )}
                     </div>
+                    {wifiError(wifi?.error) && <p class="error-text" role="alert">{wifiError(wifi.error)}</p>}
+                    {wifi?.ap_ssid && <p class="muted" style="margin:0 0 12px">
+                        {t("You are on the hub's set-up network {name}. It closes when you press Connect: go back to your own network then and open http://{host}.local. If the hub cannot join, {name} is there again within two minutes.", { name: wifi.ap_ssid, host: d.hostname || "zhac" })}
+                    </p>}
                     <button type="button" class="secondary" disabled={scanning} onClick={doScan}>
                         {scanning ? t("Scanning…") : t("Scan Networks")}
                     </button>
@@ -329,9 +350,9 @@ export function SettingsPage() {
                         {d.ntp_dhcp_server && (
                             <p class="field-hint">{t("Your router offers a time server ({server}); the hub asks it first and the one below only if it does not answer. Naming a server below switches the router's offer off.", { server: d.ntp_dhcp_server })}</p>
                         )}
-                        <label>{t("Time server")}<input type="text" value={ntp} placeholder="pool.ntp.org" translate="no"
+                        {!onLinux(d) && <label>{t("Time server")}<input type="text" value={ntp} placeholder="pool.ntp.org" translate="no"
                                                   maxLength={63}
-                                                  onInput={(e) => setNtp(e.currentTarget.value)} /></label>
+                                                  onInput={(e) => setNtp(e.currentTarget.value)} /></label>}
                         {d.timezone !== undefined && (
                             <label>{t("Timezone")}
                                 <select value={zone || ""} onChange={(e) => setZone(e.currentTarget.value)}>
@@ -356,7 +377,7 @@ export function SettingsPage() {
                         <div class="btn-strip" style="margin-top:8px">
                             <button class="primary small" disabled={placeBad}
                                     onClick={() => writeSettings({
-                                        ntp_server: ntp.trim(),
+                                        ...(onLinux(d) ? {} : { ntp_server: ntp.trim() }),
                                         ...(zone ? { timezone: posixFor(zone) } : {}),
                                         ...(d.location !== undefined ? { location: (place ?? "").trim() } : {}),
                                     }, t("Time settings saved"))}>
@@ -366,7 +387,7 @@ export function SettingsPage() {
                                 <button class="small" onClick={useThisClock}>{t("Use this device's time")}</button>}
                         </div>
                         <p class="field-hint">
-                            {t("The boards have no battery-backed clock, and schedules wait until the time is set. On a network without internet access, name a time server on it, for example your router. Leave the field empty for the public default.")}
+                            {onLinux(d) ? t("The system the hub runs on keeps the clock.") : t("The boards have no battery-backed clock, and schedules wait until the time is set. On a network without internet access, name a time server on it, for example your router. Leave the field empty for the public default.")}
                         </p>
                     </Card>
                 )}
@@ -425,9 +446,7 @@ export function SettingsPage() {
 
                 <ModesCard />
 
-                <IoCard />
-
-                <SoundCard />
+                {loaded && !onLinux(d) && <><IoCard /><SoundCard /></>}
 
                 <HubsCard />
 
@@ -435,15 +454,15 @@ export function SettingsPage() {
 
                 <BackupCard status={d} />
 
-                {loaded && <NetworkImportCard status={d} />}
+                {loaded && !onLinux(d) && <NetworkImportCard status={d} />}
 
-                <Card title={t("OTA")}>
+                {!onLinux(d) && <Card title={t("OTA")}>
                     <p class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
                         {t("Firmware updates live on the dedicated OTA page, which validates the URL, prompts before flashing, and shows progress.")}
                     </p>
                     <button class="primary small"
                             onClick={() => navigate("ota")}>{t("Open OTA page")}</button>
-                </Card>
+                </Card>}
 
                 {d.remote_available && <RemoteCard d={d} write={writeSettings} />}
             </div>
@@ -542,7 +561,8 @@ function FullBackup() {
         const file = e.currentTarget.files && e.currentTarget.files[0];
         e.currentTarget.value = "";
         if (!file) return;
-        if (!confirm(t("Replace everything on this hub with \"{file}\"?\n\nThe Zigbee network, devices, rules, scripts, settings and sign-in all come from the backup; what this hub holds now is lost.\n\nKeep the hub the backup came from switched off for good: two hubs running one network break it.\n\nThe hub restarts to finish, in about a minute. Sign in with the backup's password if it differs.", { file: file.name }))) return;
+        if (!confirm(onLinux() ? t("Replace everything on this hub with \"{file}\"?\n\nThe devices, rules, scripts, settings and sign-in all come from the backup; what this hub holds now is lost.\n\nThe Zigbee network is in the Zigbee stick: plug the stick of the hub the backup came from into this one, and leave that hub switched off.\n\nThe hub restarts to finish. Sign in with the backup's password if it differs.", { file: file.name })
+            : t("Replace everything on this hub with \"{file}\"?\n\nThe Zigbee network, devices, rules, scripts, settings and sign-in all come from the backup; what this hub holds now is lost.\n\nKeep the hub the backup came from switched off for good: two hubs running one network break it.\n\nThe hub restarts to finish, in about a minute. Sign in with the backup's password if it differs.", { file: file.name }))) return;
         setRun({ pct: 0 });
         const stay = (ev) => { ev.preventDefault(); ev.returnValue = ""; };   // leaving now cancels the restore
         addEventListener("beforeunload", stay);
@@ -564,7 +584,8 @@ function FullBackup() {
         <>
             <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)" />
             <p id="full-backup" class="muted" style="margin-bottom:8px;font-size:var(--text-sm)">
-                {tx("{title} the whole hub (the Zigbee network with its keys, devices, rules, scripts, settings and sign-in) as one file, encrypted with the password below. Restored on this hub or a new one, the devices keep working without pairing again.", { title: <b>{t("Full backup:")}</b> })}
+                {onLinux() ? tx("{title} everything this hub keeps (devices, rules, scripts, settings and sign-in) as one file, encrypted with the password below. The Zigbee network itself is in the Zigbee stick: with the same stick and this file, a new card or computer takes over and no device is paired again.", { title: <b>{t("Full backup:")}</b> })
+                    : tx("{title} the whole hub (the Zigbee network with its keys, devices, rules, scripts, settings and sign-in) as one file, encrypted with the password below. Restored on this hub or a new one, the devices keep working without pairing again.", { title: <b>{t("Full backup:")}</b> })}
             </p>
             <label class="login-field"><span>{t("Backup password")}</span>
                 <input type="password" value={pw} autocomplete="new-password" placeholder={t("8-63 characters")}

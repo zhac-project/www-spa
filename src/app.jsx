@@ -21,6 +21,7 @@ import { DevicesPage }      from "./pages/Devices.jsx";
 import { DeviceDetailPage } from "./pages/DeviceDetail.jsx";
 import { MapPage }          from "./pages/Map.jsx";
 import { netmapSupported }  from "./stores/netmap.js";
+import { onLinux }          from "./stores/status.js";
 import { GroupsPage }       from "./pages/Groups.jsx";
 import { ZclGroupsPage }    from "./pages/ZclGroups.jsx";
 import { SafetyPage }       from "./pages/Safety.jsx";
@@ -136,7 +137,7 @@ function AppShell() {
                 <button class="nav-toggle" aria-label={t("Menu")} aria-expanded={menuOpen}
                         onClick={() => setMenuOpen(o => !o)}>☰</button>
                 <nav class={menuOpen ? "open" : ""}>
-                    {NAV.filter((n) => n.id !== "map" || netmapSupported.value === true).map(n => (
+                    {NAV.filter((n) => n.id === "map" ? netmapSupported.value === true : n.id !== "ota" || !onLinux()).map(n => (
                         <a key={n.id} href={hrefFor(n.id)}
                            class={page === n.id || (n.id === "devices" && page === "device") ? "active" : ""}
                            onClick={(e) => {

@@ -7,6 +7,7 @@ import { Card } from "../components/Card.jsx";
 import { rest } from "../rest.js";
 import { call } from "../ws/client.js";
 import { msg, t, tx } from "../i18n.js";
+import { onLinux } from "../stores/status.js";
 
 const NOTES = {
     not_opened: msg("The last change was undone: nobody signed in at the new address in time."),
@@ -39,7 +40,7 @@ export function EthernetCard() {
 
     const n = net || {};
     const rows = [
-        [t("Link##ethernet"), n.link_up ? t("{speed} Mbit/s, {duplex} duplex", { speed: n.speed_mbps || "?", duplex: n.duplex || "?" }) : t("down##link")],
+        [t("Link##ethernet"), n.link_up ? onLinux() && !n.speed_mbps ? t("Link up") : t("{speed} Mbit/s, {duplex} duplex", { speed: n.speed_mbps || "?", duplex: n.duplex || "?" }) : t("down##link")],
         [t("Address"),  n.ip || "—"],
         [t("Gateway"),  n.gateway || "—"],
         [t("Hostname"), n.hostname ? n.hostname + ".local" : "—"],
@@ -62,13 +63,14 @@ export function EthernetCard() {
     }
 
     return (
-        <Card title={t("Ethernet")}>
+        <Card title={onLinux() ? t("Network") : t("Ethernet")}>
             {net == null ? "…" : (
                 <table class="kv-table"><tbody>
                     {rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
                 </tbody></table>
             )}
-            {!addr ? <p class="field-hint">{t("The address comes from your router (DHCP).")}</p>
+            {onLinux() ? <p class="field-hint">{t("The address is set in the system the hub runs on.")}</p>
+             : !addr ? <p class="field-hint">{t("The address comes from your router (DHCP).")}</p>
              : trial ? <Trial trial={trial} over={over} now={addr.now} hostname={n.hostname} />
              : <>
                 {NOTES[addr.note] && <p class="net-trial" role="status">{t(NOTES[addr.note])}</p>}

@@ -37,8 +37,12 @@ export async function lendBrowserClock() {
 
 // "esp32p4" -> "ESP32-P4".
 export function chipName(s = status.value) {
+    if (onLinux(s)) return "Linux";
     return String(s?.target || "hub").toUpperCase().replace(/^ESP32/, "ESP32-");
 }
+
+// The hub as a program on a computer: no pins, no sound chip, and the system owns its address, clock and updates.
+export const onLinux = (s = status.value) => s?.target === "linux";
 
 on("status.tick", (s) => {
     // status.tick is a periodic delta — merge so fields the server

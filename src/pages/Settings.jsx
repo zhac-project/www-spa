@@ -64,7 +64,7 @@ export function SettingsPage() {
 
     // Which hosts rules and scripts may call: null until status lands, undefined on a firmware without it.
     const [hosts, setHosts] = useState(null);
-    useEffect(() => { if (d.http_allow != null && hosts === null) setHosts(d.http_allow); }, [d.http_allow]);
+    useEffect(() => { if (d.http_allow != null) setHosts((typed) => typed ?? d.http_allow); }, [d.http_allow]);
 
     async function useThisClock() {
         const ok = await lendBrowserClock();

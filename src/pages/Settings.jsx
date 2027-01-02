@@ -15,6 +15,7 @@ import { ZigbeeCard } from "./ZigbeeCard.jsx";
 import { SoundCard } from "./SoundCard.jsx";
 import { HubsCard } from "./HubsCard.jsx";
 import { PanelsCard } from "./PanelsCard.jsx";
+import { VpnCard } from "./VpnCard.jsx";
 import { ToggleRow } from "../components/ToggleRow.jsx";
 import { Badge } from "../components/Badge.jsx";
 import { fmtSince } from "../utils.js";
@@ -451,6 +452,8 @@ export function SettingsPage() {
                 <HubsCard />
 
                 <PanelsCard />
+
+                {d.vpn && <VpnCard signIn={!!d.auth_enabled} />}
 
                 <BackupCard status={d} />
 
